@@ -166,3 +166,18 @@ test('the gateway router accepts the two owner actions in production', () => {
   assert.match(code, /p\.action === 'owner_listings_public'\) r = dhOwnerListingsPublic_\(\)/);
   assert.match(read('Leads.gs'), /dhOwnerMaintenance_\(\)/);
 });
+
+test('annex listings keep their annex facts (entrance, kitchen, position, sale scope) and drop unknown ones', () => {
+  const { c, sheets } = harness();
+  const annex = (purpose: string, extra: Record<string, any>) => submission({
+    draftId: 'annex-' + purpose,
+    selection: { listingRole: 'owner', listingPurpose: purpose, propertyCategory: 'annex' },
+    publicListing: { ...submission().publicListing, purpose, category: 'annex', title: 'Annex in Colombo 05', ...extra },
+  });
+  c.dhOwnerListing_(annex('rent', { annexPosition: 'upstairs', separateEntrance: 'yes', kitchenType: 'own', ownerOnPremises: 'yes' }));
+  c.dhOwnerListing_(annex('buy', { annexPosition: 'detached', separateEntrance: 'yes', kitchenType: 'pantry', saleScope: 'annex-only', landArea: 6.5, landUnit: 'perches', price: 18000000 }));
+  const cols = c.DH_OWNER_COLUMNS, rows = sheets.DwellHunt_Owner_Listings.rows;
+  const rent = JSON.parse(rows[1][cols.indexOf('Public Listing')]), sale = JSON.parse(rows[2][cols.indexOf('Public Listing')]);
+  assert.deepEqual([rent.category, rent.annexPosition, rent.separateEntrance, rent.kitchenType, rent.ownerOnPremises], ['annex', 'upstairs', 'yes', 'own', 'yes']);
+  assert.deepEqual([sale.purpose, sale.saleScope, sale.landArea, sale.landUnit, sale.kitchenType], ['buy', 'annex-only', 6.5, 'perches', 'pantry']);
+});

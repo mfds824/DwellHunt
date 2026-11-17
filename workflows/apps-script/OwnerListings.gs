@@ -65,7 +65,8 @@ function dhOwnerPublicListing_(input, owner, privateLocation) {
   ['bedrooms', 'bathrooms', 'floorArea', 'landArea', 'floors', 'parking', 'floorNumber', 'maintenance', 'minimumNights', 'minimumLeaseMonths',
     'advanceMonths', 'securityDeposit', 'noticePeriodMonths'].forEach(k => { if (p[k] !== undefined) out[k] = n(p[k]); });
   ['floorUnit', 'landUnit', 'furnishing', 'condition', 'parkingType', 'apartmentType', 'commercialType', 'landType', 'bathroomType',
-    'availability', 'rentalType', 'billingPeriod', 'checkInTime', 'availableFrom', 'petsAllowed', 'separateMeters', 'maintenancePeriod']
+    'availability', 'rentalType', 'billingPeriod', 'checkInTime', 'availableFrom', 'petsAllowed', 'separateMeters', 'maintenancePeriod',
+    'annexPosition', 'separateEntrance', 'kitchenType', 'ownerOnPremises', 'saleScope']
     .forEach(k => { if (p[k] !== undefined) out[k] = scrub(p[k], 40); });
   ['negotiable', 'balcony', 'garden', 'pool', 'maintenanceIncluded'].forEach(k => { if (p[k] !== undefined) out[k] = bool(p[k]); });
   ['sharedFacilities', 'tenantTypes', 'includedUtilities'].forEach(k => { if (p[k] !== undefined) out[k] = list(p[k], 12); });
