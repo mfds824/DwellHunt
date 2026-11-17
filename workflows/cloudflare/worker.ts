@@ -10,6 +10,7 @@ const ROUTES: Record<string, string> = {
   "/api/dwellhunt/leads": "dwellhunt-new-lead",
   "/api/dwellhunt/owner-listings": "dwellhunt-owner-listing",
   "/api/dwellhunt/owner-listings/public": "dwellhunt-owner-listings-public",
+  "/api/dwellhunt/listing-report": "dwellhunt-listing-report",
   "/api/dwellhunt/agents/signup": "dwellhunt-agent-signup",
   "/api/dwellhunt/agents/code": "dwellhunt-agent-code",
   "/api/dwellhunt/agents/verify": "dwellhunt-agent-verify",
@@ -34,6 +35,8 @@ const MAX_BODY_BYTES = 65_536;
 // Owner listings are served only by the Apps Script gateway; there is no Trigger.dev task for them.
 const OWNER_LISTING = "dwellhunt-owner-listing";
 const OWNER_PUBLIC = "dwellhunt-owner-listings-public";
+// Anonymous "Report this listing" (Apps Script ListingReports.gs). Needs a human check; only three fields are forwarded.
+const LISTING_REPORT = "dwellhunt-listing-report";
 // Agent accounts (Apps Script Agents.gs). Applying, asking for a code and sending a listing need a human check;
 // checking a code and reading or ending a session rely on the code's attempt limit or the session token instead.
 const AGENT_TASKS: Record<string, string> = {
@@ -209,6 +212,7 @@ const GATEWAY_ACTIONS: Record<string, string> = {
   "dwellhunt-lead-digest": "lead_digest",
   [OWNER_LISTING]: "owner_listing",
   [OWNER_PUBLIC]: "owner_listings_public",
+  [LISTING_REPORT]: "listing_report",
   ...AGENT_TASKS,
   ...AGENT_PUBLIC_TASKS,
   "dwellhunt-viewing-booking": "intake",
@@ -415,7 +419,8 @@ export default {
         console.error("Turnstile configuration invalid", { reason: "invalid_website_origin" });
         return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
       }
-      const expectedAction = taskId === "dwellhunt-new-lead" ? "lead" : taskId === OWNER_LISTING ? "owner_listing" : AGENT_TURNSTILE_ACTIONS[taskId];
+      const expectedAction = taskId === "dwellhunt-new-lead" ? "lead" : taskId === OWNER_LISTING ? "owner_listing"
+        : taskId === LISTING_REPORT ? "listing_report" : AGENT_TURNSTILE_ACTIONS[taskId];
       const check = await verifyTurnstile(turnstileToken, env.TURNSTILE_SECRET_KEY, expectedHostname, expectedAction);
       if (!check.ok) {
         console.warn("Turnstile verification rejected", {
@@ -432,13 +437,17 @@ export default {
       delete data["cf-turnstile-response"];
       }
     }
-    if (taskId === "dwellhunt-new-lead" || taskId === OWNER_LISTING || taskId === "dwellhunt-agent-signup" || taskId === "dwellhunt-agent-listing") {
+    if (taskId === "dwellhunt-new-lead" || taskId === OWNER_LISTING || taskId === LISTING_REPORT || taskId === "dwellhunt-agent-signup" || taskId === "dwellhunt-agent-listing") {
       // Hidden "website" honeypot field: a filled value means a bot. Reply as if accepted and enqueue nothing.
       if (typeof data.website === "string" && data.website.trim()) return json({ ok: true }, 200, cors);
       delete data.website;
     }
-    if ((taskId === OWNER_LISTING || taskId in AGENT_TASKS) && !usesAppsScriptDirect(env, taskId))
+    if ((taskId === OWNER_LISTING || taskId === LISTING_REPORT || taskId in AGENT_TASKS) && !usesAppsScriptDirect(env, taskId))
       return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
+    if (taskId === LISTING_REPORT) {
+      for (const key of Object.keys(data)) if (!["reference", "reason", "note"].includes(key)) delete data[key];
+      if (typeof data.reference !== "string" || !/^OL-\d{4}-\d{4}$/.test(data.reference)) return json({ ok: false, code: "INVALID_REQUEST" }, 422, cors);
+    }
     if (taskId === "dwellhunt-new-lead" &&
         !(typeof data.email === "string" && data.email.trim()) &&
         !(typeof data.phone === "string" && data.phone.trim()))

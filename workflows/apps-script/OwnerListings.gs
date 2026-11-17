@@ -129,10 +129,11 @@ function dhOwnerButtons_(reference, key, status) {
   const b = (text, op) => ({ text, callback_data: 'O|' + reference + '|' + key + '|' + op });
   if (status === 'pending review' || status === 'changes requested')
     return { inline_keyboard: [[b('✅ Verified – publish', 'p')], [b('✏️ Ask for changes', 'c'), b('❌ Reject', 'r')]] };
-  const label = { published: '✅ Published', rejected: '❌ Rejected', expired: '⌛ Expired', withdrawn: '🏁 Closed' }[status] || status;
+  const label = { published: '✅ Published', rejected: '❌ Rejected', expired: '⌛ Expired', withdrawn: '🏁 Closed', hidden: '🚫 Hidden by DwellHunt' }[status] || status;
   const rows = [[b(label, 's')]];
   if (status === 'published') rows.push([b('🔁 Renew 1 month', 'n'), b('🏁 Mark rented / sold', 'x')]);
   if (status === 'expired') rows.push([b('🔁 Renew 1 month', 'n')]);
+  if (status === 'hidden') rows.push([b('♻️ Restore listing', 'u')]);
   return { inline_keyboard: rows };
 }
 
@@ -188,7 +189,8 @@ function dhOwnerAddMonth_(fromMs) {
 }
 function dhOwnerDateText_(iso) { try { return Utilities.formatDate(new Date(iso), 'Asia/Colombo', 'd MMM yyyy'); } catch (e) { return iso; } }
 
-/** Review buttons on the admin alert: p publish, c ask for changes, r reject, n renew, x close (rented/sold), s status. */
+/** Review buttons on the admin alert: p publish, c ask for changes, r reject, n renew, x close (rented/sold), s status,
+ * h hide after a report, u restore a hidden listing, k keep a reported listing live (no change). */
 function dhOwnerAction_(q) {
   const parts = String(q.data || '').split('|'), reference = parts[1], key = parts[2], op = parts[3];
   const chat = String(dhLeadChat_()), fromChat = q.message && q.message.chat ? String(q.message.chat.id) : '';
@@ -198,6 +200,11 @@ function dhOwnerAction_(q) {
   if (index < 0 || !rows[index][col('Review Key')] || !equal(key, rows[index][col('Review Key')])) fail('UNAUTHORIZED_AGENT', 403);
   const current = rows[index][col('Status')];
   if (op === 's') { ack(q, 'Status: ' + current); return { ignored: true }; }
+  if (op === 'k') {
+    try { tg('editMessageReplyMarkup', { chat_id: fromChat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [[{ text: '👍 Kept live', callback_data: 'O|' + reference + '|' + key + '|s' }]] } }); }
+    catch (e) { log(reference, 'OWNER_BUTTON_UPDATE_FAILED'); }
+    ack(q, 'Kept live.'); return { ignored: true };
+  }
   const result = dhOwnerApply_(reference, op, 'admin');
   if (result.ignored) { ack(q, 'Already ' + result.status + '.'); return { ignored: true }; }
   try { tg('editMessageReplyMarkup', { chat_id: fromChat, message_id: q.message.message_id, reply_markup: dhOwnerButtons_(reference, key, result.status) }); }
@@ -216,7 +223,8 @@ function dhOwnerApply_(reference, op, by) {
   let pub = {};
   try { pub = JSON.parse(r[col('Public Listing')]); } catch (e) { pub = { title: r[col('Title')] }; }
   const allowed = (by === 'owner' ? { n: ['published', 'expired'], x: ['published', 'expired'] }
-    : { p: ['pending review', 'changes requested'], c: ['pending review'], r: ['pending review', 'changes requested'], n: ['published', 'expired'], x: ['published'] })[op];
+    : { p: ['pending review', 'changes requested'], c: ['pending review'], r: ['pending review', 'changes requested'], n: ['published', 'expired'], x: ['published'],
+        h: ['published'], u: ['hidden'] })[op];
   if (!allowed) fail('INVALID_AGENT_ACTION', 400);
   if (allowed.indexOf(current) < 0) return { ignored: true, status: current, pub };
   const set = (column, value) => s.getRange(row, col(column) + 1).setValue(value);
@@ -232,6 +240,8 @@ function dhOwnerApply_(reference, op, by) {
   } else if (op === 'c') { status = 'changes requested'; set('Status', status); set('Decided At', at); email = dhOwnerEmail_(o, reference, 'changes', pub); }
   else if (op === 'r') { status = 'rejected'; set('Status', status); set('Decided At', at); email = dhOwnerEmail_(o, reference, 'rejected', pub); }
   else if (op === 'x') { status = 'withdrawn'; set('Status', status); set('Decided At', at); }
+  else if (op === 'h') { status = 'hidden'; set('Status', status); set('Decided At', at); }
+  else if (op === 'u') { status = 'published'; set('Status', status); set('Decided At', at); }
   set('Notes', (r[col('Notes')] ? r[col('Notes')] + '\n' : '') + at + ' ' + status + (by === 'owner' ? ' (by owner on Telegram)' : '') +
     (email && email !== 'skipped' && email !== 'failed' ? ' (owner emailed)' : email === 'failed' ? ' (owner email FAILED)' : ''));
   // Keep a connected owner informed of the team's decisions; owner-initiated changes are confirmed by the caller.
