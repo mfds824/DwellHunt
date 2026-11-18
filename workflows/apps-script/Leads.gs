@@ -214,14 +214,26 @@ function dhLeadAlertText_(lead, scored, signals) {
   return sections.map(lines => lines.filter(Boolean).join('\n')).filter(Boolean).join('\n\n').slice(0, 4000);
 }
 
-/** Buttons for a lead: the status reached so far (if any), then the next sensible steps, two per row. */
-function dhLeadButtons_(id, key, status) {
+/** The owner listing (OL-…, listed by a private owner, live) a lead is about, or '' for any other lead. */
+function dhLeadOwnerRef_(propertyId) {
+  if (!/^OL-\d{4}-\d{4}$/.test(String(propertyId || ''))) return '';
+  try {
+    const oc = dhOwnerCol_, r = dhOwnerRows_(dhOwnerSheet_()).find(x => x[oc('Reference')] === propertyId);
+    return r && !r[oc('Agent ID')] && r[oc('Listed By')] !== 'agent' && r[oc('Status')] === 'published' ? propertyId : '';
+  } catch (e) { return ''; }
+}
+
+/** Buttons for a lead: the status reached so far (if any), then the next sensible steps, two per row.
+ * ownerRef adds "Forward to owner" for enquiries on a private owner's listing (forwarded = already sent). */
+function dhLeadButtons_(id, key, status, ownerRef, forwarded) {
   const b = op => ({ text: DH_LEAD_OPS[op][0], callback_data: 'L|' + id + '|' + key + '|' + op });
   const ops = DH_LEAD_NEXT_OPS[status || 'new'] || DH_LEAD_NEXT_OPS['new'];
   const rows = [];
   if (status && status !== 'new' && status !== 'follow-up')
     rows.push([{ text: dhLeadStatusLabel_(status), callback_data: 'L|' + id + '|' + key + '|s' }]);
   for (let i = 0; i < ops.length; i += 2) rows.push(ops.slice(i, i + 2).map(b));
+  if (ownerRef) rows.push([forwarded ? { text: '📩 Sent to the owner', callback_data: 'L|' + id + '|' + key + '|s' }
+    : { text: '📩 Forward to owner', callback_data: 'L|' + id + '|' + key + '|f' }]);
   return { inline_keyboard: rows };
 }
 function dhLeadStatusLabel_(status) {
@@ -243,8 +255,11 @@ function dhLeadFollowUpText_(lead, scored) {
 function dhLeadTelegram_(lead, scored, signals, id, key, followUp) {
   if (dhTelegramDisabled_()) { log(id, 'DEV_LEAD_TELEGRAM_SKIPPED'); return 'skipped'; }
   try {
-    tg('sendMessage', { chat_id: dhLeadChat_(), text: followUp ? dhLeadFollowUpText_(lead, scored) : dhLeadAlertText_(lead, scored, signals), parse_mode: 'HTML',
-      disable_web_page_preview: true, reply_markup: dhLeadButtons_(id, key) });
+    const ownerRef = dhLeadOwnerRef_(lead.propertyId);
+    const text = (followUp ? dhLeadFollowUpText_(lead, scored) : dhLeadAlertText_(lead, scored, signals)) +
+      (ownerRef ? '\n\n🏠 Owner listing ' + dhLeadHtml_(ownerRef) + '. Check the enquiry, then tap Forward to owner: they get the first name and message, not the phone or email.' : '');
+    tg('sendMessage', { chat_id: dhLeadChat_(), text: text.slice(0, 4000), parse_mode: 'HTML',
+      disable_web_page_preview: true, reply_markup: dhLeadButtons_(id, key, '', ownerRef) });
     return now();
   } catch (e) { log(id, 'LEAD_TELEGRAM_FAILED'); return 'failed'; }
 }
@@ -262,6 +277,8 @@ function dhLeadAction_(q) {
   if (index < 0 || !rows[index][col('Alert Key')] || !equal(key, rows[index][col('Alert Key')])) fail('UNAUTHORIZED_AGENT', 403);
   const current = rows[index][col('Lead Status')];
   if (op === 's') { ack(q, 'Already saved: ' + current); return { ignored: true }; }
+  const ownerRef = dhLeadOwnerRef_(rows[index][col('Property ID')]);
+  if (op === 'f') return dhLeadForwardToOwner_(q, rows[index], id, key, current, ownerRef);
   if (!DH_LEAD_OPS[op]) fail('INVALID_AGENT_ACTION', 400);
   const status = DH_LEAD_OPS[op][1], outcome = DH_LEAD_OPS[op][2];
   if (current === status) { ack(q, 'Already saved.'); return { ignored: true }; }
@@ -274,10 +291,35 @@ function dhLeadAction_(q) {
     s.getRange(row, col('Outcome At') + 1).setValue(at);
   }
   try {
-    tg('editMessageReplyMarkup', { chat_id: fromChat, message_id: q.message.message_id, reply_markup: dhLeadButtons_(id, key, status) });
+    tg('editMessageReplyMarkup', { chat_id: fromChat, message_id: q.message.message_id,
+      reply_markup: dhLeadButtons_(id, key, status, ownerRef, /📩 Sent to the owner/.test(JSON.stringify(q.message.reply_markup || ''))) });
   } catch (e) { log(id, 'LEAD_BUTTON_UPDATE_FAILED'); }
   ack(q, 'Saved: ' + status);
   return { status: 'lead_' + status.replace(/ /g, '_') };
+}
+
+/** Sends a screened enquiry to the owner's connected Telegram: first name, message and preferred date only.
+ * The owner answers Still available / Not available (M| buttons in OwnerTelegram.gs); DwellHunt then connects them. */
+function dhLeadForwardToOwner_(q, r, id, key, current, ownerRef) {
+  const col = dhLeadCol_, h = dhLeadHtml_;
+  if (!ownerRef) { ack(q, 'This enquiry is not about a live owner listing.'); return { ignored: true }; }
+  const chat = dhOwnerChat_(ownerRef);
+  if (!chat) { ack(q, 'The owner has not connected Telegram yet. Send /link ' + ownerRef + ' to make a link for them.'); return { ignored: true }; }
+  const listing = dhOwnerListingRow_(ownerRef);
+  const first = String(r[col('Customer Name')] || '').trim().split(/\s+/)[0] || 'A tenant';
+  const date = r[col('Preferred Date')];
+  const message = String(r[col('Message')] || '').slice(0, 1200);
+  const b = (label, op) => ({ text: label, callback_data: 'M|' + ownerRef + '|' + op });
+  const sent = dhTgSendVerified_(chat, ['📩 <b>New enquiry</b> · ' + h(listing ? listing.title : ownerRef), '',
+    '👤 ' + h(first) + (date ? ' · 📅 would like to view on ' + h(dhLeadNiceDate_(date)) : ''), '',
+    message ? '💬 "' + h(message) + '"' : '💬 (no message)', '',
+    'DwellHunt has checked this enquiry. Is the property still available? We will connect you if you say yes.'].join('\n'),
+    { inline_keyboard: [[b('✅ Still available', 'a'), b('❌ Not available', 'u')]] });
+  if (!sent) { ack(q, 'Could not reach the owner on Telegram. Try WhatsApp.'); return { ignored: true }; }
+  try { tg('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: dhLeadButtons_(id, key, current, ownerRef, true) }); }
+  catch (e) { log(id, 'LEAD_BUTTON_UPDATE_FAILED'); }
+  ack(q, 'Sent to the owner.');
+  return { status: 'lead_forwarded_to_owner' };
 }
 
 /** Once a day after 18:00 Sri Lanka time, sends one summary of COLD leads waiting for the digest. */

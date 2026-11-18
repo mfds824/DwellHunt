@@ -160,3 +160,41 @@ test('the public feed and the agent dashboard skip the script lock; every other 
   const code = read('Code.gs');
   assert.match(code, /\['owner_listings_public', 'agent_me', 'agents_public', 'agent_public'\]\.indexOf\(p\.action\) < 0 && !lock\.tryLock\(1500\)/);
 });
+
+test('an enquiry on an owner listing gets a Forward to owner button that sends only the first name, date and message', () => {
+  const h = publishedAndConnected();
+  h.c.agentAction(msg(OWNER, '/start ' + h.code));
+  h.c.SpreadsheetApp = { openById: () => ({ getSheetByName: () => null }) };
+  h.c.PropertiesService.getScriptProperties().setProperty('LIVE_SPREADSHEET_ID', 'test-sheet');
+  h.c.all = () => [];
+  h.c.dhLead_({ customer_name: 'Kamal Silva', email: 'kamal@example.test', phone: '+94770000001', enquiry_type: 'schedule_tour',
+    property: '2-Bedroom Apartment for Rent in Colombo 05', property_id: h.reference, preferred_date: '2026-12-01',
+    message: 'Moving for work in December. Is it still available? Two adults, no pets.', consent: true });
+  const alert = h.messages(ADMIN).filter(m => /Owner listing/.test(m.text)).at(-1);
+  assert.ok(alert, 'the admin alert explains the owner listing');
+  const forward = alert.reply_markup.inline_keyboard.flat().find((b: any) => /Forward to owner/.test(b.text));
+  assert.ok(forward, 'the alert has a Forward to owner button');
+  const before = h.messages(OWNER).length;
+  assert.equal(h.c.agentAction(press(ADMIN, forward.callback_data)).status, 'lead_forwarded_to_owner');
+  const sentToOwner = h.messages(OWNER).slice(before);
+  assert.equal(sentToOwner.length, 1);
+  assert.match(sentToOwner[0].text, /New enquiry[\s\S]*Kamal[\s\S]*Moving for work/);
+  assert.doesNotMatch(sentToOwner[0].text, /Silva|kamal@example|770000001/, 'no surname, email or phone reaches the owner');
+  assert.deepEqual([...sentToOwner[0].reply_markup.inline_keyboard.flat().map((b: any) => b.callback_data)], [`M|${h.reference}|a`, `M|${h.reference}|u`]);
+  assert.throws(() => h.c.agentAction(press(STRANGER, forward.callback_data)), /UNAUTHORIZED/, 'only the admin can forward');
+});
+
+test('Forward to owner explains what to do when the owner has not connected Telegram', () => {
+  const h = publishedAndConnected();
+  h.c.SpreadsheetApp = { openById: () => ({ getSheetByName: () => null }) };
+  h.c.PropertiesService.getScriptProperties().setProperty('LIVE_SPREADSHEET_ID', 'test-sheet');
+  h.c.all = () => [];
+  h.c.dhLead_({ customer_name: 'Kamal', email: 'kamal@example.test', phone: '+94770000002', enquiry_type: 'schedule_tour', preferred_date: '2026-12-05', property: 'x', property_id: h.reference,
+    message: 'Is it still available from January? I work nearby and would like to see it this weekend.', consent: true });
+  const alert = h.messages(ADMIN).filter(m => /Owner listing/.test(m.text)).at(-1);
+  const forward = alert.reply_markup.inline_keyboard.flat().find((b: any) => /Forward to owner/.test(b.text));
+  const before = h.sent.length;
+  assert.equal(h.c.agentAction(press(ADMIN, forward.callback_data)).ignored, true);
+  const answer = h.sent.slice(before).find(x => x.method === 'answerCallbackQuery');
+  assert.match(answer!.data.text, /not connected Telegram[\s\S]*\/link/);
+});
