@@ -198,3 +198,18 @@ test('Forward to owner explains what to do when the owner has not connected Tele
   const answer = h.sent.slice(before).find(x => x.method === 'answerCallbackQuery');
   assert.match(answer!.data.text, /not connected Telegram[\s\S]*\/link/);
 });
+
+test('a COLD enquiry on an owner listing still alerts at once with Forward to owner, and the rental message counts as standard', () => {
+  const h = publishedAndConnected();
+  h.c.SpreadsheetApp = { openById: () => ({ getSheetByName: () => null }) };
+  h.c.PropertiesService.getScriptProperties().setProperty('LIVE_SPREADSHEET_ID', 'test-sheet');
+  h.c.all = () => [];
+  const title = '2-Bedroom Apartment for Rent in Colombo 05';
+  h.c.dhLead_({ customer_name: 'Nimal', email: 'nimal@example.test', phone: '', enquiry_type: 'general', property: title, property_id: h.reference,
+    preferred_date: '', message: `Hello, I'm interested in renting "${title}". Is it still available?`, consent: true });
+  const alert = h.messages(ADMIN).filter(m => /Owner listing/.test(m.text)).at(-1);
+  assert.ok(alert, 'COLD owner-listing enquiries do not wait for the digest');
+  assert.match(alert.text, /COLD LEAD/);
+  assert.match(alert.text, /Sent the standard message only/);
+  assert.ok(alert.reply_markup.inline_keyboard.flat().some((b: any) => /Forward to owner/.test(b.text)));
+});

@@ -251,7 +251,7 @@ test('HOT lead is stored, scored from buyer actions and sent once as a tidy aler
   const row = rowOf();
   assert.equal(row['Email'], 'buyer@example.test'); assert.equal(Number(row['Ai lead score']), 65); assert.equal(row['Ai lead priority'], 'HOT');
   assert.match(String(row['Ai lead reason']), /Schedule Tour \(\+20\).*own message \(\+20\).*3 day\(s\) \(\+15\).*phone\/WhatsApp number \(\+10\)/);
-  assert.equal(row['Score Version'], 'v2'); assert.equal(row['Lead Status'], 'new'); assert.equal(String(row['Alert Key']).length, 12);
+  assert.equal(row['Score Version'], 'v3'); assert.equal(row['Lead Status'], 'new'); assert.equal(String(row['Alert Key']).length, 12);
   assert.equal(sent.telegram.length, 1);
   const alert = sent.telegram[0];
   assert.equal(alert.chat_id, '111'); assert.equal(alert.parse_mode, 'HTML');
@@ -294,9 +294,11 @@ test('Template-only enquiries score nothing and COLD leads wait for the evening 
   assert.equal(c.dhLeadIsTemplate_('Hello, I\'d like to arrange a viewing of "Demo Villa".', 'Demo Villa'), true);
   assert.equal(c.dhLeadIsTemplate_('', 'Demo Villa'), true);
   assert.equal(c.dhLeadIsTemplate_('Hello, I am interested in "Demo Villa". Is parking included?', 'Demo Villa'), false);
+  assert.equal(c.dhLeadIsTemplate_('Hello, I’m interested in renting “Demo Villa”. Is it still available?', 'Demo Villa'), true);
+  // An earlier enquiry with no good outcome adds nothing.
   c.dhLead_({ ...templateLead, property_id: 'p2', phone: '+94771111111', message: 'Is the price negotiable?' });
-  assert.equal(Number(rowOf()['Ai lead score']), 40); assert.equal(rowOf()['Ai lead priority'], 'WARM');
-  assert.match(String(rowOf()['Ai lead reason']), /Enquired before \(\+10\)/);
+  assert.equal(Number(rowOf()['Ai lead score']), 30); assert.equal(rowOf()['Ai lead priority'], 'WARM');
+  assert.doesNotMatch(String(rowOf()['Ai lead reason']), /Earlier enquiry|Enquired before/);
   assert.equal(sent.telegram.length, 1); assert.match(sent.telegram[0].text, /🟡 <b>WARM LEAD<\/b>/);
   c.DH_VIEWING_CONTEXT_ = '';
 });
@@ -469,7 +471,7 @@ test('The same person is matched by email or phone, and template-only repeats st
   assert.equal(rowOf()['Lead Status'], 'follow-up'); assert.notEqual(rowOf()['Telegram Sent'], 'digest pending');
   assert.equal(sent.telegram.length, 1); assert.match(sent.telegram[0].text, /^💬 <b>Follow-up from Test Buyer<\/b>/);
   c.dhLead_({ ...templateLead, email: 'other@example.test', phone: '0771234567', property_id: 'p5', property: 'Other Flat' });
-  assert.equal(rowOf()['Lead Status'], 'new'); assert.match(String(rowOf()['Ai lead reason']), /Enquired before/);
+  assert.equal(rowOf()['Lead Status'], 'new'); assert.doesNotMatch(String(rowOf()['Ai lead reason']), /Earlier enquiry/);
   c.DH_VIEWING_CONTEXT_ = '';
 });
 
@@ -482,7 +484,31 @@ test('Phones are stored as text, and rows whose leading 0 Sheets already dropped
   rows[0][(c.DH_LEAD_COLUMNS as string[]).indexOf('Phone')] = 770153678;
   assert.equal(c.dhLead_({ ...templateLead, email: 'second@example.test', phone: '0770153678' }).duplicate, true);
   c.dhLead_({ ...templateLead, email: 'second@example.test', phone: '0770153678', property_id: 'p7', property: 'Other' });
-  assert.match(String(rowOf()['Ai lead reason']), /Enquired before/);
+  assert.equal(rowOf()['Lead Status'], 'new');
+  c.DH_VIEWING_CONTEXT_ = '';
+});
+
+test('A returning customer scores +10 only when an earlier enquiry was marked good in the sheet', () => {
+  const { c, rows, sent, rowOf } = leadHarness();
+  c.DH_VIEWING_CONTEXT_ = 'production';
+  const cols = c.DH_LEAD_COLUMNS as string[];
+  c.dhLead_({ ...templateLead, email: 'back@example.test' });
+  // Not interested / no response / contacted are not good outcomes.
+  for (const [status, outcome] of [['not interested', 'not interested'], ['new', 'no response'], ['contacted', '']]) {
+    rows.forEach(r => { r[cols.indexOf('Date')] = '2026-01-01'; });
+    rows[0][cols.indexOf('Lead Status')] = status; rows[0][cols.indexOf('Outcome')] = outcome;
+    c.dhLead_({ ...templateLead, email: 'back@example.test', property_id: 'q-' + status });
+    assert.doesNotMatch(String(rowOf()['Ai lead reason']), /Earlier enquiry/, status);
+  }
+  for (const [status, outcome] of [['viewing done', 'viewing done'], ['new', 'viewing booked'], ['deal', 'deal']]) {
+    rows.forEach(r => { r[cols.indexOf('Lead Status')] = 'new'; r[cols.indexOf('Outcome')] = ''; });
+    rows.forEach(r => { r[cols.indexOf('Date')] = '2026-01-01'; });
+    rows[0][cols.indexOf('Lead Status')] = status; rows[0][cols.indexOf('Outcome')] = outcome;
+    c.dhLead_({ ...templateLead, email: 'back@example.test', property_id: 'g-' + outcome });
+    assert.match(String(rowOf()['Ai lead reason']), /Earlier enquiry led to a viewing or deal \(\+10\)/, outcome);
+    assert.equal(Number(rowOf()['Ai lead score']), 10);
+  }
+  assert.equal(sent.telegram.length, 0); // still COLD on its own, so it waits for the digest
   c.DH_VIEWING_CONTEXT_ = '';
 });
 

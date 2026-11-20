@@ -6,7 +6,7 @@
  * Leads live in DwellHunt_Leads of the context's spreadsheet (LIVE_SPREADSHEET_ID in production).
  * Notification failures never lose the lead. */
 var DH_LEAD_SHEET = 'DwellHunt_Leads';
-var DH_LEAD_SCORE_VERSION = 'v2';
+var DH_LEAD_SCORE_VERSION = 'v3';
 var DH_LEAD_COLUMNS = ['Date', 'Lead ID', 'Customer Name', 'Phone', 'Email', 'Customer Type', 'Property', 'Property ID',
   'Preferred Location', 'Budget', 'Preferred Date', 'Message', 'Source', 'Consent At', 'Lead Status',
   'Ai lead score', 'Ai lead priority', 'Ai lead reason', 'Ai next action', 'Ai analyzed at',
@@ -34,7 +34,8 @@ function dhLeadIsTemplate_(message, title) {
   if (!m) return true;
   return ['Hello, I am interested in "' + title + '". Please send more details regarding title deeds and schedule a viewing.',
     'Hello, I\'m interested in "' + title + '". Please send me more details.',
-    'Hello, I\'d like to arrange a viewing of "' + title + '".'].some(t => n(t) === m);
+    'Hello, I\'d like to arrange a viewing of "' + title + '".',
+    'Hello, I\'m interested in renting "' + title + '". Is it still available?'].some(t => n(t) === m);
 }
 
 /** Days from today (Sri Lanka) to a YYYY-MM-DD viewing date; null when absent or in the past. */
@@ -62,7 +63,7 @@ function dhLeadScore_(lead, signals) {
       signals.daysAhead === 0 ? 'Viewing today' : 'Viewing in ' + signals.daysAhead + (signals.daysAhead === 1 ? ' day' : ' days'));
   if (lead.phone) add(10, 'Gave a phone/WhatsApp number', 'Gave phone');
   if (signals.hasBooking) add(25, 'Already booked a virtual viewing', null);
-  if (signals.earlierEnquiry) add(10, 'Enquired before', null);
+  if (signals.earlierGood) add(10, 'Earlier enquiry led to a viewing or deal', 'Good earlier enquiry');
   if (!signals.template && DH_LEAD_LOW_INTENT.test(lead.message)) add(-20, 'Message signals low urgency', 'Low urgency wording');
   score = Math.max(0, Math.min(100, score));
   const priority = score >= 60 ? 'HOT' : score >= 30 ? 'WARM' : 'COLD';
@@ -143,9 +144,13 @@ function dhLead_(p) {
     catch (e) { log('', 'LEAD_HISTORY_UNAVAILABLE'); }
   }
   const signals = { template: dhLeadIsTemplate_(lead.message, lead.property), daysAhead: dhLeadDaysAhead_(lead.preferredDate),
-    hasBooking, earlierEnquiry: mine.length > 0 };
+    hasBooking, earlierEnquiry: mine.length > 0,
+    // A returning customer scores only when an earlier enquiry was marked good in the sheet (Outcome or Lead Status).
+    earlierGood: mine.some(r => DH_LEAD_POSITIVE.indexOf(r[col('Outcome')]) >= 0 || DH_LEAD_POSITIVE.indexOf(r[col('Lead Status')]) >= 0) };
   const scored = dhLeadScore_(lead, signals);
-  const spam = scored.priority === 'SPAM', cold = scored.priority === 'COLD';
+  const spam = scored.priority === 'SPAM';
+  // Enquiries on a private owner's live listing always alert at once: only the alert has Forward to owner.
+  const cold = scored.priority === 'COLD' && !dhLeadOwnerRef_(lead.propertyId);
   const at = now();
   const id = 'lead' + Utilities.getUuid().replace(/-/g, '').slice(0, 16);
   const key = Utilities.getUuid().replace(/-/g, '').slice(0, 12);
@@ -205,6 +210,7 @@ function dhLeadAlertText_(lead, scored, signals) {
     ['🏠 <b>' + h(lead.property || 'General enquiry') + '</b>',
       tour ? '📅 Wants a viewing' + (lead.preferredDate ? ': ' + h(dhLeadNiceDate_(lead.preferredDate)) : ' (no date chosen)') : '',
       signals.hasBooking ? '🔁 Returning customer · has a virtual viewing booked'
+        : signals.earlierGood ? '🔁 Returning customer · an earlier enquiry led to a viewing or deal'
         : signals.earlierEnquiry ? '🔁 Returning customer · enquired before' : ''],
     ['👤 ' + h(lead.name), lead.phone ? '📱 ' + h(lead.phone) + dhLeadWhatsApp_(lead.phone) : '', lead.email ? '✉️ ' + h(lead.email) : ''],
     [message],
@@ -424,7 +430,7 @@ function dhLeadReportText_(rows) {
       ['Schedule Tour', r => /Schedule Tour/.test(reason(r))], ['Ask Question', r => !/Schedule Tour/.test(reason(r))],
       ['Wrote own message', r => /own message/.test(reason(r))], ['Standard message only', r => !/own message/.test(reason(r))],
       ['Gave phone', r => /phone\/WhatsApp/.test(reason(r))],
-      ['Returning customer', r => /Enquired before|Already booked/.test(reason(r))]]],
+      ['Returning customer', r => /Enquired before|Earlier enquiry led|Already booked/.test(reason(r))]]],
     ['Priority given', ['HOT', 'WARM', 'COLD'].map(p => [p, r => r[col('Ai lead priority')] === p])],
     ['Situation', [
       ['Weekday', r => weekday(r) <= 5], ['Weekend', r => weekday(r) >= 6],
