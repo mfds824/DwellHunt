@@ -250,6 +250,13 @@ function dhOwnerApply_(reference, op, by) {
   // Keep a connected owner informed of the team's decisions; owner-initiated changes are confirmed by the caller.
   if (by === 'admin' && op === 'n') dhOwnerNotify_(reference, '🔁 Your listing <b>' + dhLeadHtml_(pub.title || reference) + '</b> was renewed. It stays live until ' + dhLeadHtml_(dhOwnerDateText_(expires)) + '.');
   if (by === 'admin' && op === 'x') dhOwnerNotify_(reference, '🏁 Your listing <b>' + dhLeadHtml_(pub.title || reference) + '</b> is now closed and no longer shown. Thank you for using DwellHunt.');
+  // Agents connected to the Agents bot also hear the review decision there (owners get the email and connect link).
+  if (by === 'admin' && r[col('Listed By')] === 'agent' && (op === 'p' || op === 'c' || op === 'r')) {
+    const t = '<b>' + dhLeadHtml_(pub.title || reference) + '</b> (' + dhLeadHtml_(reference) + ')';
+    dhOwnerNotify_(reference, op === 'p' ? '✅ Your listing ' + t + ' is approved and live until ' + dhLeadHtml_(dhOwnerDateText_(expires)) + '.'
+      : op === 'c' ? '✏️ DwellHunt asked for changes to ' + t + '. The email we sent explains what to change; then send it again from your dashboard.'
+      : '❌ Your listing ' + t + ' was not approved. The email we sent explains why.');
+  }
   if (link) dhOwnerAdminNote_(reference, r[col('Review Key')], '🔗 <b>Owner Telegram link</b> · ' + dhLeadHtml_(reference) +
     '\nEmailed to the owner. You can also send it by WhatsApp:\n' + dhLeadHtml_(link) + '\nIt works once and expires in 7 days. /link ' + dhLeadHtml_(reference) + ' makes a new one.', status);
   return { status, pub, expires };

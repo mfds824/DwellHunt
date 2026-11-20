@@ -107,7 +107,7 @@ function dhAgentAction_(q) {
   let mail = '';
   if (status === 'approved') mail = dhAgentMail_(id, agent.email, 'Your DwellHunt agent account is approved',
     'Hi ' + agent.name + ',\n\nGood news: your DwellHunt agent account (' + id + ') is approved.\n\nSign in here with this email address. We will send you a 6-digit code each time, so there is no password to remember:\n' +
-    dhAgentSite_() + '/#agents\n\nFrom your dashboard you can send listings for review and see when they go live. Buyer enquiries about your listings are emailed to you.\n\nDwellHunt');
+    dhAgentSite_() + '/#agents\n\nFrom your dashboard you can send listings for review and see when they go live. Buyer enquiries about your listings are emailed to you. Tap Connect Telegram on your dashboard to get them instantly in the DwellHunt Agents bot as well.\n\nDwellHunt');
   else if (status === 'rejected') mail = dhAgentMail_(id, agent.email, 'About your DwellHunt agent application',
     'Hi ' + agent.name + ',\n\nThank you for applying to DwellHunt. Unfortunately we could not approve your agent account. If you think this is a mistake, reply to this email or message us on WhatsApp.\n\nDwellHunt');
   if (status === 'suspended') dhAgentRevokeSessions_(id);
@@ -184,6 +184,7 @@ function dhAgentMe_(p) {
     price: r[oc('Price')], currency: r[oc('Currency')], pricePeriod: r[oc('Price Period')], city: r[oc('City')], sentAt: r[oc('Date')],
     publishedAt: r[oc('Published At')], expiresAt: r[oc('Expires At')] }));
   const extra = typeof dhProfileOf_ === 'function' ? { profile: dhProfileOf_(agent.id), posts: dhAgentMyPosts_(agent.id) } : {};
+  if (typeof dhAgentTelegramState_ === 'function') extra.telegram = dhAgentTelegramState_(agent.id);
   return { httpStatus: 200, status: 'signed_in', agent: { id: agent.id, name: agent.name, agency: agent.agency, email: agent.email, phone: agent.phone }, listings, ...extra };
 }
 function dhAgentSignOut_(p) {
@@ -200,7 +201,7 @@ function dhAgentListing_(p) {
 }
 
 /** Emails a saved, non-spam buyer enquiry to the agent whose listing it is about. Failures are logged, never lost. */
-function dhAgentForwardLead_(lead, scored, id) {
+function dhAgentForwardLead_(lead, scored, id, key) {
   try {
     // A lead names either an agent listing (OL-…) or, from a public profile's Contact form, the agent (AG-…).
     const profileLead = /^AG-\d{4}-\d{4}$/.test(lead.propertyId || '');
@@ -211,6 +212,11 @@ function dhAgentForwardLead_(lead, scored, id) {
     if (!found || found.r[dhAgentCol_('Status')] !== 'approved') return '';
     const agent = dhAgentProfile_(found.r);
     const about = profileLead ? 'your DwellHunt profile' : 'your DwellHunt listing ' + lead.propertyId + ' “' + listing[oc('Title')] + '”';
+    // The Agents bot gets it too, with buttons to record what happened (AgentTelegram.gs).
+    if (typeof dhAgentLeadTelegram_ === 'function') {
+      try { dhAgentLeadTelegram_(agent, lead, scored, id, key, profileLead ? 'Your profile' : (listing[oc('Title')] || lead.propertyId) + ' (' + lead.propertyId + ')'); }
+      catch (e) { log(id, 'AGENT_LEAD_TELEGRAM_FAILED'); }
+    }
     return dhAgentMail_(id, agent.email, profileLead ? 'New enquiry from your DwellHunt profile' : 'New enquiry: ' + (listing[oc('Title')] || lead.propertyId) + ' (' + lead.propertyId + ')',
       'Hi ' + agent.name + ',\n\nA buyer has contacted you through ' + about + '.\n\n' +
       'Name: ' + lead.name + '\nEmail: ' + (lead.email || '-') + '\nPhone / WhatsApp: ' + (lead.phone || '-') + '\nPriority: ' + scored.priority +

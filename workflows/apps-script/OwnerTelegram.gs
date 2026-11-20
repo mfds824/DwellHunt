@@ -6,28 +6,90 @@
  * has just verified (a connected owner's chat, or the private chat that is talking to the bot right now). */
 var DH_TG_VERIFIED_CHAT_ = '';
 var DH_OWNER_TG_SHEET = 'DwellHunt_Owner_Telegram';
-var DH_OWNER_TG_COLUMNS = ['Reference', 'Connect Code', 'Code Expires', 'Chat ID', 'Telegram Name', 'Connected At', 'Status', 'Last Message At'];
+// Bot: which bot the owner connected on ('owner', or blank / 'admin' for owners connected before the Owners bot).
+var DH_OWNER_TG_COLUMNS = ['Reference', 'Connect Code', 'Code Expires', 'Chat ID', 'Telegram Name', 'Connected At', 'Status', 'Last Message At', 'Bot'];
 var DH_WHATSAPP_URL = 'https://wa.me/94770153678';
 
-function dhOwnerTgSheet_() { return sheet(DH_OWNER_TG_SHEET, DH_OWNER_TG_COLUMNS); }
+/* Three bots. admin (TELEGRAM_BOT_TOKEN) is the team's private chat for every alert and admin command; owner
+ * (OWNER_BOT_TOKEN) talks only to private owners; agent (AGENT_BOT_TOKEN, AgentTelegram.gs) talks only to agents.
+ * Until a bot's token is set, its audience keeps using the admin bot exactly as before. tg() in Code.gs sends with the
+ * token of DH_TG_BOT_, which an owner or agent bot update sets for its whole run (dhBotUpdate_); sends to the team
+ * always switch back to the admin bot (dhAdminSend_). */
+var DH_TG_BOT_ = 'admin';
+var DH_TG_BOT_TOKENS = { admin: 'TELEGRAM_BOT_TOKEN', owner: 'OWNER_BOT_TOKEN', agent: 'AGENT_BOT_TOKEN' };
+function dhTgTokenName_() { return DH_TG_BOT_TOKENS[DH_TG_BOT_] || 'TELEGRAM_BOT_TOKEN'; }
+/** The bot that serves 'owner' or 'agent': its own once its token is set, otherwise the admin bot. */
+function dhBotFor_(audience) { return (audience === 'owner' || audience === 'agent') && cfg(DH_TG_BOT_TOKENS[audience], '') ? audience : 'admin'; }
+function dhWithBot_(bot, fn) {
+  const was = DH_TG_BOT_;
+  DH_TG_BOT_ = DH_TG_BOT_TOKENS[bot] ? bot : 'admin';
+  try { return fn(); } finally { DH_TG_BOT_ = was; }
+}
+/** Gateway action "telegram_bot": { bot: 'owner' | 'agent', update }. The Worker sets bot from the webhook path after
+ * checking that bot's own secret, never from the update. Admin bot updates keep using action "telegram" (agentAction). */
+function dhBotUpdate_(p) {
+  const bot = p && p.bot, update = (p && p.update) || {};
+  if ((bot !== 'owner' && bot !== 'agent') || dhBotFor_(bot) !== bot) fail('BOT_NOT_CONFIGURED', 404);
+  return dhWithBot_(bot, () => {
+    if (update.message && !update.callback_query) return bot === 'owner' ? dhTelegramMessage_(update.message) : dhAgentTgMessage_(update.message);
+    const q = update.callback_query, data = String((q && q.data) || '');
+    if (!q) return { ignored: true };
+    if (data.indexOf('M|') === 0) return dhOwnerTgAction_(q);
+    if (bot === 'agent' && data.indexOf('G|') === 0) return dhAgentLeadAction_(q);
+    fail('UNAUTHORIZED_AGENT', 403);
+  });
+}
+/** Run once from the Apps Script editor after setting OWNER_BOT_TOKEN / AGENT_BOT_TOKEN and their webhook secrets.
+ * Points each bot at its Worker path and reports the bot names and webhook state; it never returns a token or secret. */
+function registerOwnerAndAgentBots() {
+  const base = String(cfg('TELEGRAM_WEBHOOK_URL')).replace(/^(https:\/\/[^/]+).*$/, '$1');
+  const out = {};
+  [['owner', 'owners', 'OWNER_BOT_WEBHOOK_SECRET'], ['agent', 'agents', 'AGENT_BOT_WEBHOOK_SECRET']].forEach(([bot, path, secret]) => {
+    if (dhBotFor_(bot) !== bot) { out[bot] = 'no token set'; return; }
+    out[bot] = dhWithBot_(bot, () => {
+      tg('setWebhook', { url: base + '/api/dwellhunt/telegram/' + path, secret_token: cfg(secret), allowed_updates: ['message', 'callback_query'], drop_pending_updates: true });
+      PropertiesService.getScriptProperties().deleteProperty(bot.toUpperCase() + '_BOT_USERNAME_FROM_TOKEN');
+      const info = tg('getWebhookInfo', {});
+      return { bot: dhBotUsername_(bot), webhook: info.url, pending: info.pending_update_count, lastError: info.last_error_message || '' };
+    });
+  });
+  console.log(JSON.stringify(out));
+  return out;
+}
+
+/** Opens DwellHunt_Owner_Telegram, adding the Bot column to a sheet made before the Owners bot. */
+function dhOwnerTgSheet_() {
+  const older = DH_OWNER_TG_COLUMNS.slice(0, -1);
+  try {
+    const existing = SpreadsheetApp.openById(cfg('SPREADSHEET_ID')).getSheetByName(DH_OWNER_TG_SHEET);
+    if (existing && existing.getLastColumn() === older.length &&
+        JSON.stringify(existing.getRange(1, 1, 1, older.length).getDisplayValues()[0]) === JSON.stringify(older))
+      existing.getRange(1, older.length + 1).setValue('Bot');
+  } catch (e) { /* the header check in sheet() below still reports a real mismatch */ }
+  return sheet(DH_OWNER_TG_SHEET, DH_OWNER_TG_COLUMNS);
+}
 function dhOwnerTgCol_(name) { return DH_OWNER_TG_COLUMNS.indexOf(name); }
 function dhOwnerTgRows_(s) {
   return s.getLastRow() > 1 ? s.getRange(2, 1, s.getLastRow() - 1, DH_OWNER_TG_COLUMNS.length).getDisplayValues().map(r => r.map(v => String(v).replace(/^'/, ''))) : [];
 }
 /** The username of the bot whose token this script uses, asked from Telegram once and then remembered. */
 // The token decides the bot, so no saved name can point owners at a different bot.
-function dhBotUsername_() {
+function dhBotUsername_(bot) {
+  bot = DH_TG_BOT_TOKENS[bot] ? bot : 'admin';
   const props = PropertiesService.getScriptProperties();
-  const cached = props.getProperty('TELEGRAM_BOT_USERNAME_FROM_TOKEN');
+  const name = bot === 'admin' ? 'TELEGRAM_BOT_USERNAME_FROM_TOKEN' : bot.toUpperCase() + '_BOT_USERNAME_FROM_TOKEN';
+  const cached = props.getProperty(name);
   if (cached) return cached;
-  const me = tg('getMe', {});
+  const me = dhWithBot_(bot, () => tg('getMe', {}));
   if (!me || !/^[A-Za-z0-9_]{5,32}$/.test(me.username || '')) throw new Error('TELEGRAM_FAILED');
-  props.setProperty('TELEGRAM_BOT_USERNAME_FROM_TOKEN', me.username);
+  props.setProperty(name, me.username);
   return me.username;
 }
 
 /** Sends to one chat that the caller has verified; the permission lasts for this single call only. */
-function dhTgSendVerified_(chatId, text, markup) {
+/** bot (optional) sends through that bot instead of the one handling the current update. */
+function dhTgSendVerified_(chatId, text, markup, bot) {
+  if (bot) return dhWithBot_(bot, () => dhTgSendVerified_(chatId, text, markup));
   if (dhTelegramDisabled_()) { log('', 'DEV_OWNER_TELEGRAM_SKIPPED'); return false; }
   DH_TG_VERIFIED_CHAT_ = String(chatId);
   try {
@@ -39,8 +101,10 @@ function dhTgSendVerified_(chatId, text, markup) {
 }
 function dhAdminSend_(text, markup) {
   if (dhTelegramDisabled_()) return;
-  try { const data = { chat_id: dhLeadChat_(), text: String(text).slice(0, 4000), parse_mode: 'HTML', disable_web_page_preview: true }; if (markup) data.reply_markup = markup; tg('sendMessage', data); }
-  catch (e) { log('', 'ADMIN_TG_SEND_FAILED'); }
+  dhWithBot_('admin', () => {
+    try { const data = { chat_id: dhLeadChat_(), text: String(text).slice(0, 4000), parse_mode: 'HTML', disable_web_page_preview: true }; if (markup) data.reply_markup = markup; tg('sendMessage', data); }
+    catch (e) { log('', 'ADMIN_TG_SEND_FAILED'); }
+  });
 }
 
 /** New one-time connect link for a listing (replaces any unused link). Returns '' if the owner is already connected. */
@@ -50,25 +114,33 @@ function dhOwnerConnectLink_(reference, force) {
   if (index >= 0 && rows[index][col('Status')] === 'connected' && !force) return '';
   const code = 'c' + Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 8);
   const expires = new Date(Date.now() + 7 * 86400000).toISOString();
-  if (index < 0) s.appendRow([reference, code, expires, '', '', '', 'link sent', ''].map(safeCell));
+  if (index < 0) s.appendRow([reference, code, expires, '', '', '', 'link sent', '', ''].map(safeCell));
   else {
     const row = index + 2;
     s.getRange(row, col('Connect Code') + 1).setValue(code);
     s.getRange(row, col('Code Expires') + 1).setValue(expires);
     if (rows[index][col('Status')] !== 'connected') s.getRange(row, col('Status') + 1).setValue('link sent');
   }
-  return 'https://t.me/' + dhBotUsername_() + '?start=' + code;
+  return 'https://t.me/' + dhBotUsername_(dhBotFor_('owner')) + '?start=' + code;
 }
 
-/** The connected chat for a listing, or ''. */
-function dhOwnerChat_(reference) {
+/** Who to message about a listing: { chat, bot, agent } for its connected owner (on the bot they connected on) or,
+ * for an agent's listing, the agent's chat on the Agents bot. null when nobody is connected. */
+function dhListingContact_(reference) {
+  const oc = dhOwnerCol_, listing = dhOwnerRows_(dhOwnerSheet_()).find(x => x[oc('Reference')] === reference);
+  if (listing && listing[oc('Agent ID')]) {
+    const chat = typeof dhAgentChat_ === 'function' ? dhAgentChat_(listing[oc('Agent ID')]) : '';
+    return chat ? { chat, bot: 'agent', agent: listing[oc('Agent ID')] } : null;
+  }
   const col = dhOwnerTgCol_;
   const r = dhOwnerTgRows_(dhOwnerTgSheet_()).find(x => x[col('Reference')] === reference && x[col('Status')] === 'connected' && x[col('Chat ID')]);
-  return r ? r[col('Chat ID')] : '';
+  return r ? { chat: r[col('Chat ID')], bot: r[col('Bot')] === 'owner' ? 'owner' : 'admin', agent: '' } : null;
 }
-/** Message a listing's owner on Telegram if they are connected. */
+/** The connected chat for a listing, or ''. */
+function dhOwnerChat_(reference) { const c = dhListingContact_(reference); return c ? c.chat : ''; }
+/** Message a listing's owner (or agent) on Telegram if they are connected. */
 function dhOwnerNotify_(reference, text, markup) {
-  try { const chat = dhOwnerChat_(reference); return chat ? dhTgSendVerified_(chat, text, markup) : false; }
+  try { const c = dhListingContact_(reference); return c ? dhTgSendVerified_(c.chat, text, markup, c.bot) : false; }
   catch (e) { log(reference, 'OWNER_NOTIFY_FAILED'); return false; }
 }
 function dhOwnerOwnerButtons_(reference, status) {
@@ -107,9 +179,9 @@ function dhTelegramMessage_(m) {
   const chat = String(m.chat.id), text = typeof m.text === 'string' ? m.text.trim().slice(0, 2000) : '';
   const start = /^\/start(?:@\w+)?\s+([A-Za-z0-9_-]{8,64})$/.exec(text);
   if (start) return dhOwnerConnect_(chat, start[1], m.from || {});
-  if (chat === String(dhLeadChat_()) && (!m.from || String(m.from.id) === chat)) return dhAdminCommand_(text);
-  const col = dhOwnerTgCol_;
-  const mine = dhOwnerTgRows_(dhOwnerTgSheet_()).filter(r => r[col('Chat ID')] === chat && r[col('Status')] === 'connected')
+  if (DH_TG_BOT_ === 'admin' && chat === String(dhLeadChat_()) && (!m.from || String(m.from.id) === chat)) return dhAdminCommand_(text);
+  const col = dhOwnerTgCol_, here = DH_TG_BOT_ === 'owner' ? 'owner' : 'admin';
+  const mine = dhOwnerTgRows_(dhOwnerTgSheet_()).filter(r => r[col('Chat ID')] === chat && r[col('Status')] === 'connected' && (r[col('Bot')] === 'owner' ? 'owner' : 'admin') === here)
     .map(r => dhOwnerListingRow_(r[col('Reference')])).filter(Boolean);
   if (!mine.length) { dhTgSendVerified_(chat, dhStrangerReply_()); return { status: 'stranger_replied' }; }
   const h = dhLeadHtml_;
@@ -150,10 +222,11 @@ function dhOwnerConnect_(chat, code, from) {
   s.getRange(row, col('Telegram Name') + 1).setValue(safeCell(name));
   s.getRange(row, col('Connected At') + 1).setValue(now());
   s.getRange(row, col('Status') + 1).setValue('connected');
-  const mine = dhOwnerTgRows_(s).filter(x => x[col('Chat ID')] === chat && x[col('Status')] === 'connected')
+  s.getRange(row, col('Bot') + 1).setValue(DH_TG_BOT_ === 'owner' ? 'owner' : 'admin');
+  const mine = dhOwnerTgRows_(s).filter(x => x[col('Chat ID')] === chat && x[col('Status')] === 'connected' && (x[col('Bot')] === 'owner') === (DH_TG_BOT_ === 'owner'))
     .map(x => dhOwnerListingRow_(x[col('Reference')])).filter(Boolean);
   dhTgSendVerified_(chat, dhOwnerWelcome_(name, mine));
-  dhAdminSend_('🔗 <b>Owner connected on Telegram</b> · ' + dhLeadHtml_(listing.reference) + '\n' + dhLeadHtml_(listing.title) +
+  dhAdminSend_('🔗 <b>Owner connected on Telegram</b>' + (DH_TG_BOT_ === 'owner' ? ' (Owners bot)' : '') + ' · ' + dhLeadHtml_(listing.reference) + '\n' + dhLeadHtml_(listing.title) +
     '\n\n/fwd ' + dhLeadHtml_(listing.reference) + ' enquiry text\n/view ' + dhLeadHtml_(listing.reference) + ' viewing details\n/reply ' + dhLeadHtml_(listing.reference) + ' message');
   return { status: 'owner_connected' };
 }
@@ -163,7 +236,9 @@ var DH_ADMIN_HELP_ = ['🛠 <b>Owner listing commands</b>', '',
   '/view OL-2611-0001 details: send a viewing request (buttons: accept / suggest another time / decline)',
   '/reply OL-2611-0001 text: send the owner a message from DwellHunt',
   '/link OL-2611-0001: make a new one-time Telegram link for the owner',
-  '/owners: list connected owners'].join('\n');
+  '/owners: list connected owners',
+  '/moveowners: send owners still on this bot a link to the Owners bot',
+  '/agentreply AG-2611-0001 text: send an agent a message on the Agents bot'].join('\n');
 
 function dhAdminCommand_(text) {
   const h = dhLeadHtml_;
@@ -171,9 +246,12 @@ function dhAdminCommand_(text) {
   if (/^\/owners\b/.test(text)) {
     const col = dhOwnerTgCol_;
     const rows = dhOwnerTgRows_(dhOwnerTgSheet_()).filter(r => r[col('Status')] === 'connected');
-    dhAdminSend_(rows.length ? '🔗 <b>Connected owners</b>\n' + rows.map(r => '• ' + h(r[col('Reference')]) + ' · ' + h(r[col('Telegram Name')] || 'owner')).join('\n') : 'No owners are connected yet.');
+    dhAdminSend_(rows.length ? '🔗 <b>Connected owners</b>\n' + rows.map(r => '• ' + h(r[col('Reference')]) + ' · ' + h(r[col('Telegram Name')] || 'owner') +
+      (r[col('Bot')] === 'owner' ? ' · Owners bot' : ' · this bot')).join('\n') : 'No owners are connected yet.');
     return { status: 'admin_owners' };
   }
+  if (/^\/moveowners\b/.test(text)) return dhMoveOwners_();
+  if (/^\/agentreply\b/i.test(text) && typeof dhAgentReplyCommand_ === 'function') return dhAgentReplyCommand_(text);
   if (!m) { if (/^\//.test(text)) dhAdminSend_(DH_ADMIN_HELP_); return { status: 'admin_help' }; }
   const cmd = m[1].toLowerCase(), reference = m[2].toUpperCase(), body = m[3].trim().slice(0, 1500);
   const listing = dhOwnerListingRow_(reference);
@@ -185,27 +263,51 @@ function dhAdminCommand_(text) {
     return { status: 'admin_link' };
   }
   if (!body) { dhAdminSend_('⚠️ Add the text after the reference, e.g. /' + cmd + ' ' + h(reference) + ' …'); return { status: 'admin_missing_text' }; }
-  const chat = dhOwnerChat_(reference);
+  const contact = dhListingContact_(reference), chat = contact ? contact.chat : '';
   if (!chat) { dhAdminSend_('⚠️ The owner of ' + h(reference) + ' has not connected Telegram yet. /link ' + h(reference) + ' makes a link to send them.'); return { status: 'admin_not_connected' }; }
   const b = (label, op) => ({ text: label, callback_data: 'M|' + reference + '|' + op });
   let sent;
   if (cmd === 'fwd') sent = dhTgSendVerified_(chat, '📩 <b>New enquiry</b> · ' + h(listing.title) + '\n\n' + h(body) + '\n\nDwellHunt has checked this enquiry. Is the property still available?',
-    { inline_keyboard: [[b('✅ Still available', 'a'), b('❌ Not available', 'u')]] });
+    { inline_keyboard: [[b('✅ Still available', 'a'), b('❌ Not available', 'u')]] }, contact.bot);
   else if (cmd === 'view') sent = dhTgSendVerified_(chat, '📅 <b>Viewing request</b> · ' + h(listing.title) + '\n\n' + h(body),
-    { inline_keyboard: [[b('✅ Accept', 'y'), b('❌ Decline', 'd')], [b('🕑 Suggest another time', 't')]] });
-  else sent = dhTgSendVerified_(chat, '💬 <b>Message from DwellHunt</b>\n\n' + h(body));
+    { inline_keyboard: [[b('✅ Accept', 'y'), b('❌ Decline', 'd')], [b('🕑 Suggest another time', 't')]] }, contact.bot);
+  else sent = dhTgSendVerified_(chat, '💬 <b>Message from DwellHunt</b>\n\n' + h(body), undefined, contact.bot);
   dhAdminSend_(sent ? '✅ Sent to the owner of ' + h(reference) + '.' : '⚠️ Could not reach the owner of ' + h(reference) + ' on Telegram. Try WhatsApp.');
   return { status: sent ? 'admin_' + cmd + '_sent' : 'admin_send_failed' };
 }
 
-/** Buttons pressed by an owner: a/u enquiry answer, y/t/d viewing answer, n renew, x rented or sold, s status. */
+/** Team notes about an owner's or agent's button press, naming which one it was. */
+function dhAdminSendAs_(contact, text) {
+  dhAdminSend_(contact && contact.bot === 'agent' ? String(text).replace('<b>Owner', '<b>Agent ' + dhLeadHtml_(contact.agent)) : text);
+}
+/** /moveowners: each owner still connected on the admin bot gets a one-time link to the Owners bot, sent here. */
+function dhMoveOwners_() {
+  if (dhBotFor_('owner') !== 'owner') { dhAdminSend_('⚠️ The Owners bot is not set up yet (OWNER_BOT_TOKEN).'); return { status: 'admin_move_unavailable' }; }
+  const col = dhOwnerTgCol_, h = dhLeadHtml_;
+  const rows = dhOwnerTgRows_(dhOwnerTgSheet_()).filter(r => r[col('Status')] === 'connected' && r[col('Bot')] !== 'owner' && r[col('Chat ID')]);
+  let sent = 0;
+  rows.forEach(r => {
+    const listing = dhOwnerListingRow_(r[col('Reference')]);
+    if (!listing || ['published', 'expired'].indexOf(listing.status) < 0) return;
+    const link = dhOwnerConnectLink_(listing.reference, true);
+    if (dhTgSendVerified_(r[col('Chat ID')], '📢 <b>DwellHunt has a new bot for property owners</b>\n\nTap this link to move <b>' + h(listing.title) + '</b> (' + h(listing.reference) +
+      ') there. Enquiries and reminders will then arrive in the new bot:\n' + h(link) + '\n\nThe link works once and expires in 7 days. Until you tap it, messages keep coming here.', undefined, 'admin')) sent++;
+  });
+  dhAdminSend_(rows.length ? '📢 Sent ' + sent + ' of ' + rows.length + ' owner(s) a link to the Owners bot.' : 'No owners are left on this bot.');
+  return { status: 'admin_moveowners', sent };
+}
+
+/** Buttons pressed by an owner (or an agent on the Agents bot): a/u enquiry answer, y/t/d viewing answer, n renew,
+ * x rented or sold, s status. */
 function dhOwnerTgAction_(q) {
   const parts = String(q.data || '').split('|'), reference = parts[1], op = parts[2];
   const fromChat = q.message && q.message.chat ? String(q.message.chat.id) : '';
-  const chat = /^OL-\d{4}-\d{4}$/.test(reference || '') ? dhOwnerChat_(reference) : '';
+  const contact = /^OL-\d{4}-\d{4}$/.test(reference || '') ? dhListingContact_(reference) : null;
+  const chat = contact && contact.bot === DH_TG_BOT_ ? contact.chat : '';
   if (!chat || fromChat !== chat || String(q.from && q.from.id) !== chat) fail('UNAUTHORIZED_AGENT', 403);
   const listing = dhOwnerListingRow_(reference);
   if (!listing) fail('UNAUTHORIZED_AGENT', 403);
+  const dhAdminSend_ = text => dhAdminSendAs_(contact, text);
   const h = dhLeadHtml_, original = String(q.message.text || '').slice(0, 1500);
   const done = label => { try { tg('editMessageReplyMarkup', { chat_id: fromChat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [[{ text: label, callback_data: 'M|' + reference + '|s' }]] } }); } catch (e) { log(reference, 'OWNER_BUTTON_UPDATE_FAILED'); } };
   const head = h(reference) + ' · ' + h(listing.title);

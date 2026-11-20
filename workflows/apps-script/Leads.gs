@@ -169,7 +169,7 @@ function dhLead_(p) {
   if (record['Phone']) record['Phone'] = "'" + record['Phone'];
   s.appendRow(DH_LEAD_COLUMNS.map(k => safeCell(record[k])));
   if (spam) return { httpStatus: 200, status: 'received', duplicate: false };
-  if (typeof dhAgentForwardLead_ === 'function') dhAgentForwardLead_(lead, scored, id); // Agents.gs: email agent-listing leads to the agent
+  if (typeof dhAgentForwardLead_ === 'function') dhAgentForwardLead_(lead, scored, id, key); // Agents.gs: email (and Telegram) agent-listing leads to the agent
   const row = s.getLastRow();
   const mark = (column, value) => { try { s.getRange(row, col(column) + 1).setValue(value); } catch (e) { log(id, 'LEAD_MARK_FAILED'); } };
 
@@ -286,16 +286,8 @@ function dhLeadAction_(q) {
   const ownerRef = dhLeadOwnerRef_(rows[index][col('Property ID')]);
   if (op === 'f') return dhLeadForwardToOwner_(q, rows[index], id, key, current, ownerRef);
   if (!DH_LEAD_OPS[op]) fail('INVALID_AGENT_ACTION', 400);
-  const status = DH_LEAD_OPS[op][1], outcome = DH_LEAD_OPS[op][2];
-  if (current === status) { ack(q, 'Already saved.'); return { ignored: true }; }
-  const row = index + 2, at = now();
-  s.getRange(row, col('Lead Status') + 1).setValue(status);
-  // Keeps the first press, so the weekly report can measure how fast the agent replied.
-  if (!rows[index][col('Status Updated At')]) s.getRange(row, col('Status Updated At') + 1).setValue(at);
-  if (outcome) {
-    s.getRange(row, col('Outcome') + 1).setValue(outcome);
-    s.getRange(row, col('Outcome At') + 1).setValue(at);
-  }
+  const status = dhLeadRecordStatus_(s, index, rows[index], op);
+  if (!status) { ack(q, 'Already saved.'); return { ignored: true }; }
   try {
     tg('editMessageReplyMarkup', { chat_id: fromChat, message_id: q.message.message_id,
       reply_markup: dhLeadButtons_(id, key, status, ownerRef, /📩 Sent to the owner/.test(JSON.stringify(q.message.reply_markup || ''))) });
@@ -304,12 +296,27 @@ function dhLeadAction_(q) {
   return { status: 'lead_' + status.replace(/ /g, '_') };
 }
 
+/** Saves a lead status button press (DH_LEAD_OPS op) on sheet row index; returns the new status, or '' if unchanged. */
+function dhLeadRecordStatus_(s, index, r, op) {
+  const col = dhLeadCol_, status = DH_LEAD_OPS[op][1], outcome = DH_LEAD_OPS[op][2];
+  if (r[col('Lead Status')] === status) return '';
+  const row = index + 2, at = now();
+  s.getRange(row, col('Lead Status') + 1).setValue(status);
+  // Keeps the first press, so the weekly report can measure how fast the agent replied.
+  if (!r[col('Status Updated At')]) s.getRange(row, col('Status Updated At') + 1).setValue(at);
+  if (outcome) {
+    s.getRange(row, col('Outcome') + 1).setValue(outcome);
+    s.getRange(row, col('Outcome At') + 1).setValue(at);
+  }
+  return status;
+}
+
 /** Sends a screened enquiry to the owner's connected Telegram: first name, message and preferred date only.
  * The owner answers Still available / Not available (M| buttons in OwnerTelegram.gs); DwellHunt then connects them. */
 function dhLeadForwardToOwner_(q, r, id, key, current, ownerRef) {
   const col = dhLeadCol_, h = dhLeadHtml_;
   if (!ownerRef) { ack(q, 'This enquiry is not about a live owner listing.'); return { ignored: true }; }
-  const chat = dhOwnerChat_(ownerRef);
+  const contact = dhListingContact_(ownerRef), chat = contact ? contact.chat : '';
   if (!chat) { ack(q, 'The owner has not connected Telegram yet. Send /link ' + ownerRef + ' to make a link for them.'); return { ignored: true }; }
   const listing = dhOwnerListingRow_(ownerRef);
   const first = String(r[col('Customer Name')] || '').trim().split(/\s+/)[0] || 'A tenant';
@@ -322,7 +329,7 @@ function dhLeadForwardToOwner_(q, r, id, key, current, ownerRef) {
     message ? '💬 "' + h(message) + '"' : '💬 (no message)', '',
     video ? 'DwellHunt has checked this enquiry. Is the property still available? If you say yes, we will agree a time with them and send it to you. You then start a WhatsApp or Google Meet video call and show them around.'
       : 'DwellHunt has checked this enquiry. Is the property still available? We will connect you if you say yes.'].join('\n'),
-    { inline_keyboard: [[b('✅ Still available', 'a'), b('❌ Not available', 'u')]] });
+    { inline_keyboard: [[b('✅ Still available', 'a'), b('❌ Not available', 'u')]] }, contact.bot);
   if (!sent) { ack(q, 'Could not reach the owner on Telegram. Try WhatsApp.'); return { ignored: true }; }
   try { tg('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: dhLeadButtons_(id, key, current, ownerRef, true) }); }
   catch (e) { log(id, 'LEAD_BUTTON_UPDATE_FAILED'); }

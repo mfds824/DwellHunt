@@ -4,7 +4,9 @@ type OptionalBinding = "TELEGRAM_WEBHOOK_SECRET" | "TURNSTILE_SECRET_KEY" |
 // so bookings do not depend on Trigger.dev. Leaving it unset keeps the Trigger.dev route.
 type DirectBinding = { VIEWING_BACKEND?: string; APPS_SCRIPT_EXEC_URL?: string;
   APPS_SCRIPT_AUTH_BODY_JSON?: string; APPS_SCRIPT_AUTH_HEADERS_JSON?: string };
-type Env = Omit<WorkerBindings, OptionalBinding> & Partial<Pick<WorkerBindings, OptionalBinding>> & DirectBinding;
+// Webhook secrets of the Owners and Agents Telegram bots (one each; unset = that bot's webhook is refused).
+type BotBinding = { OWNER_BOT_WEBHOOK_SECRET?: string; AGENT_BOT_WEBHOOK_SECRET?: string };
+type Env = Omit<WorkerBindings, OptionalBinding> & Partial<Pick<WorkerBindings, OptionalBinding>> & DirectBinding & BotBinding;
 
 const ROUTES: Record<string, string> = {
   "/api/dwellhunt/leads": "dwellhunt-new-lead",
@@ -22,6 +24,9 @@ const ROUTES: Record<string, string> = {
   "/api/dwellhunt/agents/posts/delete": "dwellhunt-agent-post-delete",
   "/api/dwellhunt/agents/public": "dwellhunt-agents-public",
   "/api/dwellhunt/agents/public/one": "dwellhunt-agent-public",
+  "/api/dwellhunt/agents/telegram": "dwellhunt-agent-telegram",
+  "/api/dwellhunt/telegram/owners": "dwellhunt-owner-bot",
+  "/api/dwellhunt/telegram/agents": "dwellhunt-agent-bot",
   "/api/dwellhunt/bookings": "dwellhunt-viewing-booking",
   "/api/dwellhunt/agent": "dwellhunt-viewing-agent-approval",
   "/api/dwellhunt/buyer-actions": "dwellhunt-viewing-buyer-actions",
@@ -43,6 +48,12 @@ const AGENT_TASKS: Record<string, string> = {
   "dwellhunt-agent-signup": "agent_signup", "dwellhunt-agent-code": "agent_code", "dwellhunt-agent-verify": "agent_verify",
   "dwellhunt-agent-me": "agent_me", "dwellhunt-agent-signout": "agent_signout", "dwellhunt-agent-listing": "agent_listing",
   "dwellhunt-agent-profile": "agent_profile_save", "dwellhunt-agent-post": "agent_post", "dwellhunt-agent-post-delete": "agent_post_delete",
+  "dwellhunt-agent-telegram": "agent_telegram",
+};
+// Owners and Agents bot webhooks: each path has its own secret, and the path alone decides which bot the update is for.
+const BOT_TASKS: Record<string, { bot: "owner" | "agent"; secret: keyof BotBinding }> = {
+  "dwellhunt-owner-bot": { bot: "owner", secret: "OWNER_BOT_WEBHOOK_SECRET" },
+  "dwellhunt-agent-bot": { bot: "agent", secret: "AGENT_BOT_WEBHOOK_SECRET" },
 };
 // Read-only public agent pages (GET). Only public profile fields leave the gateway.
 const AGENT_PUBLIC_TASKS: Record<string, string> = { "dwellhunt-agents-public": "agents_public", "dwellhunt-agent-public": "agent_public" };
@@ -65,7 +76,7 @@ const AGENT_TURNSTILE_ACTIONS: Record<string, string> = {
   "dwellhunt-agent-signup": "agent_signup", "dwellhunt-agent-code": "agent_signin", "dwellhunt-agent-listing": "owner_listing",
 };
 const AGENT_SESSION_TASKS = new Set(["dwellhunt-agent-me", "dwellhunt-agent-signout", "dwellhunt-agent-listing",
-  "dwellhunt-agent-profile", "dwellhunt-agent-post", "dwellhunt-agent-post-delete"]);
+  "dwellhunt-agent-profile", "dwellhunt-agent-post", "dwellhunt-agent-post-delete", "dwellhunt-agent-telegram"]);
 /** Only these fields of an agent reply reach the browser. */
 export function agentSafeResponse(value: unknown) {
   const safe = safeResponse(value);
@@ -77,6 +88,9 @@ export function agentSafeResponse(value: unknown) {
     safe.agent = Object.fromEntries(["id", "name", "agency", "email", "phone"].map(k => [k, String(a[k] ?? "").slice(0, 254)]));
   }
   if (r.profile && typeof r.profile === "object") { const p = publicAgentSafe(r.profile); safe.profile = { bio: p.bio, areas: p.areas, logo: p.logo }; }
+  // Telegram connect: only a t.me start link and two flags reach the browser.
+  if (typeof r.link === "string" && /^https:\/\/t\.me\/[A-Za-z0-9_]{5,32}\?start=[A-Za-z0-9_-]{8,64}$/.test(r.link)) safe.link = r.link;
+  if (r.telegram && typeof r.telegram === "object") { const t = r.telegram as Record<string, unknown>; safe.telegram = { available: t.available === true, connected: t.connected === true }; }
   if (Array.isArray(r.posts)) safe.posts = r.posts.slice(0, 50).map(x => { const p = x && typeof x === "object" ? x as Record<string, unknown> : {};
     return { ...safePost(p), expired: p.expired === true }; });
   if (Array.isArray(r.listings)) safe.listings = r.listings.slice(0, 100).map(item => {
@@ -217,6 +231,8 @@ const GATEWAY_ACTIONS: Record<string, string> = {
   ...AGENT_PUBLIC_TASKS,
   "dwellhunt-viewing-booking": "intake",
   "dwellhunt-viewing-agent-approval": "telegram",
+  "dwellhunt-owner-bot": "telegram_bot",
+  "dwellhunt-agent-bot": "telegram_bot",
   "dwellhunt-viewing-buyer-actions": "customer_action",
   "dwellhunt-viewing-reminders-recovery": "reminders",
   "dwellhunt-viewing-completion-followup": "followup",
@@ -386,6 +402,8 @@ export default {
     if (taskId === "dwellhunt-viewing-agent-approval" &&
         !sameSecret(request.headers.get("x-telegram-bot-api-secret-token"), env.TELEGRAM_WEBHOOK_SECRET))
       return json({ ok: false, code: "UNAUTHORIZED" }, 401, cors);
+    if (taskId in BOT_TASKS && !sameSecret(request.headers.get("x-telegram-bot-api-secret-token"), env[BOT_TASKS[taskId].secret]))
+      return json({ ok: false, code: "UNAUTHORIZED" }, 401, cors);
     const contentType = request.headers.get("Content-Type")?.toLowerCase() ?? "";
     // The staging booking UI sends text/plain JSON to avoid an unnecessary CORS preflight.
     if (!contentType.startsWith("application/json") && !contentType.startsWith("text/plain"))
@@ -402,8 +420,8 @@ export default {
     const data = payload as Record<string, unknown>;
     if (AGENT_SESSION_TASKS.has(taskId) && !(typeof data.session === "string" && /^[a-f0-9]{64}$/.test(data.session)))
       return json({ ok: false, code: "SIGNED_OUT" }, 401, cors);
-    if (taskId !== "dwellhunt-viewing-agent-approval" && !["dwellhunt-agent-verify", "dwellhunt-agent-me", "dwellhunt-agent-signout",
-      "dwellhunt-agent-profile", "dwellhunt-agent-post", "dwellhunt-agent-post-delete"].includes(taskId)) {
+    if (taskId !== "dwellhunt-viewing-agent-approval" && !(taskId in BOT_TASKS) && !["dwellhunt-agent-verify", "dwellhunt-agent-me", "dwellhunt-agent-signout",
+      "dwellhunt-agent-profile", "dwellhunt-agent-post", "dwellhunt-agent-post-delete", "dwellhunt-agent-telegram"].includes(taskId)) {
       const turnstileToken = data.turnstile_token ?? data.turnstileToken ?? data["cf-turnstile-response"];
       if (taskId === "dwellhunt-viewing-booking" || taskId === "dwellhunt-viewing-buyer-actions") {
         // Apps Script is the sole Siteverify verifier for bookings and management actions. Forward the fresh token
@@ -442,8 +460,19 @@ export default {
       if (typeof data.website === "string" && data.website.trim()) return json({ ok: true }, 200, cors);
       delete data.website;
     }
-    if ((taskId === OWNER_LISTING || taskId === LISTING_REPORT || taskId in AGENT_TASKS) && !usesAppsScriptDirect(env, taskId))
+    if ((taskId === OWNER_LISTING || taskId === LISTING_REPORT || taskId in AGENT_TASKS || taskId in BOT_TASKS) && !usesAppsScriptDirect(env, taskId))
       return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
+    if (taskId in BOT_TASKS) {
+      // Telegram retries any non-2xx reply, so only a gateway outage (worth a retry) is not answered with 200.
+      try {
+        const result = await callAppsScript("telegram_bot", { bot: BOT_TASKS[taskId].bot, update: data }, env);
+        const safe = safeResponse(result);
+        return json({ ok: safe.ok === true }, 200, cors);
+      } catch (error) {
+        console.error("Apps Script gateway failed", { action: "telegram_bot", reason: failureCode(error) });
+        return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
+      }
+    }
     if (taskId === LISTING_REPORT) {
       for (const key of Object.keys(data)) if (!["reference", "reason", "note"].includes(key)) delete data[key];
       if (typeof data.reference !== "string" || !/^OL-\d{4}-\d{4}$/.test(data.reference)) return json({ ok: false, code: "INVALID_REQUEST" }, 422, cors);

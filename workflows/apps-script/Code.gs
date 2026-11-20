@@ -41,13 +41,15 @@ function dhHandlePost_(e) {
     if (!p || typeof p !== 'object' || Array.isArray(p)) fail('INVALID_JSON', 400);
     if (!equal(p.gatewaySecret, cfg('GATEWAY_SECRET'))) fail('UNAUTHORIZED', 401);
     if(p.environment && !['development','production'].includes(p.environment))fail('INVALID_ENVIRONMENT',400);
-    if(p.environment==='production' && !['intake','telegram','customer_action','reminders','followup','viewing_health','lead','lead_digest','meet_readiness','owner_listing','owner_listings_public','agent_signup','agent_code','agent_verify','agent_me','agent_signout','agent_listing','agent_profile_save','agent_post','agent_post_delete','agents_public','agent_public','listing_report'].includes(p.action))fail('INVALID_ACTION',400);
+    if(p.environment==='production' && !['intake','telegram','telegram_bot','agent_telegram','customer_action','reminders','followup','viewing_health','lead','lead_digest','meet_readiness','owner_listing','owner_listings_public','agent_signup','agent_code','agent_verify','agent_me','agent_signout','agent_listing','agent_profile_save','agent_post','agent_post_delete','agents_public','agent_public','listing_report'].includes(p.action))fail('INVALID_ACTION',400);
     DH_VIEWING_CONTEXT_=p.environment==='production'?'production':'';
     lock = LockService.getScriptLock();
     if (['owner_listings_public', 'agent_me', 'agents_public', 'agent_public'].indexOf(p.action) < 0 && !lock.tryLock(1500)) fail('BUSY_RETRY', 503); // read-only actions skip the lock
     var r;
     if (p.action === 'intake') r = intake(p.payload || {});
     else if (p.action === 'telegram') r = agentAction(p.payload || {});
+    else if (p.action === 'telegram_bot') r = dhBotUpdate_(p.payload || {});
+    else if (p.action === 'agent_telegram') r = dhAgentTelegramLink_(p.payload || {});
     else if (p.action === 'customer_action') r = customerAction(p.payload || {});
     else if (p.action === 'reminders') r = tick(false);
     else if (p.action === 'followup') r = tick(true);
@@ -131,7 +133,7 @@ function intake(p){const email=clean(p.email,254).toLowerCase(),name=clean(p.cus
 function overlap(a,b,c,d){return a<d&&c<b;}
 function available(b,bookings){const start=Date.parse(b.viewing_datetime_utc),end=start+1800000;if(bookings.some(x=>x.booking_id!==b.booking_id&&x._calendar===b._calendar&&ACTIVE.includes(x.booking_status)&&overlap(start,end,Date.parse(x.viewing_datetime_utc),Date.parse(x.viewing_datetime_utc)+1800000)))return false;const r=google('post','/freeBusy',{timeMin:new Date(start).toISOString(),timeMax:new Date(end).toISOString(),items:[{id:b._calendar}]}),cal=r.calendars&&r.calendars[b._calendar];if(!cal||cal.errors)throw new Error('CALENDAR_ACCESS_FAILED');return !cal.busy.some(x=>overlap(start,end,Date.parse(x.start),Date.parse(x.end)));}
 function google(method,path,body,allowed){const options={method,headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true};if(body){options.contentType='application/json';options.payload=JSON.stringify(body);}const r=UrlFetchApp.fetch('https://www.googleapis.com/calendar/v3'+path,options),code=r.getResponseCode();if((allowed||[]).includes(code))return {httpCode:code};if(code<200||code>=300)throw new Error('GOOGLE_'+code);return r.getContentText()?JSON.parse(r.getContentText()):{};}
-function tg(method,data){if(DH_VIEWING_CONTEXT_==='production'&&method==='sendMessage'&&String(data.chat_id)!==cfg('LIVE_TELEGRAM_ID')&&!(typeof DH_TG_VERIFIED_CHAT_!=='undefined'&&DH_TG_VERIFIED_CHAT_&&String(data.chat_id)===DH_TG_VERIFIED_CHAT_))fail('PRODUCTION_ROUTING_REQUIRED',403);if(dhIsDevelopment_()&&method==='sendMessage'&&String(data.chat_id)!==cfg('DEV_TEST_TELEGRAM_ID'))fail('DEV_TEST_ROUTING_REQUIRED',403);const r=UrlFetchApp.fetch('https://api.telegram.org/bot'+cfg('TELEGRAM_BOT_TOKEN')+'/'+method,{method:'post',contentType:'application/json',payload:JSON.stringify(data),muteHttpExceptions:true}),j=JSON.parse(r.getContentText());if(!j.ok)throw new Error('TELEGRAM_FAILED');return j.result;}
+function tg(method,data){if(DH_VIEWING_CONTEXT_==='production'&&method==='sendMessage'&&String(data.chat_id)!==cfg('LIVE_TELEGRAM_ID')&&!(typeof DH_TG_VERIFIED_CHAT_!=='undefined'&&DH_TG_VERIFIED_CHAT_&&String(data.chat_id)===DH_TG_VERIFIED_CHAT_))fail('PRODUCTION_ROUTING_REQUIRED',403);if(dhIsDevelopment_()&&method==='sendMessage'&&String(data.chat_id)!==cfg('DEV_TEST_TELEGRAM_ID'))fail('DEV_TEST_ROUTING_REQUIRED',403);const r=UrlFetchApp.fetch('https://api.telegram.org/bot'+cfg(typeof dhTgTokenName_==='function'?dhTgTokenName_():'TELEGRAM_BOT_TOKEN')+'/'+method,{method:'post',contentType:'application/json',payload:JSON.stringify(data),muteHttpExceptions:true}),j=JSON.parse(r.getContentText());if(!j.ok)throw new Error('TELEGRAM_FAILED');return j.result;}
 function buttons(b,actions){return {inline_keyboard:[actions.map(([label,a])=>({text:label,callback_data:a+'|'+b.booking_id+'|'+b._nonce}))]};}
 function ack(q,text){try{tg('answerCallbackQuery',{callback_query_id:q.id,text});}catch(e){log('','CALLBACK_ACK_FAILED');}}
 function enqueue(b,job){if(!b._sent[job]&&!b._jobs.includes(job))b._jobs.push(job);}
