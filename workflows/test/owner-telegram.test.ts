@@ -213,3 +213,23 @@ test('a COLD enquiry on an owner listing still alerts at once with Forward to ow
   assert.match(alert.text, /Sent the standard message only/);
   assert.ok(alert.reply_markup.inline_keyboard.flat().some((b: any) => /Forward to owner/.test(b.text)));
 });
+
+test('a video viewing request scores as a viewing and tells the owner they will host the call', () => {
+  const h = publishedAndConnected();
+  h.c.agentAction(msg(OWNER, '/start ' + h.code));
+  h.c.SpreadsheetApp = { openById: () => ({ getSheetByName: () => null }) };
+  h.c.PropertiesService.getScriptProperties().setProperty('LIVE_SPREADSHEET_ID', 'test-sheet');
+  h.c.all = () => [];
+  h.c.dhLead_({ customer_name: 'Ravi Perera', email: 'ravi@example.test', phone: '', enquiry_type: 'video_viewing', property: 'x', property_id: h.reference,
+    preferred_date: '', message: 'I live in Kandy. Could the owner show me the flat on a video call?', consent: true });
+  const alert = h.messages(ADMIN).filter(m => /Owner listing/.test(m.text)).at(-1);
+  assert.match(alert.text, /🎥 Wants a video viewing \(owner hosts the call\)/);
+  assert.match(alert.text, /Video viewing request/);
+  const forward = alert.reply_markup.inline_keyboard.flat().find((b: any) => /Forward to owner/.test(b.text));
+  const before = h.messages(OWNER).length;
+  h.c.agentAction(press(ADMIN, forward.callback_data));
+  const toOwner = h.messages(OWNER).slice(before)[0];
+  assert.match(toOwner.text, /Ravi · 🎥 asks for a video viewing/);
+  assert.match(toOwner.text, /start a WhatsApp or Google Meet video call/);
+  assert.doesNotMatch(toOwner.text, /Perera|ravi@example/);
+});

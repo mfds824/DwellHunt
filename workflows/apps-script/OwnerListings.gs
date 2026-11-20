@@ -69,6 +69,8 @@ function dhOwnerPublicListing_(input, owner, privateLocation) {
     'annexPosition', 'separateEntrance', 'kitchenType', 'ownerOnPremises', 'saleScope']
     .forEach(k => { if (p[k] !== undefined) out[k] = scrub(p[k], 40); });
   ['negotiable', 'balcony', 'garden', 'pool', 'maintenanceIncluded'].forEach(k => { if (p[k] !== undefined) out[k] = bool(p[k]); });
+  // A private owner may offer video viewings that they host themselves (only ever true; absent means in person only).
+  if (p.videoViewing === true) out.videoViewing = true;
   ['sharedFacilities', 'tenantTypes', 'includedUtilities'].forEach(k => { if (p[k] !== undefined) out[k] = list(p[k], 12); });
   if (p.additionalCharges !== undefined) out.additionalCharges = multiline(p.additionalCharges, 500);
   if (p.availabilityNote !== undefined) out.availabilityNote = multiline(p.availabilityNote, 500);
@@ -90,7 +92,7 @@ function dhOwnerListing_(p, agent) {
   if (conf.authorized !== true || conf.accurate !== true || conf.photoPermission !== true || p.consent !== true) invalid.push('confirmations');
   if (!priv.district || !priv.city) invalid.push('privateLocation');
   const pub = dhOwnerPublicListing_(p.publicListing, o, priv);
-  if (agent) { pub.listedBy = 'agent'; pub.contact = { via: 'DwellHunt', displayName: clean(agent.agency, 80) || 'DwellHunt agent' }; }
+  if (agent) { pub.listedBy = 'agent'; pub.contact = { via: 'DwellHunt', displayName: clean(agent.agency, 80) || 'DwellHunt agent' }; delete pub.videoViewing; }
   if (!pub.title) invalid.push('publicListing.title');
   if (!(pub.price > 0)) invalid.push('publicListing.price');
   if (!pub.photos.length) invalid.push('publicListing.photos');
@@ -150,7 +152,8 @@ function dhOwnerReviewAlert_(reference, key, o, priv, pub, agent) {
       '📍 ' + h(where) + (privateWhere ? '\n🔒 Private address: ' + h(privateWhere) : ''), '',
       '👤 ' + h(o.name), '📱 ' + h(o.phone) + dhLeadWhatsApp_(o.phone), '✉️ ' + h(o.email),
       'Prefers: ' + ({ whatsapp: 'WhatsApp', phone: 'Phone call', email: 'Email' })[o.preferredContact], '',
-      '📷 ' + pub.photos.length + ' photo' + (pub.photos.length === 1 ? '' : 's') + ' · <a href="' + h(pub.photos[0].url) + '">cover photo</a>', '',
+      '📷 ' + pub.photos.length + ' photo' + (pub.photos.length === 1 ? '' : 's') + ' · <a href="' + h(pub.photos[0].url) + '">cover photo</a>',
+      pub.videoViewing ? '🎥 Offers video viewings (the owner hosts the call)' : '', '',
       agent ? '👉 Verified agent. Before publishing, confirm they are authorised to advertise this property (owner’s consent or listing agreement).'
         : '👉 Verify before publishing: call or WhatsApp the owner, and ask for one proof of ownership (utility bill, deed page or rates notice) by WhatsApp.',
     ];

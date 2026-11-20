@@ -181,3 +181,19 @@ test('annex listings keep their annex facts (entrance, kitchen, position, sale s
   assert.deepEqual([rent.category, rent.annexPosition, rent.separateEntrance, rent.kitchenType, rent.ownerOnPremises], ['annex', 'upstairs', 'yes', 'own', 'yes']);
   assert.deepEqual([sale.purpose, sale.saleScope, sale.landArea, sale.landUnit, sale.kitchenType], ['buy', 'annex-only', 6.5, 'perches', 'pantry']);
 });
+
+test('an owner can offer video viewings: only a true flag is kept, and the review alert says so', () => {
+  const { c, sheets, telegram } = harness();
+  const listing = (id: string, extra: Record<string, any>) => submission({ draftId: id, publicListing: { ...submission().publicListing, ...extra } });
+  c.dhOwnerListing_(listing('video-yes', { videoViewing: true }));
+  c.dhOwnerListing_(listing('video-text', { videoViewing: 'yes' }));
+  c.dhOwnerListing_(listing('video-none', {}));
+  const cols = c.DH_OWNER_COLUMNS, rows = sheets.DwellHunt_Owner_Listings.rows;
+  const pub = (n: number) => JSON.parse(rows[n][cols.indexOf('Public Listing')]);
+  assert.equal(pub(1).videoViewing, true);
+  assert.equal('videoViewing' in pub(2), false, 'anything but true is dropped');
+  assert.equal('videoViewing' in pub(3), false);
+  const alerts = telegram.filter(t => t.method === 'sendMessage' && /NEW OWNER LISTING/.test(t.data.text)).map(t => t.data.text);
+  assert.match(alerts[0], /🎥 Offers video viewings/);
+  assert.doesNotMatch(alerts[2], /🎥/);
+});

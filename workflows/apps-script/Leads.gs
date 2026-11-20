@@ -55,8 +55,8 @@ function dhLeadScore_(lead, signals) {
   let score = 0;
   const reasons = [], labels = [];
   const add = (points, reason, label) => { score += points; reasons.push(reason + ' (' + (points > 0 ? '+' : '') + points + ')'); if (label) labels.push(label); };
-  const tour = lead.enquiryType === 'schedule_tour';
-  if (tour) add(20, 'Chose Schedule Tour', 'Viewing request');
+  const video = lead.enquiryType === 'video_viewing', tour = lead.enquiryType === 'schedule_tour' || video;
+  if (tour) add(20, video ? 'Chose Schedule Tour (video call)' : 'Chose Schedule Tour', video ? 'Video viewing request' : 'Viewing request');
   if (!signals.template) add(20, 'Wrote their own message', 'Wrote own message');
   if (tour && signals.daysAhead !== null)
     add(signals.daysAhead <= 7 ? 15 : signals.daysAhead <= 30 ? 8 : 3, 'Viewing date in ' + signals.daysAhead + ' day(s)',
@@ -204,11 +204,11 @@ function dhLeadAlertText_(lead, scored, signals) {
   const h = dhLeadHtml_;
   const message = signals.template ? '💬 <i>Sent the standard message only</i>'
     : '💬 "' + h(lead.message.length > 300 ? lead.message.slice(0, 297) + '…' : lead.message) + '"';
-  const tour = lead.enquiryType === 'schedule_tour';
+  const video = lead.enquiryType === 'video_viewing', tour = lead.enquiryType === 'schedule_tour' || video;
   const sections = [
     [style[0] + ' <b>' + style[1] + '</b> · ' + style[2]],
     ['🏠 <b>' + h(lead.property || 'General enquiry') + '</b>',
-      tour ? '📅 Wants a viewing' + (lead.preferredDate ? ': ' + h(dhLeadNiceDate_(lead.preferredDate)) : ' (no date chosen)') : '',
+      tour ? (video ? '🎥 Wants a video viewing (owner hosts the call)' : '📅 Wants a viewing') + (lead.preferredDate ? ': ' + h(dhLeadNiceDate_(lead.preferredDate)) : ' (no date chosen)') : '',
       signals.hasBooking ? '🔁 Returning customer · has a virtual viewing booked'
         : signals.earlierGood ? '🔁 Returning customer · an earlier enquiry led to a viewing or deal'
         : signals.earlierEnquiry ? '🔁 Returning customer · enquired before' : ''],
@@ -313,13 +313,15 @@ function dhLeadForwardToOwner_(q, r, id, key, current, ownerRef) {
   if (!chat) { ack(q, 'The owner has not connected Telegram yet. Send /link ' + ownerRef + ' to make a link for them.'); return { ignored: true }; }
   const listing = dhOwnerListingRow_(ownerRef);
   const first = String(r[col('Customer Name')] || '').trim().split(/\s+/)[0] || 'A tenant';
-  const date = r[col('Preferred Date')];
+  const date = r[col('Preferred Date')], video = r[col('Customer Type')] === 'video_viewing';
   const message = String(r[col('Message')] || '').slice(0, 1200);
   const b = (label, op) => ({ text: label, callback_data: 'M|' + ownerRef + '|' + op });
   const sent = dhTgSendVerified_(chat, ['📩 <b>New enquiry</b> · ' + h(listing ? listing.title : ownerRef), '',
-    '👤 ' + h(first) + (date ? ' · 📅 would like to view on ' + h(dhLeadNiceDate_(date)) : ''), '',
+    '👤 ' + h(first) + (video ? ' · 🎥 asks for a video viewing' + (date ? ' on ' + h(dhLeadNiceDate_(date)) : '')
+      : date ? ' · 📅 would like to view on ' + h(dhLeadNiceDate_(date)) : ''), '',
     message ? '💬 "' + h(message) + '"' : '💬 (no message)', '',
-    'DwellHunt has checked this enquiry. Is the property still available? We will connect you if you say yes.'].join('\n'),
+    video ? 'DwellHunt has checked this enquiry. Is the property still available? If you say yes, we will agree a time with them and send it to you. You then start a WhatsApp or Google Meet video call and show them around.'
+      : 'DwellHunt has checked this enquiry. Is the property still available? We will connect you if you say yes.'].join('\n'),
     { inline_keyboard: [[b('✅ Still available', 'a'), b('❌ Not available', 'u')]] });
   if (!sent) { ack(q, 'Could not reach the owner on Telegram. Try WhatsApp.'); return { ignored: true }; }
   try { tg('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: dhLeadButtons_(id, key, current, ownerRef, true) }); }
