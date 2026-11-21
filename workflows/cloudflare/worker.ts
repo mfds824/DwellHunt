@@ -359,9 +359,14 @@ export function whatsappEvents(body: unknown) {
 async function handleWhatsApp(request: Request, env: Env): Promise<Response> {
   if (request.method === "GET") {
     // Meta's one-time check when the callback URL is saved.
+    // Stray spaces or line breaks from pasting or piping the secret are ignored.
     const q = new URL(request.url).searchParams;
-    if (q.get("hub.mode") === "subscribe" && sameSecret(q.get("hub.verify_token"), env.WHATSAPP_VERIFY_TOKEN))
+    const sent = (q.get("hub.verify_token") ?? "").trim(), expected = env.WHATSAPP_VERIFY_TOKEN?.trim();
+    if (q.get("hub.mode") === "subscribe" && sameSecret(sent, expected))
       return new Response(cut(q.get("hub.challenge"), 200), { status: 200, headers: { "Content-Type": "text/plain" } });
+    // Lengths only, never the values, so a mismatch can be diagnosed.
+    console.warn("WhatsApp webhook check refused", { mode: cut(q.get("hub.mode"), 20), sentLength: sent.length,
+      savedLength: expected?.length ?? 0, savedRawLength: env.WHATSAPP_VERIFY_TOKEN?.length ?? 0 });
     return json({ ok: false, code: "UNAUTHORIZED" }, 403);
   }
   if (request.method !== "POST") return json({ ok: false, code: "METHOD_NOT_ALLOWED" }, 405);
