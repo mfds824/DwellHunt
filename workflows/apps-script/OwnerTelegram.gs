@@ -42,16 +42,41 @@ function dhBotUpdate_(p) {
 /** Run once from the Apps Script editor after setting OWNER_BOT_TOKEN / AGENT_BOT_TOKEN and their webhook secrets.
  * Points each bot at its Worker path and reports the bot names and webhook state; it never returns a token or secret. */
 function registerOwnerAndAgentBots() {
-  const base = String(cfg('TELEGRAM_WEBHOOK_URL')).replace(/^(https:\/\/[^/]+).*$/, '$1');
+  // The Production Worker, unless BOT_WEBHOOK_BASE says otherwise.
+  const base = String(cfg('BOT_WEBHOOK_BASE', 'https://dwellhunt-viewing-api-production.countdracula-11537.workers.dev')).trim().replace(/\/+$/, '');
   const out = {};
-  [['owner', 'owners', 'OWNER_BOT_WEBHOOK_SECRET'], ['agent', 'agents', 'AGENT_BOT_WEBHOOK_SECRET']].forEach(([bot, path, secret]) => {
-    if (dhBotFor_(bot) !== bot) { out[bot] = 'no token set'; return; }
-    out[bot] = dhWithBot_(bot, () => {
-      tg('setWebhook', { url: base + '/api/dwellhunt/telegram/' + path, secret_token: cfg(secret), allowed_updates: ['message', 'callback_query'], drop_pending_updates: true });
-      PropertiesService.getScriptProperties().deleteProperty(bot.toUpperCase() + '_BOT_USERNAME_FROM_TOKEN');
-      const info = tg('getWebhookInfo', {});
-      return { bot: dhBotUsername_(bot), webhook: info.url, pending: info.pending_update_count, lastError: info.last_error_message || '' };
-    });
+  [['owner', 'owners', 'OWNER_BOT_WEBHOOK_SECRET'], ['agent', 'agents', 'AGENT_BOT_WEBHOOK_SECRET']].forEach(([bot, path, secretName]) => {
+    const tokenName = DH_TG_BOT_TOKENS[bot], token = String(cfg(tokenName, '')), secret = String(cfg(secretName, ''));
+    // Shape checks only: values are never logged.
+    if (!token) { out[bot] = tokenName + ' is not set'; return; }
+    if (!/^\d{5,15}:[A-Za-z0-9_-]{30,60}$/.test(token)) {
+      // Describe what is off without showing the value.
+      const t = token, colon = t.indexOf(':'), tail = colon >= 0 ? t.slice(colon + 1) : '';
+      out[bot] = tokenName + ' does not look like a BotFather token: ' + [
+        'length ' + t.length,
+        /^\s|\s$/.test(t) ? 'space or line break at the start or end' : '',
+        /\s/.test(t.trim()) ? 'space or line break inside' : '',
+        colon < 0 ? 'no colon' : (t.split(':').length > 2 ? 'more than one colon' : ''),
+        colon >= 0 && !/^\d+$/.test(t.slice(0, colon).trim()) ? 'the part before the colon is not all digits' : '',
+        colon >= 0 && /[^A-Za-z0-9_-]/.test(tail.trim()) ? 'the part after the colon has other characters' : '',
+        colon >= 0 ? 'part after the colon is ' + tail.trim().length + ' characters' : '',
+      ].filter(Boolean).join('; ');
+      return;
+    }
+    if (!/^[A-Za-z0-9_-]{1,256}$/.test(secret)) { out[bot] = secretName + ' is missing or contains characters Telegram does not allow (a space or line break?)'; return; }
+    // Telegram's own error text is reported; it never contains the token.
+    const call = (method, data) => {
+      try {
+        const r = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, { method: 'post', contentType: 'application/json', payload: JSON.stringify(data), muteHttpExceptions: true });
+        return JSON.parse(r.getContentText());
+      } catch (e) { return { ok: false, description: 'could not reach Telegram' }; }
+    };
+    const me = call('getMe', {});
+    if (!me.ok) { out[bot] = 'Telegram refused ' + tokenName + ': ' + (me.description || 'unknown error'); return; }
+    const set = call('setWebhook', { url: base + '/api/dwellhunt/telegram/' + path, secret_token: secret, allowed_updates: ['message', 'callback_query'], drop_pending_updates: true });
+    PropertiesService.getScriptProperties().setProperty(bot.toUpperCase() + '_BOT_USERNAME_FROM_TOKEN', me.result.username);
+    const info = call('getWebhookInfo', {}).result || {};
+    out[bot] = { bot: me.result.username, setWebhook: set.ok ? 'ok' : (set.description || 'failed'), webhook: info.url || '', pending: info.pending_update_count || 0, lastError: info.last_error_message || '' };
   });
   console.log(JSON.stringify(out));
   return out;

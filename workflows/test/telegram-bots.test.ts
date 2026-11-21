@@ -7,8 +7,8 @@ import { runInNewContext } from 'node:vm';
 const read = (f: string) => readFileSync(new URL('../apps-script/' + f, import.meta.url), 'utf8');
 const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs'].map(read).join('\n');
 const ADMIN = '8394706632', OWNER = '5550001', AGENT = '6660001', STRANGER = '7770002';
-const BOT_NAMES: Record<string, string> = { 'admin-token': 'DwellHuntViewingStagingBot', 'owner-token': 'DwellHuntOwnersBot', 'agent-token': 'DwellHuntAgentsBot' };
-const TOKEN_BOT: Record<string, string> = { 'admin-token': 'admin', 'owner-token': 'owner', 'agent-token': 'agent' };
+const BOT_NAMES: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'DwellHuntViewingStagingBot', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'DwellHuntOwnersBot', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'DwellHuntAgentsBot' };
+const TOKEN_BOT: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'admin', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'owner', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'agent' };
 
 function fakeSheet() {
   const rows: any[][] = [];
@@ -23,10 +23,10 @@ function fakeSheet() {
 
 /** Production context with the real tg() guard. Every Telegram call records which bot's token sent it. */
 function harness(tokens: { owner?: boolean; agent?: boolean } = { owner: true, agent: true }) {
-  const store: Record<string, string> = { LIVE_TELEGRAM_ID: ADMIN, LIVE_WEBSITE_URL: 'https://site.example.test/', TELEGRAM_BOT_TOKEN: 'admin-token',
+  const store: Record<string, string> = { LIVE_TELEGRAM_ID: ADMIN, LIVE_WEBSITE_URL: 'https://site.example.test/', TELEGRAM_BOT_TOKEN: '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
     LIVE_SPREADSHEET_ID: 'test-sheet' };
-  if (tokens.owner) store.OWNER_BOT_TOKEN = 'owner-token';
-  if (tokens.agent) store.AGENT_BOT_TOKEN = 'agent-token';
+  if (tokens.owner) store.OWNER_BOT_TOKEN = '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO';
+  if (tokens.agent) store.AGENT_BOT_TOKEN = '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG';
   const sent: { bot: string; method: string; data: any }[] = [], mail: any[] = [], logs: string[] = [];
   const sheets: Record<string, any> = {};
   let uuid = 0;
@@ -39,7 +39,7 @@ function harness(tokens: { owner?: boolean; agent?: boolean } = { owner: true, a
       DigestAlgorithm: { SHA_256: 'sha256' },
       computeDigest: (_a: string, s: string) => [...createHash('sha256').update(String(s)).digest()].map(b => b > 127 ? b - 256 : b) },
     UrlFetchApp: { fetch: (url: string, opts: any) => {
-      const m = /^https:\/\/api\.telegram\.org\/bot([a-z-]+)\/(\w+)$/.exec(url)!;
+      const m = /^https:\/\/api\.telegram\.org\/bot([\w:-]+)\/(\w+)$/.exec(url)!;
       assert.ok(m && TOKEN_BOT[m[1]], 'a known bot token');
       sent.push({ bot: TOKEN_BOT[m[1]], method: m[2], data: JSON.parse(opts.payload) });
       const result = m[2] === 'getMe' ? { username: BOT_NAMES[m[1]] } : m[2] === 'getWebhookInfo' ? { url: 'https://w.example.test', pending_update_count: 0 } : {};
@@ -132,7 +132,7 @@ test('/moveowners sends owners still on the admin bot a link to the Owners bot; 
   const oldCode = /https:\/\/t\.me\/DwellHuntViewingStagingBot\?start=([A-Za-z0-9_-]+)/.exec(h.mail.at(-1).body)![1];
   h.c.agentAction(msg(OWNER, '/start ' + oldCode));
   assert.equal(h.c.agentAction(msg(ADMIN, '/moveowners')).status, 'admin_move_unavailable');
-  h.store.OWNER_BOT_TOKEN = 'owner-token';
+  h.store.OWNER_BOT_TOKEN = '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO';
   assert.equal(h.c.agentAction(msg(ADMIN, '/moveowners')).sent, 1);
   const invite = h.messages(OWNER, 'admin').at(-1).text;
   const code = /https:\/\/t\.me\/DwellHuntOwnersBot\?start=([A-Za-z0-9_-]+)/.exec(invite)![1];
@@ -213,7 +213,7 @@ test('a suspended agent is no longer reachable and their buttons stop working', 
 
 test('registerOwnerAndAgentBots points each bot at its own Worker path with its own secret and reports no secrets', () => {
   const h = harness();
-  h.store.TELEGRAM_WEBHOOK_URL = 'https://api.example.test/api/dwellhunt/agent';
+  h.store.BOT_WEBHOOK_BASE = 'https://api.example.test/';
   h.store.OWNER_BOT_WEBHOOK_SECRET = 'owner-secret'; h.store.AGENT_BOT_WEBHOOK_SECRET = 'agent-secret';
   h.c.console = { log: () => {} };
   const out = h.c.registerOwnerAndAgentBots();
@@ -222,5 +222,14 @@ test('registerOwnerAndAgentBots points each bot at its own Worker path with its 
     ['owner', 'https://api.example.test/api/dwellhunt/telegram/owners', 'owner-secret'],
     ['agent', 'https://api.example.test/api/dwellhunt/telegram/agents', 'agent-secret']]);
   assert.equal(out.owner.bot, 'DwellHuntOwnersBot'); assert.equal(out.agent.bot, 'DwellHuntAgentsBot');
-  assert.doesNotMatch(JSON.stringify(out), /secret|token/i);
+  assert.deepEqual([out.owner.setWebhook, out.agent.setWebhook], ['ok', 'ok']);
+  assert.doesNotMatch(JSON.stringify(out), /owner-secret|agent-secret|OOOO|GGGG/);
+  // Pasted values with a space or a cut-off token are reported by name, without the value.
+  h.store.OWNER_BOT_WEBHOOK_SECRET = 'owner-secret ';
+  h.store.AGENT_BOT_TOKEN = '100003:GGGG';
+  const bad = h.c.registerOwnerAndAgentBots();
+  assert.match(bad.owner, /^OWNER_BOT_WEBHOOK_SECRET is missing or contains characters/);
+  assert.match(bad.agent, /^AGENT_BOT_TOKEN does not look like a BotFather token: length 11; part after the colon is 4 characters$/);
+  h.store.AGENT_BOT_TOKEN = ' 100003:' + 'G'.repeat(35) + String.fromCharCode(10);
+  assert.match(h.c.registerOwnerAndAgentBots().agent, /space or line break at the start or end/);
 });
