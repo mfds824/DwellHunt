@@ -3,7 +3,9 @@ type OptionalBinding = "TELEGRAM_WEBHOOK_SECRET" | "TURNSTILE_SECRET_KEY" |
 // VIEWING_BACKEND=apps-script sends viewing requests and maintenance straight to the Apps Script gateway,
 // so bookings do not depend on Trigger.dev. Leaving it unset keeps the Trigger.dev route.
 type DirectBinding = { VIEWING_BACKEND?: string; APPS_SCRIPT_EXEC_URL?: string;
-  APPS_SCRIPT_AUTH_BODY_JSON?: string; APPS_SCRIPT_AUTH_HEADERS_JSON?: string };
+  APPS_SCRIPT_AUTH_BODY_JSON?: string; APPS_SCRIPT_AUTH_HEADERS_JSON?: string;
+  // WhatsApp Cloud API webhook: the verify token typed into Meta's webhook form, and the Meta app secret that signs each call.
+  WHATSAPP_VERIFY_TOKEN?: string; WHATSAPP_APP_SECRET?: string };
 type Env = Omit<WorkerBindings, OptionalBinding> & Partial<Pick<WorkerBindings, OptionalBinding>> & DirectBinding;
 
 const ROUTES: Record<string, string> = {
@@ -320,6 +322,71 @@ async function runMaintenanceDirect(scheduledTime: number, env: Env) {
   }
 }
 
+// WhatsApp Cloud API webhook for DwellHunt's public number (Apps Script WhatsApp.gs). Meta calls it without an Origin.
+export const WHATSAPP_PATH = "/api/dwellhunt/whatsapp";
+
+async function hmacHex(key: string, body: string) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(body)))].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Only the fields Apps Script needs: new messages, and delivery failures. Read receipts and other statuses are dropped. */
+export function whatsappEvents(body: unknown) {
+  const out = { phoneNumberId: "", messages: [] as Record<string, string>[], failures: [] as Record<string, string>[] };
+  const b = body && typeof body === "object" ? body as Record<string, any> : {};
+  if (b.object !== "whatsapp_business_account" || !Array.isArray(b.entry)) return out;
+  for (const entry of b.entry.slice(0, 10)) for (const change of Array.isArray(entry?.changes) ? entry.changes.slice(0, 10) : []) {
+    const v = change?.field === "messages" && change.value && typeof change.value === "object" ? change.value : null;
+    if (!v) continue;
+    out.phoneNumberId ||= cut(v.metadata?.phone_number_id, 40);
+    const names: Record<string, string> = {};
+    for (const c of Array.isArray(v.contacts) ? v.contacts : []) names[cut(c?.wa_id, 20)] = cut(c?.profile?.name, 60);
+    for (const m of Array.isArray(v.messages) ? v.messages.slice(0, 20) : []) {
+      const type = cut(m?.type, 20), media = m && typeof m[type] === "object" ? m[type] : {};
+      out.messages.push({ id: cut(m?.id, 200), from: cut(m?.from, 20), type, name: names[cut(m?.from, 20)] ?? "",
+        text: cut(type === "text" ? m.text?.body : type === "button" ? m.button?.text
+          : type === "interactive" ? (m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title)
+          : type === "location" ? [m.location?.name, m.location?.address, m.location?.latitude, m.location?.longitude].filter(x => x != null && x !== "").join(", ") : "", 3000),
+        caption: cut(media?.caption, 1000), mediaId: ["image", "document", "audio", "video", "sticker"].includes(type) ? cut(media?.id, 100) : "",
+        filename: cut(media?.filename, 120) });
+    }
+    for (const s of Array.isArray(v.statuses) ? v.statuses.slice(0, 20) : [])
+      if (s?.status === "failed") out.failures.push({ recipient: cut(s.recipient_id, 20), code: cut(s.errors?.[0]?.code, 12), title: cut(s.errors?.[0]?.title, 200) });
+  }
+  return out;
+}
+
+async function handleWhatsApp(request: Request, env: Env): Promise<Response> {
+  if (request.method === "GET") {
+    // Meta's one-time check when the callback URL is saved.
+    const q = new URL(request.url).searchParams;
+    if (q.get("hub.mode") === "subscribe" && sameSecret(q.get("hub.verify_token"), env.WHATSAPP_VERIFY_TOKEN))
+      return new Response(cut(q.get("hub.challenge"), 200), { status: 200, headers: { "Content-Type": "text/plain" } });
+    return json({ ok: false, code: "UNAUTHORIZED" }, 403);
+  }
+  if (request.method !== "POST") return json({ ok: false, code: "METHOD_NOT_ALLOWED" }, 405);
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) return json({ ok: false, code: "PAYLOAD_TOO_LARGE" }, 413);
+  const signature = request.headers.get("x-hub-signature-256") ?? "";
+  if (!env.WHATSAPP_APP_SECRET || !sameSecret(signature, "sha256=" + await hmacHex(env.WHATSAPP_APP_SECRET, raw)))
+    return json({ ok: false, code: "UNAUTHORIZED" }, 401);
+  let body: unknown;
+  try { body = JSON.parse(raw); } catch { return json({ ok: false, code: "INVALID_JSON" }, 400); }
+  const events = whatsappEvents(body);
+  // Read receipts and "delivered" notices need no work; answer them without calling Apps Script.
+  if (!events.messages.length && !events.failures.length) return json({ ok: true }, 200);
+  if (env.VIEWING_BACKEND !== "apps-script") return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503);
+  try {
+    const result = await callAppsScript("whatsapp_inbound", events, env);
+    if (result.ok !== true) console.warn("WhatsApp update not handled", { code: String(result.code ?? "").slice(0, 40) });
+    return json({ ok: result.ok === true }, 200);
+  } catch (error) {
+    // Meta retries non-2xx replies, and Apps Script skips message IDs it has already logged.
+    console.error("Apps Script gateway failed", { action: "whatsapp_inbound", reason: failureCode(error) });
+    return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503);
+  }
+}
+
 export function maintenanceTasksAt(scheduledTime: number): string[] {
   const tasks = ["dwellhunt-viewing-reminders-recovery"];
   if (Math.floor(scheduledTime / 60_000) % 5 === 0)
@@ -354,6 +421,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const origin = request.headers.get("Origin");
     const path = new URL(request.url).pathname;
+    if (path === WHATSAPP_PATH) return handleWhatsApp(request, env);
     const taskId = ROUTES[path];
     const githubTest = env.AUTOMATION_ENVIRONMENT === "development" &&
       env.VIEWING_TEST_ORIGIN === "https://mfds824.github.io" && origin === env.VIEWING_TEST_ORIGIN &&
