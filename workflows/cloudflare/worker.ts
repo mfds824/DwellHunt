@@ -472,6 +472,8 @@ export default {
       try {
         const result = await callAppsScript("telegram_bot", { bot: BOT_TASKS[taskId].bot, update: data }, env);
         const safe = safeResponse(result);
+        // Only the bot and the gateway's fixed result code are logged, never the update itself.
+        if (safe.ok !== true) console.warn("Telegram bot update not handled", { bot: BOT_TASKS[taskId].bot, code: String(safe.code ?? "") });
         return json({ ok: safe.ok === true }, 200, cors);
       } catch (error) {
         console.error("Apps Script gateway failed", { action: "telegram_bot", reason: failureCode(error) });
