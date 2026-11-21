@@ -107,7 +107,7 @@ function dhAgentAction_(q) {
   let mail = '';
   if (status === 'approved') mail = dhAgentMail_(id, agent.email, 'Your DwellHunt agent account is approved',
     'Hi ' + agent.name + ',\n\nGood news: your DwellHunt agent account (' + id + ') is approved.\n\nSign in here with this email address. We will send you a 6-digit code each time, so there is no password to remember:\n' +
-    dhAgentSite_() + '/#agents\n\nFrom your dashboard you can send listings for review and see when they go live. Buyer enquiries about your listings are emailed to you. Tap Connect Telegram on your dashboard to get them instantly in the DwellHunt Agents bot as well.\n\nDwellHunt');
+    dhAgentSite_() + '/#agents\n\nFrom your dashboard you can send listings for review and see when they go live. Buyer enquiries about your listings are emailed to you.' + (line => line ? '\n\n' + line : '')(typeof dhAgentTelegramEmailLine_ === 'function' ? dhAgentTelegramEmailLine_(id) : '') + '\n\nDwellHunt');
   else if (status === 'rejected') mail = dhAgentMail_(id, agent.email, 'About your DwellHunt agent application',
     'Hi ' + agent.name + ',\n\nThank you for applying to DwellHunt. Unfortunately we could not approve your agent account. If you think this is a mistake, reply to this email or message us on WhatsApp.\n\nDwellHunt');
   if (status === 'suspended') dhAgentRevokeSessions_(id);
@@ -221,6 +221,7 @@ function dhAgentForwardLead_(lead, scored, id, key) {
       'Hi ' + agent.name + ',\n\nA buyer has contacted you through ' + about + '.\n\n' +
       'Name: ' + lead.name + '\nEmail: ' + (lead.email || '-') + '\nPhone / WhatsApp: ' + (lead.phone || '-') + '\nPriority: ' + scored.priority +
       (lead.preferredDate ? '\nPreferred date: ' + lead.preferredDate : '') + '\n\nMessage:\n' + (lead.message || '-') +
-      '\n\nThe buyer agreed that DwellHunt and the listing agent may use these details to reply. Please contact them soon.\n\nDwellHunt');
+      '\n\nThe buyer agreed that DwellHunt and the listing agent may use these details to reply. Please contact them soon.' +
+      (line => line ? '\n\n' + line : '')(typeof dhAgentTelegramEmailLine_ === 'function' ? dhAgentTelegramEmailLine_(agent.id) : '') + '\n\nDwellHunt');
   } catch (e) { log(id, 'AGENT_LEAD_FORWARD_FAILED'); return 'failed'; }
 }

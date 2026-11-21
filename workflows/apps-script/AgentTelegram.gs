@@ -33,17 +33,30 @@ function dhAgentByChat_(chat) {
 function dhAgentTelegramLink_(p) {
   const agent = dhAgentSession_(p.session).agent;
   if (dhBotFor_('agent') !== 'agent') return { httpStatus: 200, status: 'unavailable' };
+  if (dhAgentChat_(agent.id) && p.reconnect !== true) return { httpStatus: 200, status: 'connected' };
+  return { httpStatus: 200, status: 'link', link: dhAgentConnectLinkFor_(agent.id) };
+}
+/** A new one-time link (7 days) to the Agents bot for an agent; it replaces any unused one. */
+function dhAgentConnectLinkFor_(agentId) {
   const s = dhAgentTgSheet_(), col = dhAgentTgCol_, rows = dhAgentTgRows_(s);
-  const index = rows.findIndex(r => r[col('Agent ID')] === agent.id);
-  if (index >= 0 && rows[index][col('Status')] === 'connected' && p.reconnect !== true) return { httpStatus: 200, status: 'connected' };
+  const index = rows.findIndex(r => r[col('Agent ID')] === agentId);
   const code = 'g' + Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 8);
   const expires = new Date(Date.now() + 7 * 86400000).toISOString();
-  if (index < 0) s.appendRow([agent.id, code, expires, '', '', '', 'link sent', ''].map(safeCell));
+  if (index < 0) s.appendRow([agentId, code, expires, '', '', '', 'link sent', ''].map(safeCell));
   else {
     s.getRange(index + 2, col('Connect Code') + 1).setValue(code);
     s.getRange(index + 2, col('Code Expires') + 1).setValue(expires);
   }
-  return { httpStatus: 200, status: 'link', link: 'https://t.me/' + dhBotUsername_('agent') + '?start=' + code };
+  return 'https://t.me/' + dhBotUsername_('agent') + '?start=' + code;
+}
+/** The Telegram paragraph for an email to an approved agent: a one-time connect link, or a plain link once connected. */
+function dhAgentTelegramEmailLine_(agentId) {
+  try {
+    if (dhBotFor_('agent') !== 'agent' || !dhAgentApproved_(agentId)) return '';
+    if (dhAgentChat_(agentId)) return 'On Telegram: your enquiries and listing updates also arrive instantly in https://t.me/' + dhBotUsername_('agent');
+    return 'Get new enquiries instantly on Telegram, with buttons to record what happened, plus listing approvals and renewal reminders: open this link and press Start.\n' +
+      dhAgentConnectLinkFor_(agentId) + '\nThe link works once and expires in 7 days. Please do not share it.';
+  } catch (e) { log(agentId, 'TELEGRAM_EMAIL_LINE_FAILED'); return ''; }
 }
 /** For the dashboard: whether the Agents bot is set up and this agent is connected to it. */
 function dhAgentTelegramState_(agentId) {

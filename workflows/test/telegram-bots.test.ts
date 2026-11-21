@@ -241,3 +241,51 @@ test('registerOwnerAndAgentBots points each bot at its own Worker path with its 
   h.store.AGENT_BOT_TOKEN = ' 100003:' + 'G'.repeat(35) + String.fromCharCode(10);
   assert.match(h.c.registerOwnerAndAgentBots().agent, /space or line break at the start or end/);
 });
+
+test('emails to owners and agents carry the right bot link: a one-time connect link, or a plain link once connected', () => {
+  const h = harness();
+  // Owner: the "now live" email has a one-time Owners bot link.
+  const { reference } = publish(h, submission());
+  const live = h.mail.at(-1);
+  assert.match(live.subject, /is now live/);
+  const code = /https:\/\/t\.me\/DwellHuntOwnersBot\?start=([A-Za-z0-9_-]+)/.exec(live.body)![1];
+  assert.match(live.body, /works once and expires in 7 days/);
+  // Not connected yet: the reminder brings a fresh connect link (the old one no longer works).
+  const rows = h.sheets.DwellHunt_Owner_Listings.rows, cols = h.c.DH_OWNER_COLUMNS, row = rows.findIndex((r: any[]) => r[cols.indexOf('Reference')] === reference);
+  rows[row][cols.indexOf('Expires At')] = new Date(Date.now() + 5 * 86400000).toISOString();
+  h.c.dhOwnerMaintenance_();
+  const reminder = h.mail.at(-1);
+  assert.match(reminder.subject, /ends on/);
+  const fresh = /https:\/\/t\.me\/DwellHuntOwnersBot\?start=([A-Za-z0-9_-]+)/.exec(reminder.body)![1];
+  assert.notEqual(fresh, code);
+  assert.equal(bot(h, 'owner', msg(OWNER, '/start ' + code)).status, 'owner_connect_rejected');
+  assert.equal(bot(h, 'owner', msg(OWNER, '/start ' + fresh)).status, 'owner_connected');
+  // Connected: the next email has a plain link to the bot, no connect code.
+  rows[row][cols.indexOf('Expires At')] = new Date(Date.now() + 86400000).toISOString();
+  h.c.dhOwnerMaintenance_();
+  const second = h.mail.at(-1);
+  assert.match(second.body, /arrive in https:\/\/t\.me\/DwellHuntOwnersBot where you can also renew/);
+  assert.doesNotMatch(second.body, /\?start=/);
+
+  // Agent: the approval email has a one-time Agents bot link that connects.
+  const agent = approvedAgent(h);
+  const approval = h.mail.find(m => /agent account is approved/.test(m.subject))!;
+  const agentCode = /https:\/\/t\.me\/DwellHuntAgentsBot\?start=([A-Za-z0-9_-]+)/.exec(approval.body)![1];
+  assert.equal(bot(h, 'agent', msg(AGENT, '/start ' + agentCode)).status, 'agent_connected');
+  // Their listing goes live: plain link now that they are connected; a lead email too.
+  const listing = publish(h, submission('agent'), agent);
+  assert.match(h.mail.at(-1).body, /also arrive instantly in https:\/\/t\.me\/DwellHuntAgentsBot/);
+  h.c.dhLead_({ customer_name: 'Ravi', email: 'ravi@example.test', phone: '', enquiry_type: 'general', property: 'x', property_id: listing.reference,
+    preferred_date: '', message: 'Is it available?', consent: true });
+  const leadMail = h.mail.filter(m => m.to === 'kamal@agency.test').at(-1);
+  assert.match(leadMail.subject, /New enquiry/);
+  assert.match(leadMail.body, /also arrive instantly in https:\/\/t\.me\/DwellHuntAgentsBot/);
+});
+
+test('without the Owners and Agents bots, emails keep the admin-bot connect link and add nothing for agents', () => {
+  const h = harness({});
+  publish(h, submission());
+  assert.match(h.mail.at(-1).body, /https:\/\/t\.me\/DwellHuntViewingStagingBot\?start=/);
+  approvedAgent(h);
+  assert.doesNotMatch(h.mail.find(m => /agent account is approved/.test(m.subject))!.body, /t\.me/);
+});

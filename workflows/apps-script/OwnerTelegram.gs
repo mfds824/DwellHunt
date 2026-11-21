@@ -163,6 +163,23 @@ function dhListingContact_(reference) {
   const r = dhOwnerTgRows_(dhOwnerTgSheet_()).find(x => x[col('Reference')] === reference && x[col('Status')] === 'connected' && x[col('Chat ID')]);
   return r ? { chat: r[col('Chat ID')], bot: r[col('Bot')] === 'owner' ? 'owner' : 'admin', agent: '' } : null;
 }
+function dhBotLink_(bot) { return 'https://t.me/' + dhBotUsername_(bot); }
+/** The Telegram paragraph for an email about a listing: a one-time connect link to the Owners bot (or, for an agent's
+ * listing, the Agents bot) for someone not connected yet, or a plain link to their bot. link = a connect link the caller
+ * has just made (it is not replaced). '' when Telegram does not apply. */
+function dhListingTelegramLine_(reference, link) {
+  try {
+    const oc = dhOwnerCol_, r = dhOwnerRows_(dhOwnerSheet_()).find(x => x[oc('Reference')] === reference);
+    if (!r) return '';
+    if (r[oc('Agent ID')]) return typeof dhAgentTelegramEmailLine_ === 'function' ? dhAgentTelegramEmailLine_(r[oc('Agent ID')]) : '';
+    const contact = dhListingContact_(reference);
+    if (contact) return contact.bot === 'owner' ? 'On Telegram: enquiries, viewing requests and reminders for this listing arrive in ' + dhBotLink_('owner') + ' where you can also renew it or mark it rented / sold.' : '';
+    if (['published', 'expired'].indexOf(r[oc('Status')]) < 0) return '';
+    const connect = link || dhOwnerConnectLink_(reference);
+    return connect ? 'Get enquiries, viewing requests and reminders straight to your phone on Telegram, with buttons to renew or close the listing: open this link and press Start.\n' +
+      connect + '\nThe link works once and expires in 7 days. Please do not share it.' : '';
+  } catch (e) { log(reference, 'TELEGRAM_EMAIL_LINE_FAILED'); return ''; }
+}
 /** The connected chat for a listing, or ''. */
 function dhOwnerChat_(reference) { const c = dhListingContact_(reference); return c ? c.chat : ''; }
 /** Message a listing's owner (or agent) on Telegram if they are connected. */
