@@ -373,8 +373,13 @@ async function handleWhatsApp(request: Request, env: Env): Promise<Response> {
   const raw = await request.text();
   if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) return json({ ok: false, code: "PAYLOAD_TOO_LARGE" }, 413);
   const signature = request.headers.get("x-hub-signature-256") ?? "";
-  if (!env.WHATSAPP_APP_SECRET || !sameSecret(signature, "sha256=" + await hmacHex(env.WHATSAPP_APP_SECRET, raw)))
+  const appSecret = env.WHATSAPP_APP_SECRET?.trim();
+  if (!appSecret || !sameSecret(signature, "sha256=" + await hmacHex(appSecret, raw))) {
+    // Lengths only: a Meta app secret is 32 characters.
+    console.warn("WhatsApp signature refused", { signed: signature.startsWith("sha256="), savedLength: appSecret?.length ?? 0,
+      savedRawLength: env.WHATSAPP_APP_SECRET?.length ?? 0 });
     return json({ ok: false, code: "UNAUTHORIZED" }, 401);
+  }
   let body: unknown;
   try { body = JSON.parse(raw); } catch { return json({ ok: false, code: "INVALID_JSON" }, 400); }
   const events = whatsappEvents(body);
