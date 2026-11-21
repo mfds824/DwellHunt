@@ -123,6 +123,13 @@ test('an Owners bot connection: welcome on the Owners bot, team notice on the ad
   assert.ok(h.sent.filter(x => x.method === 'answerCallbackQuery').at(-1)!.bot === 'owner');
   // Admin commands are not accepted on the Owners bot, even from the team's chat.
   assert.equal(bot(h, 'owner', msg(ADMIN, '/owners')).status, 'stranger_replied');
+  // Strangers on the Owners bot get the owners-only greeting, not the buyer one.
+  bot(h, 'owner', msg(STRANGER, 'hello'));
+  const greeting = h.messages(STRANGER, 'owner').at(-1).text;
+  assert.match(greeting, /bot for property owners[\s\S]*Already listed with us/);
+  assert.doesNotMatch(greeting, /Looking for a home/);
+  h.c.agentAction(msg(STRANGER, 'hello'));
+  assert.match(h.messages(STRANGER, 'admin').at(-1).text, /Looking for a home/, 'the admin bot keeps the general greeting');
 });
 
 test('/moveowners sends owners still on the admin bot a link to the Owners bot; tapping it moves them', () => {

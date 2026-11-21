@@ -192,6 +192,14 @@ function dhOwnerWelcome_(name, listings) {
     '❓ /help shows this message again.', '',
     '🔒 Your phone number stays private. Buyers never see it.'].join('\n');
 }
+/** First reply on the Owners bot to someone not yet connected: it is only for property owners. */
+function dhOwnerBotStrangerReply_() {
+  const site = cfg('WEBSITE_URL', 'https://mfds824.github.io/DwellHunt/').replace(/\/?$/, '/');
+  return ['👋 Hi! This is the DwellHunt bot for property owners.', '',
+    '🔗 <b>Already listed with us?</b> Open the Telegram link in your “Your listing is now live” email and press Start. This chat is then linked to your listing, and enquiries, viewing requests and renewal reminders arrive here.', '',
+    '🏠 <b>Not listed yet?</b> Listing is free, and DwellHunt checks every enquiry before it reaches you: ' + site, '',
+    '💬 Lost your link or need help? Message our team on WhatsApp: ' + DH_WHATSAPP_URL].join('\n');
+}
 function dhStrangerReply_() {
   const site = cfg('WEBSITE_URL', 'https://mfds824.github.io/DwellHunt/').replace(/\/?$/, '/');
   return ['👋 Hi! This is the DwellHunt assistant.', '',
@@ -210,7 +218,7 @@ function dhTelegramMessage_(m) {
   const col = dhOwnerTgCol_, here = DH_TG_BOT_ === 'owner' ? 'owner' : 'admin';
   const mine = dhOwnerTgRows_(dhOwnerTgSheet_()).filter(r => r[col('Chat ID')] === chat && r[col('Status')] === 'connected' && (r[col('Bot')] === 'owner' ? 'owner' : 'admin') === here)
     .map(r => dhOwnerListingRow_(r[col('Reference')])).filter(Boolean);
-  if (!mine.length) { dhTgSendVerified_(chat, dhStrangerReply_()); return { status: 'stranger_replied' }; }
+  if (!mine.length) { dhTgSendVerified_(chat, DH_TG_BOT_ === 'owner' ? dhOwnerBotStrangerReply_() : dhStrangerReply_()); return { status: 'stranger_replied' }; }
   const h = dhLeadHtml_;
   if (/^\/(start|help)\b/.test(text)) { dhTgSendVerified_(chat, dhOwnerWelcome_('', mine)); return { status: 'owner_help' }; }
   if (/^\/mylistings\b/.test(text)) {
