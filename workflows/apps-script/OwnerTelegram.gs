@@ -45,8 +45,10 @@ function registerOwnerAndAgentBots() {
   // The Production Worker, unless BOT_WEBHOOK_BASE says otherwise.
   const base = String(cfg('BOT_WEBHOOK_BASE', 'https://dwellhunt-viewing-api-production.countdracula-11537.workers.dev')).trim().replace(/\/+$/, '');
   const out = {};
-  [['owner', 'owners', 'OWNER_BOT_WEBHOOK_SECRET'], ['agent', 'agents', 'AGENT_BOT_WEBHOOK_SECRET']].forEach(([bot, path, secretName]) => {
-    const tokenName = DH_TG_BOT_TOKENS[bot], token = String(cfg(tokenName, '')), secret = String(cfg(secretName, ''));
+  // Each bot's webhook secret is derived from TELEGRAM_WEBHOOK_SECRET exactly as the Worker derives it (worker.ts botWebhookSecret).
+  const shared = String(cfg('TELEGRAM_WEBHOOK_SECRET', ''));
+  [['owner', 'owners'], ['agent', 'agents']].forEach(([bot, path]) => {
+    const tokenName = DH_TG_BOT_TOKENS[bot], token = String(cfg(tokenName, '')), secret = shared ? hash(shared + '|' + bot + '-bot') : '';
     // Shape checks only: values are never logged.
     if (!token) { out[bot] = tokenName + ' is not set'; return; }
     if (!/^\d{5,15}:[A-Za-z0-9_-]{30,60}$/.test(token)) {
@@ -63,7 +65,7 @@ function registerOwnerAndAgentBots() {
       ].filter(Boolean).join('; ');
       return;
     }
-    if (!/^[A-Za-z0-9_-]{1,256}$/.test(secret)) { out[bot] = secretName + ' is missing or contains characters Telegram does not allow (a space or line break?)'; return; }
+    if (!secret) { out[bot] = 'TELEGRAM_WEBHOOK_SECRET is not set'; return; }
     // Telegram's own error text is reported; it never contains the token.
     const call = (method, data) => {
       try {

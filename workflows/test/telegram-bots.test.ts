@@ -214,21 +214,22 @@ test('a suspended agent is no longer reachable and their buttons stop working', 
 test('registerOwnerAndAgentBots points each bot at its own Worker path with its own secret and reports no secrets', () => {
   const h = harness();
   h.store.BOT_WEBHOOK_BASE = 'https://api.example.test/';
-  h.store.OWNER_BOT_WEBHOOK_SECRET = 'owner-secret'; h.store.AGENT_BOT_WEBHOOK_SECRET = 'agent-secret';
+  h.store.TELEGRAM_WEBHOOK_SECRET = 'shared-secret';
+  const derived = (bot: string) => createHash('sha256').update('shared-secret|' + bot + '-bot').digest('hex');
   h.c.console = { log: () => {} };
   const out = h.c.registerOwnerAndAgentBots();
   const hooks = h.sent.filter(x => x.method === 'setWebhook');
   assert.deepEqual(hooks.map(x => [x.bot, x.data.url, x.data.secret_token]), [
-    ['owner', 'https://api.example.test/api/dwellhunt/telegram/owners', 'owner-secret'],
-    ['agent', 'https://api.example.test/api/dwellhunt/telegram/agents', 'agent-secret']]);
+    ['owner', 'https://api.example.test/api/dwellhunt/telegram/owners', derived('owner')],
+    ['agent', 'https://api.example.test/api/dwellhunt/telegram/agents', derived('agent')]]);
   assert.equal(out.owner.bot, 'DwellHuntOwnersBot'); assert.equal(out.agent.bot, 'DwellHuntAgentsBot');
   assert.deepEqual([out.owner.setWebhook, out.agent.setWebhook], ['ok', 'ok']);
-  assert.doesNotMatch(JSON.stringify(out), /owner-secret|agent-secret|OOOO|GGGG/);
+  assert.doesNotMatch(JSON.stringify(out), /shared-secret|OOOO|GGGG/);
   // Pasted values with a space or a cut-off token are reported by name, without the value.
-  h.store.OWNER_BOT_WEBHOOK_SECRET = 'owner-secret ';
+  h.store.OWNER_BOT_TOKEN = '100002:OOOO OOOO';
   h.store.AGENT_BOT_TOKEN = '100003:GGGG';
   const bad = h.c.registerOwnerAndAgentBots();
-  assert.match(bad.owner, /^OWNER_BOT_WEBHOOK_SECRET is missing or contains characters/);
+  assert.match(bad.owner, /^OWNER_BOT_TOKEN does not look like a BotFather token: .*space or line break inside/);
   assert.match(bad.agent, /^AGENT_BOT_TOKEN does not look like a BotFather token: length 11; part after the colon is 4 characters$/);
   h.store.AGENT_BOT_TOKEN = ' 100003:' + 'G'.repeat(35) + String.fromCharCode(10);
   assert.match(h.c.registerOwnerAndAgentBots().agent, /space or line break at the start or end/);

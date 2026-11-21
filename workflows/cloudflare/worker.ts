@@ -4,9 +4,7 @@ type OptionalBinding = "TELEGRAM_WEBHOOK_SECRET" | "TURNSTILE_SECRET_KEY" |
 // so bookings do not depend on Trigger.dev. Leaving it unset keeps the Trigger.dev route.
 type DirectBinding = { VIEWING_BACKEND?: string; APPS_SCRIPT_EXEC_URL?: string;
   APPS_SCRIPT_AUTH_BODY_JSON?: string; APPS_SCRIPT_AUTH_HEADERS_JSON?: string };
-// Webhook secrets of the Owners and Agents Telegram bots (one each; unset = that bot's webhook is refused).
-type BotBinding = { OWNER_BOT_WEBHOOK_SECRET?: string; AGENT_BOT_WEBHOOK_SECRET?: string };
-type Env = Omit<WorkerBindings, OptionalBinding> & Partial<Pick<WorkerBindings, OptionalBinding>> & DirectBinding & BotBinding;
+type Env = Omit<WorkerBindings, OptionalBinding> & Partial<Pick<WorkerBindings, OptionalBinding>> & DirectBinding;
 
 const ROUTES: Record<string, string> = {
   "/api/dwellhunt/leads": "dwellhunt-new-lead",
@@ -50,11 +48,18 @@ const AGENT_TASKS: Record<string, string> = {
   "dwellhunt-agent-profile": "agent_profile_save", "dwellhunt-agent-post": "agent_post", "dwellhunt-agent-post-delete": "agent_post_delete",
   "dwellhunt-agent-telegram": "agent_telegram",
 };
-// Owners and Agents bot webhooks: each path has its own secret, and the path alone decides which bot the update is for.
-const BOT_TASKS: Record<string, { bot: "owner" | "agent"; secret: keyof BotBinding }> = {
-  "dwellhunt-owner-bot": { bot: "owner", secret: "OWNER_BOT_WEBHOOK_SECRET" },
-  "dwellhunt-agent-bot": { bot: "agent", secret: "AGENT_BOT_WEBHOOK_SECRET" },
+// Owners and Agents bot webhooks: the path alone decides which bot the update is for. Each bot's webhook secret is
+// SHA-256 hex of TELEGRAM_WEBHOOK_SECRET + "|owner-bot" / "|agent-bot"; Apps Script (registerOwnerAndAgentBots)
+// derives the same value from its copy, so no second secret has to be copied by hand.
+const BOT_TASKS: Record<string, { bot: "owner" | "agent" }> = {
+  "dwellhunt-owner-bot": { bot: "owner" },
+  "dwellhunt-agent-bot": { bot: "agent" },
 };
+export async function botWebhookSecret(base: string | undefined, bot: string) {
+  if (!base) return undefined;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(base + "|" + bot + "-bot"));
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
 // Read-only public agent pages (GET). Only public profile fields leave the gateway.
 const AGENT_PUBLIC_TASKS: Record<string, string> = { "dwellhunt-agents-public": "agents_public", "dwellhunt-agent-public": "agent_public" };
 const cut = (v: unknown, n: number) => String(v ?? "").slice(0, n);
@@ -402,7 +407,7 @@ export default {
     if (taskId === "dwellhunt-viewing-agent-approval" &&
         !sameSecret(request.headers.get("x-telegram-bot-api-secret-token"), env.TELEGRAM_WEBHOOK_SECRET))
       return json({ ok: false, code: "UNAUTHORIZED" }, 401, cors);
-    if (taskId in BOT_TASKS && !sameSecret(request.headers.get("x-telegram-bot-api-secret-token"), env[BOT_TASKS[taskId].secret]))
+    if (taskId in BOT_TASKS && !sameSecret(request.headers.get("x-telegram-bot-api-secret-token"), await botWebhookSecret(env.TELEGRAM_WEBHOOK_SECRET, BOT_TASKS[taskId].bot)))
       return json({ ok: false, code: "UNAUTHORIZED" }, 401, cors);
     const contentType = request.headers.get("Content-Type")?.toLowerCase() ?? "";
     // The staging booking UI sends text/plain JSON to avoid an unnecessary CORS preflight.
