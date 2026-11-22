@@ -331,7 +331,9 @@ async function runMaintenanceDirect(scheduledTime: number, env: Env) {
       const result = await callAppsScript(action, {}, env);
       const errors = Number(result.errors || 0);
       if (result.ok !== true || errors > 0)
-        console.error("Viewing maintenance reported errors", { action, processed: Number(result.processed || 0), errors });
+        // The gateway's fixed reason code (never data) says why a run was not ok.
+        console.error("Viewing maintenance reported errors", { action, processed: Number(result.processed || 0), errors,
+          code: String(result.code ?? "").slice(0, 40) });
       else console.log("Viewing maintenance ok", { action, processed: Number(result.processed || 0) });
     } catch (error) {
       // The next minute's run repeats the sweep, so a failed run is not retried here.
