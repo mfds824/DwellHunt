@@ -1,0 +1,203 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { runInNewContext } from 'node:vm';
+
+const read = (f: string) => readFileSync(new URL('../apps-script/' + f, import.meta.url), 'utf8');
+const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs', 'OwnerAvailability.gs'].map(read).join('\n');
+const ADMIN = '8394706632', OWNER = '5550001', AGENT = '6660001', STRANGER = '7770002';
+const BOT_NAMES: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'DwellHuntViewingStagingBot', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'DwellHuntOwnersBot', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'DwellHuntAgentsBot' };
+const TOKEN_BOT: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'admin', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'owner', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'agent' };
+
+function fakeSheet() {
+  const rows: any[][] = [];
+  return {
+    rows, getLastRow: () => rows.length, appendRow: (r: any[]) => { rows.push([...r]); },
+    getRange: (row: number, column: number, nr = 1, nc = 1) => ({
+      getDisplayValues: () => rows.slice(row - 1, row - 1 + nr).map(r => r.slice(column - 1, column - 1 + nc).map(v => String(v ?? ''))),
+      setValue: (v: any) => { rows[row - 1][column - 1] = v; },
+    }),
+  };
+}
+
+/** Production context with the real tg() guard. Every Telegram call records which bot's token sent it. */
+function harness(tokens: { owner?: boolean; agent?: boolean } = { owner: true, agent: true }) {
+  const store: Record<string, string> = { LIVE_TELEGRAM_ID: ADMIN, LIVE_WEBSITE_URL: 'https://site.example.test/', TELEGRAM_BOT_TOKEN: '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+    LIVE_SPREADSHEET_ID: 'test-sheet' };
+  if (tokens.owner) store.OWNER_BOT_TOKEN = '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO';
+  if (tokens.agent) store.AGENT_BOT_TOKEN = '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG';
+  const sent: { bot: string; method: string; data: any }[] = [], mail: any[] = [], logs: string[] = [];
+  const sheets: Record<string, any> = {};
+  let uuid = 0;
+  const context: any = {
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k: string) => store[k] ?? null, setProperty: (k: string, v: string) => { store[k] = v; },
+      deleteProperty: (k: string) => { delete store[k]; } }) },
+    MailApp: { sendEmail: (m: any) => { mail.push(m); } },
+    Utilities: { formatDate: (d: Date, _tz: string, f: string) => f === 'yyMM' ? '2611' : f === 'H' ? '10' : d.toISOString().slice(0, 10),
+      getUuid: () => { uuid++; return `${String(uuid).padStart(8, '0')}-1111-2222-3333-444455556666`; },
+      DigestAlgorithm: { SHA_256: 'sha256' },
+      computeDigest: (_a: string, s: string) => [...createHash('sha256').update(String(s)).digest()].map(b => b > 127 ? b - 256 : b) },
+    UrlFetchApp: { fetch: (url: string, opts: any) => {
+      const m = /^https:\/\/api\.telegram\.org\/bot([\w:-]+)\/(\w+)$/.exec(url)!;
+      assert.ok(m && TOKEN_BOT[m[1]], 'a known bot token');
+      sent.push({ bot: TOKEN_BOT[m[1]], method: m[2], data: JSON.parse(opts.payload) });
+      const result = m[2] === 'getMe' ? { username: BOT_NAMES[m[1]] } : m[2] === 'getWebhookInfo' ? { url: 'https://w.example.test', pending_update_count: 0 } : {};
+      return { getContentText: () => JSON.stringify({ ok: true, result }) };
+    } },
+    SpreadsheetApp: { openById: () => ({ getSheetByName: () => null }) },
+  };
+  runInNewContext(source, context);
+  context.sheet = (name: string, cols: string[]) => { const s = sheets[name] ||= fakeSheet(); if (!s.rows.length) s.rows.push(cols); return s; };
+  context.log = (_id: string, code: string) => logs.push(code);
+  context.all = () => [];
+  context.DH_VIEWING_CONTEXT_ = 'production';
+  const messages = (chat: string, bot?: string) => sent.filter(x => x.method === 'sendMessage' && x.data.chat_id === chat && (!bot || x.bot === bot)).map(x => x.data);
+  return { c: context, sent, mail, logs, sheets, store, messages };
+}
+
+const photo = { url: 'https://res.cloudinary.com/demo/image/upload/p1.jpg' };
+const submission = (role = 'owner') => ({ selection: { listingRole: role, listingPurpose: 'rent', propertyCategory: 'apartment' },
+  owner: { name: 'Nimal Perera', email: 'nimal@example.test', phone: '+94771234567', preferredContact: 'whatsapp' },
+  privateLocation: { district: 'Colombo', city: 'Colombo 05', street: '12 Private Lane', building: '', unit: '' },
+  publicListing: { title: '2-Bedroom Apartment for Rent in Colombo 05', purpose: 'rent', category: 'apartment', price: 150000, currency: 'LKR',
+    billingPeriod: 'month', location: { district: 'Colombo', city: 'Colombo 05' }, photos: [photo], contact: { via: 'DwellHunt', displayName: 'Private owner' } },
+  confirmations: { authorized: true, accurate: true, photoPermission: true }, consent: true, draftId: 'draft-' + role });
+const msg = (chat: string, text: string) => ({ message: { message_id: 1, text, chat: { id: Number(chat), type: 'private' }, from: { id: Number(chat), first_name: 'Nimal', is_bot: false } } });
+const press = (chat: string, data: string) => ({ callback_query: { id: 'cb', data, from: { id: Number(chat) }, message: { message_id: 9, text: 'original message', chat: { id: Number(chat) } } } });
+const bot = (h: any, which: string, update: any) => h.c.dhBotUpdate_({ bot: which, update });
+
+function publish(h: any, payload: any, agent?: any) {
+  const { reference } = agent ? h.c.dhAgentListing_({ ...payload, session: agent.session }) : h.c.dhOwnerListing_(payload);
+  const rows = h.sheets.DwellHunt_Owner_Listings.rows, cols = h.c.DH_OWNER_COLUMNS;
+  const key = rows.find((r: any[]) => r[cols.indexOf('Reference')] === reference)[cols.indexOf('Review Key')];
+  h.c.agentAction(press(ADMIN, `O|${reference}|${key}|p`));
+  return { reference, key };
+}
+function approvedAgent(h: any) {
+  h.c.dhAgentSignup_({ name: 'Kamal Silva', agency: 'Lanka Homes', email: 'kamal@agency.test', phone: '+94770000009', consent: true });
+  const rows = h.sheets.DwellHunt_Agents.rows, cols = h.c.DH_AGENT_COLUMNS, row = rows[1];
+  const id = row[cols.indexOf('Agent ID')];
+  h.c.agentAction(press(ADMIN, `A|${id}|${row[cols.indexOf('Review Key')]}|a`));
+  h.c.dhAgentCode_({ email: 'kamal@agency.test' });
+  const code = /code: (\d{6})/.exec(h.mail.at(-1).subject)![1];
+  const { session } = h.c.dhAgentVerify_({ email: 'kamal@agency.test', code });
+  return { id, session };
+}
+
+// Sri Lanka is UTC+05:30. Sunday 29 Nov 2026 18:05 SL = 12:35 UTC; Monday 30 Nov 2026 12:35 SL = 07:05 UTC.
+const SUN_1805 = Date.UTC(2026, 10, 29, 12, 35), SUN_1700 = Date.UTC(2026, 10, 29, 11, 30), MON_1235 = Date.UTC(2026, 10, 30, 7, 5);
+const WED = Date.UTC(2026, 10, 25, 6, 0); // Wednesday 25 Nov 11:30 SL
+function at(h: any, ms: number) { h.c.__now = ms; runInNewContext('Date.now = () => globalThis.__now', h.c); }
+/** A live owner listing that offers video viewings, its owner connected on the Owners bot. */
+let drafts = 0;
+function videoListing(h: any, video = true) {
+  const s = submission(); (s.publicListing as any).videoViewing = video; s.draftId = 'draft-' + (++drafts);
+  const { reference } = publish(h, s);
+  const code = /https:\/\/t\.me\/DwellHuntOwnersBot\?start=([A-Za-z0-9_-]+)/.exec(h.mail.at(-1).body)![1];
+  bot(h, 'owner', msg(OWNER, '/start ' + code));
+  return reference;
+}
+const link = (m: any) => /#r=(OL-\d{4}-\d{4})&w=(\d{4}-\d{2}-\d{2})&k=([a-f0-9]{64})/.exec(m.reply_markup.inline_keyboard[0][0].url)!;
+const buttons = (m: any) => m.reply_markup.inline_keyboard.flat().map((b: any) => b.text);
+const lastOwner = (h: any) => h.messages(OWNER, 'owner').at(-1);
+
+test('availability stays off in Production until OWNER_AVAILABILITY_LIVE is on', () => {
+  const h = harness(); at(h, SUN_1805);
+  const ref = videoListing(h);
+  assert.equal(h.c.dhAvailTick_().status, 'availability_off');
+  h.c.dhAdminCommand_('/times ' + ref);
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /switched off in Production/);
+  bot(h, 'owner', msg(OWNER, '/times'));
+  assert.match(lastOwner(h).text, /not open yet/);
+  assert.equal(h.sheets.DwellHunt_Owner_Availability, undefined, 'nothing written');
+});
+
+test('Sunday from 18:00 each video-viewing owner gets one link for next week; Monday 12:30 one reminder if they did nothing', () => {
+  const h = harness(); h.store.OWNER_AVAILABILITY_LIVE = 'on';
+  const ref = videoListing(h);
+  videoListing(h, false); // a listing without video viewings gets nothing
+  at(h, SUN_1700);
+  assert.equal(h.c.dhAvailTick_().processed, 0, 'not before 18:00');
+  at(h, SUN_1805);
+  const before = h.messages(OWNER, 'owner').length;
+  assert.equal(h.c.dhAvailTick_().processed, 1);
+  assert.equal(h.c.dhAvailTick_().processed, 0, 'only once');
+  assert.equal(h.messages(OWNER, 'owner').length, before + 1);
+  const invite = lastOwner(h);
+  assert.match(invite.text, /Video viewing times for next week[\s\S]*Mon 30 Nov to Sun 6 Dec[\s\S]*you approve every request/);
+  const [, r, w] = link(invite);
+  assert.deepEqual([r, w], [ref, '2026-11-30']);
+  assert.match(invite.reply_markup.inline_keyboard[0][0].url, /^https:\/\/site\.example\.test\/owner-availability\.html#/);
+  assert.deepEqual(buttons(invite), ['🗓 Choose my times', '⏸ Pause this week'], 'no "same as last week" without last week');
+  at(h, MON_1235);
+  assert.equal(h.c.dhAvailTick_().processed, 1);
+  assert.match(lastOwner(h).text, /Reminder: choose your video viewing times[\s\S]*Until you choose, buyers cannot book/);
+  assert.equal(h.c.dhAvailTick_().processed, 0, 'one reminder only');
+});
+
+test('the slot page reads and saves with the link key; bad keys and bad slots are refused', () => {
+  const h = harness(); h.store.OWNER_AVAILABILITY_LIVE = 'on'; at(h, SUN_1805);
+  const ref = videoListing(h);
+  h.c.dhAvailTick_();
+  const [, , week, key] = link(lastOwner(h));
+  const got = h.c.dhAvailPage_({ reference: ref, week, key, op: 'get' });
+  assert.deepEqual([got.ok, got.status, [...got.slots], got.editable, got.lastWeek], [true, 'invited', [], true, 0]);
+  assert.throws(() => h.c.dhAvailPage_({ reference: ref, week, key: 'b'.repeat(64), op: 'get' }), /LINK_INVALID/);
+  assert.throws(() => h.c.dhAvailPage_({ reference: ref, week: '2026-12-07', key, op: 'get' }), /LINK_INVALID/, 'a key works for its own week only');
+  const saved = h.c.dhAvailPage_({ reference: ref, week, key, op: 'save', slots: ['1-1000', '0-0900', '0-0930', '0-0900', '7-0900', '2-2000', '3-0745'] });
+  assert.deepEqual([...saved.slots], ['0-0900', '0-0930', '1-1000'], 'sorted, unique, inside 08:00-20:00 on days 0-6');
+  assert.match(lastOwner(h).text, /Saved: 3 times \(Mon 2, Tue 1\) for Mon 30 Nov to Sun 6 Dec/);
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Owner viewing times<\/b> · OL-\d{4}-\d{4} · Mon 30 Nov to Sun 6 Dec\n✅ 3 times/);
+  assert.deepEqual([...h.c.dhAvailPage_({ reference: ref, week, key, op: 'get' }).slots], ['0-0900', '0-0930', '1-1000']);
+  // Saved owners get no Monday reminder.
+  at(h, MON_1235);
+  assert.equal(h.c.dhAvailTick_().processed, 0);
+  const paused = h.c.dhAvailPage_({ reference: ref, week, key, op: 'pause' });
+  assert.deepEqual([paused.paused, [...paused.slots]], [true, []]);
+  assert.throws(() => h.c.dhAvailPage_({ reference: ref, week, key, op: 'same' }), /NO_LAST_WEEK/);
+});
+
+test('"Same as last week" and "Pause this week" buttons work only in the owner\'s own chat', () => {
+  const h = harness(); h.store.OWNER_AVAILABILITY_LIVE = 'on'; at(h, WED);
+  const ref = videoListing(h);
+  // Wednesday: /times on the Owners bot sends this week's link.
+  assert.equal(bot(h, 'owner', msg(OWNER, '/times')).status, 'availability_link_sent');
+  const [, , week, key] = link(lastOwner(h));
+  assert.equal(week, '2026-11-23');
+  assert.match(lastOwner(h).text, /for this week/);
+  h.c.dhAvailPage_({ reference: ref, week, key, op: 'save', slots: ['4-1400', '5-1000'] });
+  // Sunday: the link for next week offers "Same as last week".
+  at(h, SUN_1805); h.c.dhAvailTick_();
+  const invite = lastOwner(h);
+  assert.deepEqual(buttons(invite), ['🗓 Choose my times', '🔁 Same as last week', '⏸ Pause this week']);
+  const same = invite.reply_markup.inline_keyboard[1][0].callback_data;
+  assert.equal(same, `A|${ref}|2026-11-30|s`);
+  assert.throws(() => bot(h, 'owner', press(STRANGER, same)), /UNAUTHORIZED/);
+  assert.throws(() => h.c.agentAction(press(OWNER, same)), /UNAUTHORIZED/, 'not through the admin bot');
+  assert.equal(bot(h, 'owner', press(OWNER, same)).status, 'availability_same');
+  assert.match(lastOwner(h).text, /Same as last week: 2 times \(Fri 1, Sat 1\)/);
+  const edited = h.sent.filter((x: any) => x.method === 'editMessageReplyMarkup').at(-1)!;
+  assert.equal(edited.bot, 'owner');
+  assert.deepEqual(edited.data.reply_markup.inline_keyboard.flat().map((b: any) => b.text), ['🗓 Change my times']);
+  const [, , nextWeek, nextKey] = link(invite);
+  assert.deepEqual([...h.c.dhAvailPage_({ reference: ref, week: nextWeek, key: nextKey, op: 'get' }).slots], ['4-1400', '5-1000']);
+  assert.equal(bot(h, 'owner', press(OWNER, `A|${ref}|2026-11-30|p`)).status, 'availability_paused');
+  assert.equal(h.c.dhAvailPage_({ reference: ref, week: nextWeek, key: nextKey, op: 'get' }).paused, true);
+  // A past week cannot be changed.
+  at(h, Date.UTC(2026, 11, 8, 6, 0));
+  assert.throws(() => h.c.dhAvailPage_({ reference: ref, week: nextWeek, key: nextKey, op: 'pause' }), /WEEK_PASSED/);
+  assert.equal(h.c.dhAvailPage_({ reference: ref, week: nextWeek, key: nextKey, op: 'get' }).editable, false);
+});
+
+test('the admin /times command checks the listing and can send next week\'s link', () => {
+  const h = harness(); h.store.OWNER_AVAILABILITY_LIVE = 'on'; at(h, WED);
+  const noVideo = videoListing(h, false);
+  h.c.dhAdminCommand_('/times ' + noVideo);
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /cannot take video viewing times/);
+  const ref = videoListing(h);
+  assert.equal(h.c.dhAdminCommand_('/times ' + ref + ' next').status, 'admin_availability_sent');
+  assert.equal(link(lastOwner(h))[2], '2026-11-30');
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Sent OL-\d{4}-\d{4} the viewing-times link for Mon 30 Nov to Sun 6 Dec/);
+  assert.match(h.c.DH_ADMIN_HELP_, /\/times OL-2611-0001/);
+});

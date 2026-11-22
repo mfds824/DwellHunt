@@ -5,7 +5,9 @@ type OptionalBinding = "TELEGRAM_WEBHOOK_SECRET" | "TURNSTILE_SECRET_KEY" |
 type DirectBinding = { VIEWING_BACKEND?: string; APPS_SCRIPT_EXEC_URL?: string;
   APPS_SCRIPT_AUTH_BODY_JSON?: string; APPS_SCRIPT_AUTH_HEADERS_JSON?: string;
   // WhatsApp Cloud API webhook: the verify token typed into Meta's webhook form, and the Meta app secret that signs each call.
-  WHATSAPP_VERIFY_TOKEN?: string; WHATSAPP_APP_SECRET?: string };
+  WHATSAPP_VERIFY_TOKEN?: string; WHATSAPP_APP_SECRET?: string;
+  // "on" lets the cron run the owner availability schedule (Sunday link, Monday reminder). Unset = off.
+  OWNER_AVAILABILITY_SCHEDULE?: string };
 type Env = Omit<WorkerBindings, OptionalBinding> & Partial<Pick<WorkerBindings, OptionalBinding>> & DirectBinding;
 
 const ROUTES: Record<string, string> = {
@@ -27,6 +29,7 @@ const ROUTES: Record<string, string> = {
   "/api/dwellhunt/agents/telegram": "dwellhunt-agent-telegram",
   "/api/dwellhunt/telegram/owners": "dwellhunt-owner-bot",
   "/api/dwellhunt/telegram/agents": "dwellhunt-agent-bot",
+  "/api/dwellhunt/owner-availability": "dwellhunt-owner-availability",
   "/api/dwellhunt/bookings": "dwellhunt-viewing-booking",
   "/api/dwellhunt/agent": "dwellhunt-viewing-agent-approval",
   "/api/dwellhunt/buyer-actions": "dwellhunt-viewing-buyer-actions",
@@ -243,6 +246,8 @@ const GATEWAY_ACTIONS: Record<string, string> = {
   "dwellhunt-viewing-buyer-actions": "customer_action",
   "dwellhunt-viewing-reminders-recovery": "reminders",
   "dwellhunt-viewing-completion-followup": "followup",
+  "dwellhunt-owner-availability": "owner_availability",
+  "dwellhunt-owner-availability-tick": "owner_availability_tick",
 };
 const GATEWAY_TIMEOUT_MS = 60_000;
 
@@ -305,8 +310,10 @@ function failureCode(error: unknown) {
 
 async function runMaintenanceDirect(scheduledTime: number, env: Env) {
   // The COLD-lead digest is checked every fifth minute; Apps Script sends it once a day after 18:00 Sri Lanka time.
-  const tasks = [...maintenanceTasksAt(scheduledTime),
-    ...(Math.floor(scheduledTime / 60_000) % 5 === 0 ? ["dwellhunt-lead-digest"] : [])];
+  const fifth = Math.floor(scheduledTime / 60_000) % 5 === 0;
+  const tasks = [...maintenanceTasksAt(scheduledTime), ...(fifth ? ["dwellhunt-lead-digest"] : []),
+    // Owner availability (Sunday 18:00 link, Monday 12:30 reminder) only when switched on for this Worker.
+    ...(fifth && env.OWNER_AVAILABILITY_SCHEDULE === "on" ? ["dwellhunt-owner-availability-tick"] : [])];
   for (const taskId of tasks) {
     const action = GATEWAY_ACTIONS[taskId];
     try {
@@ -319,6 +326,50 @@ async function runMaintenanceDirect(scheduledTime: number, env: Env) {
       // The next minute's run repeats the sweep, so a failed run is not retried here.
       console.error("Viewing maintenance failed", { action, reason: failureCode(error) });
     }
+  }
+}
+
+// Owner weekly availability page (owner-availability.html, Apps Script OwnerAvailability.gs). The link's key is the
+// proof: 64 hex characters, one per listing and week, so no human check is needed.
+const OWNER_AVAILABILITY = "dwellhunt-owner-availability";
+const AVAILABILITY_SLOT = /^[0-6]-(0[89]|1[0-9])(00|30)$/;
+export function availabilityRequest(x: unknown) {
+  const p = x && typeof x === "object" && !Array.isArray(x) ? x as Record<string, unknown> : {};
+  const op = String(p.op ?? "");
+  if (!/^OL-\d{4}-\d{4}$/.test(String(p.reference ?? "")) || !/^\d{4}-\d{2}-\d{2}$/.test(String(p.week ?? "")) ||
+      !/^[a-f0-9]{64}$/.test(String(p.key ?? "")) || !["get", "save", "same", "pause"].includes(op)) return null;
+  const out: Record<string, unknown> = { reference: p.reference, week: p.week, key: p.key, op };
+  if (op === "save") {
+    if (!Array.isArray(p.slots) || p.slots.length > 7 * 24 || !p.slots.every(s => typeof s === "string" && AVAILABILITY_SLOT.test(s))) return null;
+    out.slots = p.slots;
+  }
+  return out;
+}
+/** Only these fields of an availability reply reach the browser. */
+export function availabilitySafe(x: unknown) {
+  const r = x && typeof x === "object" ? x as Record<string, unknown> : {};
+  const safe = safeResponse(r) as Record<string, unknown>;
+  if (r.ok !== true || safe.ok !== true) return safe;
+  return { ...safe, title: cut(r.title, 160), week: /^\d{4}-\d{2}-\d{2}$/.test(String(r.week ?? "")) ? r.week : "",
+    slots: Array.isArray(r.slots) ? r.slots.filter(s => typeof s === "string" && AVAILABILITY_SLOT.test(s)).slice(0, 7 * 24) : [],
+    paused: r.paused === true, lastWeek: Number.isInteger(r.lastWeek) ? r.lastWeek : 0, editable: r.editable === true };
+}
+async function handleOwnerAvailability(request: Request, env: Env, cors: HeadersInit): Promise<Response> {
+  const contentType = request.headers.get("Content-Type")?.toLowerCase() ?? "";
+  if (!contentType.startsWith("application/json") && !contentType.startsWith("text/plain")) return json({ ok: false, code: "JSON_REQUIRED" }, 415, cors);
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) return json({ ok: false, code: "PAYLOAD_TOO_LARGE" }, 413, cors);
+  let body: unknown;
+  try { body = JSON.parse(raw); } catch { return json({ ok: false, code: "INVALID_JSON" }, 400, cors); }
+  const payload = availabilityRequest(body);
+  if (!payload) return json({ ok: false, code: "INVALID_REQUEST" }, 422, cors);
+  if (!usesAppsScriptDirect(env, OWNER_AVAILABILITY)) return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
+  try {
+    const safe = availabilitySafe(await callAppsScript("owner_availability", payload, env));
+    return json(safe, Number(safe.httpStatus), cors);
+  } catch (error) {
+    console.error("Apps Script gateway failed", { action: "owner_availability", reason: failureCode(error) });
+    return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
   }
 }
 
@@ -438,7 +489,7 @@ export default {
     const taskId = ROUTES[path];
     const githubTest = env.AUTOMATION_ENVIRONMENT === "development" &&
       env.VIEWING_TEST_ORIGIN === "https://mfds824.github.io" && origin === env.VIEWING_TEST_ORIGIN &&
-      ["dwellhunt-viewing-booking", "dwellhunt-viewing-buyer-actions"].includes(taskId);
+      ["dwellhunt-viewing-booking", "dwellhunt-viewing-buyer-actions", OWNER_AVAILABILITY].includes(taskId);
     const cors: HeadersInit = { Vary: "Origin" };
     if (origin && origin !== env.WEBSITE_ORIGIN && !githubTest) return json({ ok: false, code: "ORIGIN_DENIED" }, 403);
     if (origin && (origin === env.WEBSITE_ORIGIN || githubTest)) {
@@ -482,6 +533,7 @@ export default {
       }
     }
     if (request.method !== "POST") return json({ ok: false, code: "METHOD_NOT_ALLOWED" }, 405, cors);
+    if (taskId === OWNER_AVAILABILITY) return handleOwnerAvailability(request, env, cors);
     if(env.AUTOMATION_ENVIRONMENT === "production" && env.PUBLIC_BOOKINGS_ENABLED !== "true" &&
       ["dwellhunt-viewing-booking","dwellhunt-viewing-buyer-actions"].includes(taskId))
       return json({ok:false,code:"BOOKINGS_NOT_OPEN"},503,cors);

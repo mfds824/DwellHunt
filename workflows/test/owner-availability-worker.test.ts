@@ -1,0 +1,71 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import worker, { availabilityRequest, availabilitySafe } from "../cloudflare/worker";
+
+const env = {
+  TRIGGER_SECRET_KEY: "dummy-trigger-secret", WEBSITE_ORIGIN: "https://development.dwellhunt-viewing-dev.pages.dev",
+  TELEGRAM_WEBHOOK_SECRET: "dummy-telegram-secret", TURNSTILE_SECRET_KEY: "dummy-turnstile-secret",
+  AUTOMATION_ENABLED: "true", AUTOMATION_ENVIRONMENT: "development", VIEWING_BACKEND: "apps-script",
+  VIEWING_TEST_ORIGIN: "https://mfds824.github.io",
+  APPS_SCRIPT_EXEC_URL: "https://script.google.com/macros/s/dummy/exec",
+  APPS_SCRIPT_AUTH_BODY_JSON: JSON.stringify({ gateway_secret: "dummy-gateway-secret" }),
+} as any;
+const KEY = "a".repeat(64);
+const post = (body: unknown, origin = env.WEBSITE_ORIGIN) => new Request("https://api.example.test/api/dwellhunt/owner-availability", {
+  method: "POST", headers: { Origin: origin, "Content-Type": "text/plain" }, body: JSON.stringify(body) });
+function stub(reply: unknown) {
+  const calls: any[] = [];
+  globalThis.fetch = (async (_u: any, init: any) => { calls.push(JSON.parse(String(init.body))); return Response.json(reply); }) as any;
+  return calls;
+}
+
+test("availabilityRequest accepts only a listing, week, 64-character key, known action and well-formed slots", () => {
+  const ok = { reference: "OL-2611-0001", week: "2026-11-30", key: KEY, op: "save", slots: ["0-0800", "6-1930"], extra: "dropped" };
+  assert.deepEqual(availabilityRequest(ok), { reference: "OL-2611-0001", week: "2026-11-30", key: KEY, op: "save", slots: ["0-0800", "6-1930"] });
+  assert.deepEqual(availabilityRequest({ ...ok, op: "get" }), { reference: "OL-2611-0001", week: "2026-11-30", key: KEY, op: "get" });
+  for (const bad of [{ ...ok, key: "short" }, { ...ok, reference: "AG-2611-0001" }, { ...ok, op: "delete" }, { ...ok, week: "next" },
+    { ...ok, slots: ["7-0900"] }, { ...ok, slots: ["0-2000"] }, { ...ok, slots: ["0-0745"] }, { ...ok, slots: "0-0900" }])
+    assert.equal(availabilityRequest(bad), null, JSON.stringify(bad));
+});
+
+test("availabilitySafe passes only the page's fields", () => {
+  assert.deepEqual(availabilitySafe({ ok: true, httpStatus: 200, status: "saved", title: "Flat", week: "2026-11-30", slots: ["0-0900", "bad", 5],
+    paused: false, lastWeek: 3, editable: true, key: "secret", chat: "123" }),
+    { ok: true, httpStatus: 200, status: "saved", title: "Flat", week: "2026-11-30", slots: ["0-0900"], paused: false, lastWeek: 3, editable: true });
+  assert.deepEqual(availabilitySafe({ ok: false, httpStatus: 403, code: "LINK_INVALID", title: "x" }), { ok: false, httpStatus: 403, code: "LINK_INVALID" });
+});
+
+test("the page route needs no human check, refuses bad requests before Apps Script, and allows the GitHub test origin in Development", async () => {
+  const original = globalThis.fetch;
+  try {
+    let calls = stub({ ok: true, httpStatus: 200, status: "invited", title: "Flat", week: "2026-11-30", slots: [], paused: false, lastWeek: 0, editable: true });
+    assert.equal((await worker.fetch(post({ reference: "OL-2611-0001", week: "2026-11-30", key: "x", op: "get" }), env)).status, 422);
+    assert.equal(calls.length, 0);
+    const res = await worker.fetch(post({ reference: "OL-2611-0001", week: "2026-11-30", key: KEY, op: "get" }, "https://mfds824.github.io"), env);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://mfds824.github.io");
+    assert.equal(calls[0].action, "owner_availability");
+    assert.deepEqual(calls[0].payload, { reference: "OL-2611-0001", week: "2026-11-30", key: KEY, op: "get" });
+    calls = stub({ ok: false, httpStatus: 403, code: "LINK_INVALID" });
+    const refused = await worker.fetch(post({ reference: "OL-2611-0001", week: "2026-11-30", key: KEY, op: "get" }), env);
+    assert.deepEqual([refused.status, await refused.json()], [403, { ok: false, httpStatus: 403, code: "LINK_INVALID" }]);
+    assert.equal((await worker.fetch(post({ reference: "OL-2611-0001", week: "2026-11-30", key: KEY, op: "get" }, "https://evil.example"), env)).status, 403);
+  } finally { globalThis.fetch = original; }
+});
+
+test("the cron calls the availability schedule only when OWNER_AVAILABILITY_SCHEDULE is on", async () => {
+  const original = globalThis.fetch;
+  try {
+    const fifth = Date.UTC(2026, 10, 29, 12, 35);
+    const run = async (flag?: string) => {
+      const calls = stub({ ok: true, httpStatus: 200, processed: 0 });
+      const waits: Promise<unknown>[] = [];
+      worker.scheduled({ scheduledTime: fifth }, { ...env, OWNER_AVAILABILITY_SCHEDULE: flag }, { waitUntil: p => { waits.push(p); } });
+      await Promise.all(waits);
+      return calls.map(c => c.action);
+    };
+    assert.ok(!(await run()).includes("owner_availability_tick"));
+    assert.ok(!(await run("yes")).includes("owner_availability_tick"));
+    assert.ok((await run("on")).includes("owner_availability_tick"));
+  } finally { globalThis.fetch = original; }
+});

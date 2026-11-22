@@ -51,6 +51,8 @@ function dhHandlePost_(e) {
     else if (p.action === 'telegram_bot') r = dhBotUpdate_(p.payload || {});
     else if (p.action === 'agent_telegram') r = dhAgentTelegramLink_(p.payload || {});
     else if (p.action === 'whatsapp_inbound') r = dhWaInbound_(p.payload || {});
+    else if (p.action === 'owner_availability') r = dhAvailPage_(p.payload || {});
+    else if (p.action === 'owner_availability_tick') r = dhAvailTick_();
     else if (p.action === 'customer_action') r = customerAction(p.payload || {});
     else if (p.action === 'reminders') r = tick(false);
     else if (p.action === 'followup') r = tick(true);

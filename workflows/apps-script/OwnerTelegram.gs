@@ -35,6 +35,7 @@ function dhBotUpdate_(p) {
     const q = update.callback_query, data = String((q && q.data) || '');
     if (!q) return { ignored: true };
     if (data.indexOf('M|') === 0) return dhOwnerTgAction_(q);
+    if (bot === 'owner' && data.indexOf('A|') === 0) return dhAvailTgAction_(q);
     if (bot === 'agent' && data.indexOf('G|') === 0) return dhAgentLeadAction_(q);
     fail('UNAUTHORIZED_AGENT', 403);
   });
@@ -206,6 +207,7 @@ function dhOwnerWelcome_(name, listings) {
     '📅 Viewing requests come with buttons: ✅ Accept, 🕑 Suggest another time or ❌ Decline.',
     '💬 To reply to DwellHunt, just type a message here.',
     '📋 /mylistings shows your listings, when they end, and buttons to renew or mark them rented or sold.',
+    '🗓 /times lets you choose when you can show your home on a video call, if your listing offers video viewings.',
     '❓ /help shows this message again.', '',
     '🔒 Your phone number stays private. Buyers never see it.'].join('\n');
 }
@@ -245,6 +247,7 @@ function dhTelegramMessage_(m) {
     });
     return { status: 'owner_listings_shown' };
   }
+  if (/^\/times\b/.test(text) && DH_TG_BOT_ === 'owner') return dhAvailOwnerCommand_(chat, mine);
   if (!text) { dhTgSendVerified_(chat, 'Please send text messages here. For photos or documents, use WhatsApp: ' + DH_WHATSAPP_URL); return { status: 'owner_non_text' }; }
   const refs = mine.map(l => l.reference);
   dhAdminSend_('💬 <b>Owner message</b> · ' + h(refs.join(', ')) + '\n' + h(mine[0].title) + '\n\n' + h(text) + '\n\nReply: /reply ' + h(refs[0]) + ' your message');
@@ -291,7 +294,8 @@ var DH_ADMIN_HELP_ = ['🛠 <b>Owner listing commands</b>', '',
   '/owners: list connected owners',
   '/moveowners: send owners still on this bot a link to the Owners bot',
   '/agentreply AG-2611-0001 text: send an agent a message on the Agents bot',
-  '/wa 94771234567 text: reply on WhatsApp (within 24 hours of their last message)'].join('\n');
+  '/wa 94771234567 text: reply on WhatsApp (within 24 hours of their last message)',
+  '/times OL-2611-0001 [next]: send the owner the link to choose video viewing times'].join('\n');
 
 function dhAdminCommand_(text) {
   const h = dhLeadHtml_;
@@ -306,6 +310,7 @@ function dhAdminCommand_(text) {
   if (/^\/moveowners\b/.test(text)) return dhMoveOwners_();
   if (/^\/agentreply\b/i.test(text) && typeof dhAgentReplyCommand_ === 'function') return dhAgentReplyCommand_(text);
   if (/^\/wa\b/i.test(text) && typeof dhWaReplyCommand_ === 'function') return dhWaReplyCommand_(text);
+  if (/^\/times\b/i.test(text) && typeof dhAvailAdminCommand_ === 'function') return dhAvailAdminCommand_(text);
   if (!m) { if (/^\//.test(text)) dhAdminSend_(DH_ADMIN_HELP_); return { status: 'admin_help' }; }
   const cmd = m[1].toLowerCase(), reference = m[2].toUpperCase(), body = m[3].trim().slice(0, 1500);
   const listing = dhOwnerListingRow_(reference);
