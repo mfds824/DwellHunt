@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
 
 const read = (f: string) => readFileSync(new URL('../apps-script/' + f, import.meta.url), 'utf8');
-const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs', 'OwnerAvailability.gs', 'ViewingRequests.gs'].map(read).join('\n');
+const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs', 'OwnerAvailability.gs', 'ViewingRequests.gs', 'ViewingApproval.gs'].map(read).join('\n');
 const ADMIN = '8394706632', OWNER = '5550001', AGENT = '6660001', STRANGER = '7770002';
 const BOT_NAMES: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'DwellHuntViewingStagingBot', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'DwellHuntOwnersBot', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'DwellHuntAgentsBot' };
 const TOKEN_BOT: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'admin', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'owner', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'agent' };
@@ -261,4 +261,81 @@ test('requests are checked: answers, rules, free time, one per home, three open 
   const s = h.sheets.DwellHunt_Viewing_Requests, cols = h.c.DH_VR_COLUMNS;
   s.rows[1][cols.indexOf('Status')] = 'approved';
   assert.deepEqual([...h.c.dhVrSlotsPublic_({ reference: ref }).slots], ['2026-11-27T08:30:00Z'], 'an approved time is no longer offered');
+});
+
+// --- Stage 3: score and owner approval ---
+const ownerAsk = (h: any) => h.messages(OWNER, 'owner').filter((m: any) => /Video viewing request<\/b>/.test(m.text));
+const pressOwner = (h: any, m: any, n: number) => bot(h, 'owner', press(OWNER, m.reply_markup.inline_keyboard[0][n].callback_data));
+
+test('the score is a label with reasons, never a bare number, and it only adds up the answers', () => {
+  const h = harness();
+  const strong = h.c.dhVrScore_({ timeline: 'now', payment: 'cash', budget: 'yes', visit: 'yes' }, 'We are ready to move next month.');
+  assert.deepEqual([strong.score, strong.label], [100, 'Strong buyer']);
+  assert.deepEqual([...strong.reasons], ['Within a month', 'Cash / own funds', 'Price fits the budget', 'Can visit in person before paying']);
+  assert.deepEqual([h.c.dhVrScore_({ timeline: '3-6', occupants: 'single', budget: 'close', visit: 'someone' }, '').label,
+    h.c.dhVrScore_({ timeline: 'later', occupants: 'sharing', budget: 'no', visit: 'no' }, '').label], ['Good buyer', 'Early stage']);
+});
+
+test('the owner is asked on the Owners bot with the first name, place, label and an answer-by time, never phone or email', () => {
+  const h = harness();
+  const ref = withTimes(h);
+  h.c.dhViewingRequest_(request(ref));
+  const ask = ownerAsk(h).at(-1);
+  assert.match(ask.text, /Thu 26 Nov, 09:00 Sri Lanka time[\s\S]*👤 Nuwan, from Dubai[\s\S]*Strong buyer<\/b> \(DwellHunt check: 86\/100\)[\s\S]*• In 1-3 months/);
+  assert.match(ask.text, /answer by <b>Wed 25 Nov, 23:30 Sri Lanka time<\/b>/, '12 hours after Wednesday 11:30');
+  assert.doesNotMatch(ask.text, /Fernando|example\.test|971|123 4567/);
+  assert.deepEqual(ask.reply_markup.inline_keyboard[0].map((b: any) => b.callback_data), ['R|VR-2611-0001|a', 'R|VR-2611-0001|d']);
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Strong buyer · 86\/100[\s\S]*must answer by Wed 25 Nov, 23:30/);
+  assert.throws(() => bot(h, 'owner', press(STRANGER, 'R|VR-2611-0001|a')), /UNAUTHORIZED/);
+  assert.throws(() => h.c.agentAction(press(OWNER, 'R|VR-2611-0001|a')), /UNAUTHORIZED/, 'not through the admin bot');
+});
+
+test('two buyers for one time are ranked; accepting one books it and kindly offers the other buyer other times', () => {
+  const h = harness();
+  const ref = withTimes(h);
+  h.c.dhViewingRequest_(request(ref, { message: '', answers: { timeline: 'later', occupants: 'sharing', budget: 'close', visit: 'no' } }));
+  h.c.dhViewingRequest_(request(ref, { name: 'Ravi', email: 'ravi@example.test' }));
+  const [first, second] = ownerAsk(h).slice(-2);
+  assert.match(second.text, /👥 2 people asked for this time\. This one is #1/);
+  assert.equal(pressOwner(h, first, 0).status, 'vr_accepted', 'the owner may still choose the lower score');
+  const rows = h.sheets.DwellHunt_Viewing_Requests.rows, cols = h.c.DH_VR_COLUMNS, status = (n: number) => rows[n][cols.indexOf('Status')];
+  assert.deepEqual([status(1), status(2)], ['approved', 'declined']);
+  assert.match(rows[2][cols.indexOf('Decision')], /^taken /);
+  const toRavi = h.mail.filter((m: any) => m.to === 'ravi@example.test').at(-1);
+  assert.match(toRavi.body, /booked by someone else[\s\S]*free at these times:\n- [\s\S]*#owner-listing=OL-/);
+  const toNuwan = h.mail.filter((m: any) => m.to === 'nuwan@example.test').at(-1);
+  assert.match(toNuwan.subject, /Video viewing accepted/);
+  assert.match(toNuwan.body, /owner accepted[\s\S]*email you the video call link/);
+  assert.match(lastOwner(h).text, /Accepted: <b>Thu 26 Nov, 09:00 Sri Lanka time<\/b> with Nuwan/);
+  assert.deepEqual([...h.c.dhVrSlotsPublic_({ reference: ref }).slots], ['2026-11-27T08:30:00Z'], 'the accepted time is gone');
+  assert.equal(pressOwner(h, second, 0).ignored, true, 'the closed request cannot be accepted any more');
+  assert.equal(pressOwner(h, first, 1).ignored, true);
+});
+
+test('turning a time down closes the request and offers the buyer the owner\'s other times', () => {
+  const h = harness();
+  const ref = withTimes(h);
+  h.c.dhViewingRequest_(request(ref));
+  assert.equal(pressOwner(h, ownerAsk(h).at(-1), 1).status, 'vr_declined');
+  assert.match(lastOwner(h).text, /offer Nuwan your other times/);
+  const mail = h.mail.at(-1);
+  assert.match(mail.body, /The owner cannot do that time\.[\s\S]*free at these times:\n- /);
+  assert.match(h.sent.filter((x: any) => x.method === 'editMessageReplyMarkup').at(-1)!.data.reply_markup.inline_keyboard[0][0].text, /turned this time down/);
+  // The buyer may ask again, for another time.
+  assert.equal(h.c.dhViewingRequest_(request(ref, { slot: '2026-11-27T08:30:00Z' })).status, 'requested');
+});
+
+test('requests not answered by their answer-by time are released, and everyone is told', () => {
+  const h = harness();
+  const ref = withTimes(h);
+  h.c.dhViewingRequest_(request(ref));
+  assert.equal(h.c.dhVrTick_().processed, 0, 'not yet');
+  at(h, WED + 12 * 3600000 + 60000);
+  assert.equal(h.c.dhVrTick_().processed, 1);
+  assert.equal(h.c.dhVrTick_().processed, 0, 'once');
+  assert.match(h.mail.at(-1).body, /could not confirm that time in time/);
+  assert.match(lastOwner(h).text, /was not answered in time/);
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Video viewing request expired/);
+  delete h.store.OWNER_AVAILABILITY_LIVE;
+  assert.equal(h.c.dhVrTick_().status, 'availability_off');
 });

@@ -36,6 +36,7 @@ function dhBotUpdate_(p) {
     if (!q) return { ignored: true };
     if (data.indexOf('M|') === 0) return dhOwnerTgAction_(q);
     if (bot === 'owner' && data.indexOf('A|') === 0) return dhAvailTgAction_(q);
+    if (bot === 'owner' && data.indexOf('R|') === 0) return dhVrOwnerAction_(q);
     if (bot === 'agent' && data.indexOf('G|') === 0) return dhAgentLeadAction_(q);
     fail('UNAUTHORIZED_AGENT', 403);
   });

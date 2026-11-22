@@ -253,6 +253,7 @@ const GATEWAY_ACTIONS: Record<string, string> = {
   "dwellhunt-viewing-completion-followup": "followup",
   "dwellhunt-owner-availability": "owner_availability",
   "dwellhunt-owner-availability-tick": "owner_availability_tick",
+  "dwellhunt-viewing-requests-tick": "viewing_requests_tick",
   "dwellhunt-owner-slots": "owner_slots_public",
   "dwellhunt-viewing-request": "viewing_request",
 };
@@ -320,7 +321,8 @@ async function runMaintenanceDirect(scheduledTime: number, env: Env) {
   const fifth = Math.floor(scheduledTime / 60_000) % 5 === 0;
   const tasks = [...maintenanceTasksAt(scheduledTime), ...(fifth ? ["dwellhunt-lead-digest"] : []),
     // Owner availability (Sunday 18:00 link, Monday 12:30 reminder) only when switched on for this Worker.
-    ...(fifth && env.OWNER_AVAILABILITY_SCHEDULE === "on" ? ["dwellhunt-owner-availability-tick"] : [])];
+    // and the 12-hour answer-by expiry of video viewing requests.
+    ...(fifth && env.OWNER_AVAILABILITY_SCHEDULE === "on" ? ["dwellhunt-owner-availability-tick", "dwellhunt-viewing-requests-tick"] : [])];
   for (const taskId of tasks) {
     const action = GATEWAY_ACTIONS[taskId];
     try {

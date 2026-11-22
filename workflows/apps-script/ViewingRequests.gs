@@ -9,7 +9,7 @@
  * approved for someone else. Several buyers may ask for the same time; the owner chooses (Stage 3). */
 var DH_VR_SHEET = 'DwellHunt_Viewing_Requests';
 var DH_VR_COLUMNS = ['Request ID', 'Created At', 'Reference', 'Slot UTC', 'Slot Sri Lanka', 'Name', 'Email', 'WhatsApp', 'Time Zone',
-  'Answers', 'Message', 'Status', 'Score', 'Manage Key', 'Updated At'];
+  'Answers', 'Message', 'Status', 'Score', 'Manage Key', 'Updated At', 'Answer By', 'Decision'];
 var DH_VR_OPEN = ['requested', 'approved'];
 var DH_VR_LEAD_HOURS = 12; // the owner has up to 12 hours to answer, so nothing sooner is offered
 var DH_VR_ANSWERS = {
@@ -91,10 +91,12 @@ function dhViewingRequest_(p) {
   if (mine.length >= 3) fail('TOO_MANY_REQUESTS', 429);
   const n = rows.filter(r => r[col('Request ID')].indexOf('VR-' + Utilities.formatDate(new Date(), 'Asia/Colombo', 'yyMM')) === 0).length + 1;
   const id = 'VR-' + Utilities.formatDate(new Date(), 'Asia/Colombo', 'yyMM') + '-' + ('000' + n).slice(-4);
+  const score = dhVrScore_(v.answers, v.message), answerBy = dhVrAnswerBy_(v.slot);
   s.appendRow([id, now(), v.reference, "'" + v.slot, dhVrSlText_(v.slot), v.name, v.email, "'" + v.whatsapp, v.zone, JSON.stringify(v.answers),
-    v.message, 'requested', '', token(), now()].map(safeCell));
+    v.message, 'requested', score.score, token(), now(), answerBy, ''].map(safeCell));
   dhVrBuyerEmail_(v, id, listing);
-  dhVrAdminAlert_(v, id, listing, sale);
+  dhVrAdminAlert_(v, id, listing, score);
+  dhVrOwnerAsk_(id);
   return { httpStatus: 200, ok: true, status: 'requested', booking_id: id };
 }
 
@@ -108,14 +110,15 @@ var DH_VR_LABELS = {
 function dhVrAnswerLines_(answers) {
   return ['timeline', 'payment', 'occupants', 'budget', 'visit'].filter(k => answers[k]).map(k => DH_VR_LABELS[k][answers[k]]);
 }
-function dhVrAdminAlert_(v, id, listing, sale) {
+function dhVrAdminAlert_(v, id, listing, score) {
   const h = dhLeadHtml_;
   dhAdminSend_(['🎥 <b>Video viewing request</b> · ' + h(id), '🏠 ' + h(listing.title) + ' (' + h(listing.reference) + ')',
     '🕑 ' + h(dhVrSlText_(v.slot)) + (v.zone !== 'Asia/Colombo' ? ' · buyer in ' + h(v.zone) : ''), '',
     '👤 ' + h(v.name), '✉️ ' + h(v.email), '📱 ' + h(v.whatsapp) + dhLeadWhatsApp_(v.whatsapp), '',
+    '⭐ ' + h(score.label) + ' · ' + score.score + '/100',
     dhVrAnswerLines_(v.answers).map(x => '• ' + h(x)).join('\n'),
     v.message ? '\n💬 "' + h(v.message) + '"' : '', '',
-    'The owner approval step is not live yet: confirm with the owner using /view ' + h(listing.reference) + ' details.'].filter(x => x !== '').join('\n'));
+    'The owner was asked on the Owners bot and must answer by ' + h(dhVrSlText_(dhVrAnswerBy_(v.slot))) + '.'].filter(x => x !== '').join('\n'));
 }
 function dhVrBuyerEmail_(v, id, listing) {
   if (DH_VIEWING_CONTEXT_ !== 'production' && dhIsDevelopment_() && v.email !== cfg('DEV_TEST_EMAIL', '').toLowerCase()) { log(id, 'DEV_VR_EMAIL_SKIPPED'); return 'skipped'; }
