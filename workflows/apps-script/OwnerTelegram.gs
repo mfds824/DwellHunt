@@ -298,7 +298,8 @@ var DH_ADMIN_HELP_ = ['🛠 <b>Owner listing commands</b>', '',
   '/wa 94771234567 text: reply on WhatsApp (within 24 hours of their last message)',
   '/times OL-2611-0001 [next]: send the owner the link to choose video viewing times',
   '/vrconfirm VR-2611-0001: make and send the video call link again for an accepted viewing',
-  '/vrcheck: send any due video viewing reminders, expiries and feedback requests now'].join('\n');
+  '/vrcheck: send any due video viewing reminders, expiries and feedback requests now',
+  '/vrdemo [VR-2611-0001]: send every remaining step of a confirmed viewing now (pilot demo)'].join('\n');
 
 function dhAdminCommand_(text) {
   const h = dhLeadHtml_;
@@ -316,6 +317,7 @@ function dhAdminCommand_(text) {
   if (/^\/times\b/i.test(text) && typeof dhAvailAdminCommand_ === 'function') return dhAvailAdminCommand_(text);
   if (/^\/vrconfirm\b/i.test(text) && typeof dhVrConfirmCommand_ === 'function') return dhVrConfirmCommand_(text);
   // While the schedule is off (pilot): run the reminder / expiry / feedback check once, on demand.
+  if (/^\/vrdemo\b/i.test(text) && typeof dhVrDemoCommand_ === 'function') return dhVrDemoCommand_(text);
   if (/^\/vrcheck\b/i.test(text) && typeof dhVrTick_ === 'function') {
     const r = dhVrTick_();
     dhAdminSend_(r.status === 'availability_off' ? '⚠️ Video viewings are switched off (OWNER_AVAILABILITY_LIVE).'

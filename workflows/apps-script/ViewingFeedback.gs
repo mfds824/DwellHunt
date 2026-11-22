@@ -14,6 +14,8 @@ var DH_VR_FEEDBACK = {
 };
 var DH_VR_RATINGS = { g: '👍 Good', m: '🤔 Moderate', u: '❓ Not sure', n: '🚫 Buyer didn\'t join' };
 var DH_VR_ASK_AFTER_MS = 35 * 60000;
+/** The viewing has started, or the team ran /vrdemo for this request (the after-call steps are then open early). */
+function dhVrStarted_(r) { return Date.now() >= Date.parse(r[dhVrCol_('Slot UTC')]) || / demo /.test(' ' + r[dhVrCol_('Decision')] + ' '); }
 
 function dhVrFeedbackDue_() {
   const col = dhVrCol_, t = Date.now();
@@ -44,7 +46,7 @@ function dhVrAskFeedback_(r) {
 /** Owners bot rating buttons g / m / u / n, after the viewing has started. */
 function dhVrOwnerRating_(q, found, listing, op, chat) {
   const col = dhVrCol_, r = found.r, h = dhLeadHtml_, id = r[col('Request ID')], name = dhVrFirstName_(r);
-  if (['approved', 'completed', 'no-show'].indexOf(r[col('Status')]) < 0 || Date.now() < Date.parse(r[col('Slot UTC')])) { ack(q, 'This viewing has not happened yet.'); return { ignored: true }; }
+  if (['approved', 'completed', 'no-show'].indexOf(r[col('Status')]) < 0 || !dhVrStarted_(r)) { ack(q, 'This viewing has not happened yet.'); return { ignored: true }; }
   if (r[col('Owner Rating')]) { ack(q, 'Already saved: ' + r[col('Owner Rating')]); return { ignored: true }; }
   const label = DH_VR_RATINGS[op].replace(/^\S+ /, '');
   dhVrSet_(found, { 'Owner Rating': label, Status: op === 'n' ? 'no-show' : 'completed', 'Updated At': now() });
@@ -60,7 +62,7 @@ function dhVrOwnerRating_(q, found, listing, op, chat) {
 /** The buyer's answer from their viewing page: { ticks: [...], comment, missed }. Returns the state again. */
 function dhVrFeedback_(found, p) {
   const col = dhVrCol_, r = found.r, h = dhLeadHtml_, id = r[col('Request ID')];
-  if (['approved', 'completed', 'no-show'].indexOf(r[col('Status')]) < 0 || Date.now() < Date.parse(r[col('Slot UTC')])) fail('NOT_YET', 409);
+  if (['approved', 'completed', 'no-show'].indexOf(r[col('Status')]) < 0 || !dhVrStarted_(r)) fail('NOT_YET', 409);
   if (r[col('Feedback At')]) fail('ALREADY_SENT', 409);
   const ticks = (Array.isArray(p.ticks) ? p.ticks : []).filter((t, i, a) => DH_VR_FEEDBACK[t] && a.indexOf(t) === i);
   const missed = p.missed === true, comment = clean(p.comment, 500);

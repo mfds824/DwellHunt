@@ -573,3 +573,28 @@ test('/vrcheck runs the reminder, expiry and feedback check once from the admin 
   assert.match(h.mail.at(-1).subject, /^Tomorrow:/);
   assert.match(h.c.DH_ADMIN_HELP_, /\/vrcheck/);
 });
+
+test('/vrdemo sends every remaining step of a confirmed viewing now, then the after-call steps work early', () => {
+  const h: any = harness();
+  confirmedFriday(h);
+  const mails = h.mail.length;
+  assert.equal(h.c.dhAdminCommand_('/vrdemo').status, 'admin_vrdemo');
+  const subjects = h.mail.slice(mails).map((m: any) => m.subject);
+  assert.deepEqual(subjects.map((s: string) => s.split(':')[0].split(' ')[0]), ['Tomorrow', 'Starting', 'How']);
+  const owner = h.messages(OWNER, 'owner').map((m: any) => m.text);
+  assert.ok(owner.some((t: string) => /Video viewing today at 14:00/.test(t)));
+  assert.ok(owner.some((t: string) => /starts in about 10 minutes/.test(t)));
+  assert.match(lastOwner(h).text, /How did the video viewing with Nuwan go\?/);
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Demo run<\/b> · VR-2611-0001[\s\S]*Buyer: &quot;Tomorrow&quot; reminder[\s\S]*Owner: morning message[\s\S]*Join[\s\S]*How did it go/);
+  // Before the viewing time, the rating and feedback now work for this request.
+  assert.equal(bot(h, 'owner', press(OWNER, 'R|VR-2611-0001|g')).status, 'vr_rated_g');
+  const fb = h.c.dhVrManage_({ id: 'VR-2611-0001', key: manageKey(h), op: 'feedback', ticks: ['shown', 'clear'] });
+  assert.equal(fb.feedbackDone, true);
+  // Nothing is sent twice: a second demo or the real timed check sends nothing more.
+  const after = h.mail.length;
+  h.c.dhAdminCommand_('/vrdemo VR-2611-0001');
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Every step was already sent|No confirmed video viewing/);
+  at(h, Date.UTC(2026, 10, 27, 9, 6)); h.c.dhVrTick_();
+  assert.equal(h.mail.length, after);
+  assert.match(h.c.DH_ADMIN_HELP_, /\/vrdemo/);
+});

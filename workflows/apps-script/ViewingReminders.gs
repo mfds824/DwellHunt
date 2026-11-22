@@ -144,7 +144,7 @@ function dhVrManage_(p) {
   const state = () => ({ httpStatus: 200, ok: true, status: r[col('Status')], title: listing.title, reference: r[col('Reference')], slot: r[col('Slot UTC')],
     zone: r[col('Time Zone')], meet: r[col('Status')] === 'approved' && r[col('Confirmed At')] ? r[col('Meet Link')] : '', canCancel: open(),
     // Stage 6: feedback once the viewing has started (ViewingFeedback.gs).
-    canFeedback: ['approved', 'completed', 'no-show'].indexOf(r[col('Status')]) >= 0 && Date.now() >= Date.parse(r[col('Slot UTC')]) && !r[col('Feedback At')],
+    canFeedback: ['approved', 'completed', 'no-show'].indexOf(r[col('Status')]) >= 0 && dhVrStarted_(r) && !r[col('Feedback At')],
     feedbackDone: !!r[col('Feedback At')] });
   if (op === 'get') return state();
   if (!dhAvailLive_()) fail('NOT_OPEN', 409);
@@ -163,4 +163,30 @@ function dhVrManage_(p) {
     catch (e) { log(id, 'VR_EMAIL_FAILED'); }
   }
   return state();
+}
+
+/** Admin bot: /vrdemo [VR-2611-0001] sends every remaining step of a confirmed viewing now, as it would arrive for real:
+ * the buyer's "tomorrow" reminder, the owner's morning tips, the 10-minute join nudge, then the owner's rating buttons
+ * and the buyer's feedback email (open early for this request only). Each step is marked sent, so none comes twice. */
+function dhVrDemoCommand_(text) {
+  const h = dhLeadHtml_, m = /^\/vrdemo(?:@\w+)?(?:\s+(VR-\d{4}-\d{4}))?\s*$/i.exec(text);
+  if (!m) { dhAdminSend_('⚠️ Use /vrdemo or /vrdemo VR-2611-0001'); return { status: 'admin_missing_text' }; }
+  if (!dhAvailLive_()) { dhAdminSend_('⚠️ Video viewings are switched off (OWNER_AVAILABILITY_LIVE).'); return { status: 'availability_off' }; }
+  const col = dhVrCol_, rows = dhVrRows_(dhVrSheet_());
+  const r = m[1] ? rows.find(x => x[col('Request ID')] === m[1].toUpperCase())
+    : rows.filter(x => x[col('Status')] === 'approved' && x[col('Confirmed At')]).pop();
+  if (!r || r[col('Status')] !== 'approved' || !r[col('Confirmed At')] || !dhAvailListing_(r[col('Reference')])) {
+    dhAdminSend_('⚠️ No confirmed video viewing to run' + (m[1] ? ' for ' + h(m[1]) : '') + '. Accept a request first.'); return { status: 'admin_vr_refused' };
+  }
+  const id = r[col('Request ID')], steps = [];
+  const mark = values => dhVrSet_(dhVrFind_(id), values);
+  if (!r[col('Buyer Reminded')]) { dhVrBuyerReminder_(r); mark({ 'Buyer Reminded': now() }); steps.push('📧 Buyer: "Tomorrow" reminder email'); }
+  if (!r[col('Owner Reminded')]) { dhVrOwnerReminder_(r); mark({ 'Owner Reminded': now() }); steps.push('🏠 Owner: morning message with the safety and camera tips'); }
+  if (!r[col('Join Sent')]) { dhVrJoinNow_(r); mark({ 'Join Sent': now() }); steps.push('⏰ Owner and buyer: "starts in about 10 minutes" with Join'); }
+  mark({ Decision: r[col('Decision')] + ' · demo ' + now() });
+  const fresh = dhVrFind_(id).r;
+  if (!fresh[col('Feedback Asked')]) { dhVrAskFeedback_(fresh); mark({ 'Feedback Asked': now() }); steps.push('📝 Owner: "How did it go?" buttons · Buyer: feedback email'); }
+  dhAdminSend_('🎬 <b>Demo run</b> · ' + h(id) + '\n' + (steps.length ? steps.map(x => '• ' + h(x)).join('\n') : 'Every step was already sent.') +
+    '\n\nNext: tap a rating in the Owners bot, then open the feedback link in the buyer email and send it. The owner gets a summary and you get both sides.');
+  return { status: 'admin_vrdemo', steps: steps.length };
 }
