@@ -389,6 +389,9 @@ async function handleWhatsApp(request: Request, env: Env): Promise<Response> {
   try {
     const result = await callAppsScript("whatsapp_inbound", events, env);
     if (result.ok !== true) console.warn("WhatsApp update not handled", { code: String(result.code ?? "").slice(0, 40) });
+    // Fixed result codes and counts only, never message contents.
+    else console.log("WhatsApp update handled", { status: String(result.status ?? "").slice(0, 40), processed: Number(result.processed ?? 0),
+      messages: events.messages.length, failures: events.failures.length });
     return json({ ok: result.ok === true }, 200);
   } catch (error) {
     // Meta retries non-2xx replies, and Apps Script skips message IDs it has already logged.
