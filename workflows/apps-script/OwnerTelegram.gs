@@ -297,7 +297,8 @@ var DH_ADMIN_HELP_ = ['🛠 <b>Owner listing commands</b>', '',
   '/agentreply AG-2611-0001 text: send an agent a message on the Agents bot',
   '/wa 94771234567 text: reply on WhatsApp (within 24 hours of their last message)',
   '/times OL-2611-0001 [next]: send the owner the link to choose video viewing times',
-  '/vrconfirm VR-2611-0001: make and send the video call link again for an accepted viewing'].join('\n');
+  '/vrconfirm VR-2611-0001: make and send the video call link again for an accepted viewing',
+  '/vrcheck: send any due video viewing reminders, expiries and feedback requests now'].join('\n');
 
 function dhAdminCommand_(text) {
   const h = dhLeadHtml_;
@@ -314,6 +315,13 @@ function dhAdminCommand_(text) {
   if (/^\/wa\b/i.test(text) && typeof dhWaReplyCommand_ === 'function') return dhWaReplyCommand_(text);
   if (/^\/times\b/i.test(text) && typeof dhAvailAdminCommand_ === 'function') return dhAvailAdminCommand_(text);
   if (/^\/vrconfirm\b/i.test(text) && typeof dhVrConfirmCommand_ === 'function') return dhVrConfirmCommand_(text);
+  // While the schedule is off (pilot): run the reminder / expiry / feedback check once, on demand.
+  if (/^\/vrcheck\b/i.test(text) && typeof dhVrTick_ === 'function') {
+    const r = dhVrTick_();
+    dhAdminSend_(r.status === 'availability_off' ? '⚠️ Video viewings are switched off (OWNER_AVAILABILITY_LIVE).'
+      : '✅ Video viewing check done: ' + r.processed + ' message' + (r.processed === 1 ? '' : 's') + ' sent' + (r.errors ? ', ' + r.errors + ' failed (see DH_Viewing_Log)' : '') + '.');
+    return { status: 'admin_vrcheck' };
+  }
   if (!m) { if (/^\//.test(text)) dhAdminSend_(DH_ADMIN_HELP_); return { status: 'admin_help' }; }
   const cmd = m[1].toLowerCase(), reference = m[2].toUpperCase(), body = m[3].trim().slice(0, 1500);
   const listing = dhOwnerListingRow_(reference);

@@ -549,3 +549,27 @@ test('all boxes ticked earns the owner a "well done"; "the call did not happen" 
   assert.deepEqual(JSON.parse(h2.sheets.DwellHunt_Viewing_Requests.rows[1][h2.c.DH_VR_COLUMNS.indexOf('Feedback')]).ticks, []);
   assert.ok(ref);
 });
+
+test('a pilot list in OWNER_AVAILABILITY_LIVE opens video viewings for those listings only', () => {
+  const h: any = harness(); at(h, SUN_1805);
+  const other = videoListing(h), pilot = videoListing(h);
+  h.store.OWNER_AVAILABILITY_LIVE = pilot;
+  assert.equal(h.c.dhAvailTick_().processed, 1, 'only the pilot listing gets the Sunday link');
+  assert.equal(link(lastOwner(h))[1], pilot);
+  assert.equal(h.c.dhAvailListing_(other), null);
+  h.c.dhAdminCommand_('/times ' + other);
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /cannot take video viewing times/);
+  assert.deepEqual([...h.c.dhVrSlotsPublic_({ reference: other }).slots], []);
+  h.store.OWNER_AVAILABILITY_LIVE = 'off';
+  assert.equal(h.c.dhAvailTick_().status, 'availability_off');
+});
+
+test('/vrcheck runs the reminder, expiry and feedback check once from the admin chat', () => {
+  const h: any = harness();
+  confirmedFriday(h);
+  at(h, Date.UTC(2026, 10, 26, 4, 5));
+  assert.equal(h.c.dhAdminCommand_('/vrcheck').status, 'admin_vrcheck');
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Video viewing check done: 1 message sent\./);
+  assert.match(h.mail.at(-1).subject, /^Tomorrow:/);
+  assert.match(h.c.DH_ADMIN_HELP_, /\/vrcheck/);
+});

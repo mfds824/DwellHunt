@@ -20,7 +20,17 @@ function dhAvailCol_(name) { return DH_AVAIL_COLUMNS.indexOf(name); }
 function dhAvailRows_(s) {
   return s.getLastRow() > 1 ? s.getRange(2, 1, s.getLastRow() - 1, DH_AVAIL_COLUMNS.length).getDisplayValues().map(r => r.map(v => String(v).replace(/^'/, ''))) : [];
 }
-function dhAvailLive_() { return DH_VIEWING_CONTEXT_ !== 'production' || cfg('OWNER_AVAILABILITY_LIVE', 'off') === 'on'; }
+/** OWNER_AVAILABILITY_LIVE in Production: "on" opens video viewings for every listing; a list of references
+ * ("OL-2611-0003" or "OL-2611-0003, OL-2611-0007") opens them only for those listings (a pilot). null = all. */
+function dhAvailPilot_() {
+  const v = String(cfg('OWNER_AVAILABILITY_LIVE', 'off')).trim();
+  return v === 'on' ? null : (v.match(/OL-\d{4}-\d{4}/g) || []);
+}
+function dhAvailLive_() {
+  if (DH_VIEWING_CONTEXT_ !== 'production') return true;
+  const pilot = dhAvailPilot_();
+  return pilot === null || pilot.length > 0;
+}
 
 /** Sri Lanka time (UTC+05:30, no daylight saving): { dow: 0 Mon .. 6 Sun, hm: 'HHMM', date: 'yyyy-mm-dd' }. */
 function dhAvailSl_(ms) {
@@ -44,6 +54,7 @@ function dhAvailParse_(v) { try { return dhAvailCleanSlots_(JSON.parse(v || '[]'
 
 /** Listings that can take video viewings: live, a private owner's, offering video viewings, owner on the Owners bot. */
 function dhAvailListing_(reference) {
+  if (DH_VIEWING_CONTEXT_ === 'production') { const pilot = dhAvailPilot_(); if (pilot && pilot.indexOf(reference) < 0) return null; }
   const l = dhOwnerListingRow_(reference), oc = dhOwnerCol_;
   if (!l || l.status !== 'published' || !l.pub || l.pub.videoViewing !== true) return null;
   const row = dhOwnerRows_(dhOwnerSheet_()).find(x => x[oc('Reference')] === reference);
@@ -189,6 +200,7 @@ function dhAvailPage_(p) {
 
 /** /times on the Owners bot (owner) or /times OL-2611-0001 [next] on the admin bot: sends the link now. */
 function dhAvailOwnerCommand_(chat, mine) {
+  if (!dhAvailLive_()) { dhTgSendVerified_(chat, 'Video viewing times are not open yet. We will let you know.'); return { status: 'availability_off' }; }
   const listings = mine.map(l => dhAvailListing_(l.reference)).filter(l => l && l.contact.chat === chat);
   if (!listings.length) { dhTgSendVerified_(chat, 'Video viewing times are only for live listings that offer video viewings. To offer them, message us here.'); return { status: 'availability_not_offered' }; }
   if (!dhAvailLive_()) { dhTgSendVerified_(chat, 'Video viewing times are not open yet. We will let you know.'); return { status: 'availability_off' }; }
@@ -198,6 +210,7 @@ function dhAvailOwnerCommand_(chat, mine) {
 function dhAvailAdminCommand_(text) {
   const h = dhLeadHtml_, m = /^\/times(?:@\w+)?\s+(OL-\d{4}-\d{4})(?:\s+(next))?\s*$/i.exec(text);
   if (!m) { dhAdminSend_('⚠️ Use /times OL-2611-0001 (this week, or next week on Sundays) or /times OL-2611-0001 next'); return { status: 'admin_missing_text' }; }
+  if (!dhAvailLive_()) { dhAdminSend_('⚠️ Video viewing times are switched off in Production (OWNER_AVAILABILITY_LIVE).'); return { status: 'availability_off' }; }
   const reference = m[1].toUpperCase(), listing = dhAvailListing_(reference);
   if (!listing) { dhAdminSend_('⚠️ ' + h(reference) + ' cannot take video viewing times: it must be live, offer video viewings, and its owner must be connected to the Owners bot.'); return { status: 'admin_availability_refused' }; }
   if (!dhAvailLive_()) { dhAdminSend_('⚠️ Video viewing times are switched off in Production (OWNER_AVAILABILITY_LIVE).'); return { status: 'availability_off' }; }
