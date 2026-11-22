@@ -84,8 +84,9 @@ function dhAvailSet_(found, values) {
 }
 function dhAvailPageUrl_(reference, week, key) {
   const site = cfg('WEBSITE_URL', 'https://mfds824.github.io/DwellHunt/').replace(/\/?$/, '/');
-  // The key stays in the # part, so it never reaches a web server's logs.
-  return cfg('OWNER_AVAILABILITY_PAGE', site + 'owner-availability.html') + '#r=' + encodeURIComponent(reference) + '&w=' + week + '&k=' + key +
+  // Opened as a Telegram Mini App, which adds its own launch data to the # part, so the listing, week and key travel in
+  // the query instead. The page sends no referrer, and the key works only for this listing and week.
+  return cfg('OWNER_AVAILABILITY_PAGE', site + 'owner-availability.html') + '?r=' + encodeURIComponent(reference) + '&w=' + week + '&k=' + key +
     (dhIsDevelopment_() ? '&api=dev' : '');
 }
 function dhAvailLastWeek_(reference, week) {
@@ -93,7 +94,8 @@ function dhAvailLastWeek_(reference, week) {
   return last && last.r[dhAvailCol_('Status')] === 'saved' ? dhAvailParse_(last.r[dhAvailCol_('Slots')]) : [];
 }
 function dhAvailButtons_(reference, week, key, done) {
-  const rows = [[{ text: '🗓 ' + (done ? 'Change my times' : 'Choose my times'), url: dhAvailPageUrl_(reference, week, key) }]];
+  // A Mini App button (web_app) opens the page inside Telegram, and the page closes itself after saving.
+  const rows = [[{ text: '🗓 ' + (done ? 'Change my times' : 'Choose my times'), web_app: { url: dhAvailPageUrl_(reference, week, key) } }]];
   if (!done) {
     const b = (text, op) => ({ text, callback_data: 'A|' + reference + '|' + week + '|' + op });
     rows.push(dhAvailLastWeek_(reference, week).length ? [b('🔁 Same as last week', 's'), b('⏸ Pause this week', 'p')] : [b('⏸ Pause this week', 'p')]);

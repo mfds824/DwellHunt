@@ -103,7 +103,7 @@ function videoListing(h: any, video = true) {
   bot(h, 'owner', msg(OWNER, '/start ' + code));
   return reference;
 }
-const link = (m: any) => /#r=(OL-\d{4}-\d{4})&w=(\d{4}-\d{2}-\d{2})&k=([a-f0-9]{64})/.exec(m.reply_markup.inline_keyboard[0][0].url)!;
+const link = (m: any) => /\?r=(OL-\d{4}-\d{4})&w=(\d{4}-\d{2}-\d{2})&k=([a-f0-9]{64})/.exec(m.reply_markup.inline_keyboard[0][0].web_app.url)!;
 const buttons = (m: any) => m.reply_markup.inline_keyboard.flat().map((b: any) => b.text);
 const lastOwner = (h: any) => h.messages(OWNER, 'owner').at(-1);
 
@@ -133,7 +133,7 @@ test('Sunday from 18:00 each video-viewing owner gets one link for next week; Mo
   assert.match(invite.text, /Video viewing times for next week[\s\S]*Mon 30 Nov to Sun 6 Dec[\s\S]*you approve every request/);
   const [, r, w] = link(invite);
   assert.deepEqual([r, w], [ref, '2026-11-30']);
-  assert.match(invite.reply_markup.inline_keyboard[0][0].url, /^https:\/\/site\.example\.test\/owner-availability\.html#/);
+  assert.match(invite.reply_markup.inline_keyboard[0][0].web_app.url, /^https:\/\/site\.example\.test\/owner-availability\.html\?r=/, 'opens as a Telegram Mini App');
   assert.deepEqual(buttons(invite), ['🗓 Choose my times', '⏸ Pause this week'], 'no "same as last week" without last week');
   at(h, MON_1235);
   assert.equal(h.c.dhAvailTick_().processed, 1);
