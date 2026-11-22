@@ -97,10 +97,14 @@ function dhVrOwnerAction_(q) {
     }
     dhVrSet_(found, { Status: 'approved', Decision: 'owner accepted ' + now(), 'Updated At': now() });
     dhVrSameTime_(found.rows, r).forEach(x => dhVrClose_(x[col('Request ID')], 'taken'));
-    dhVrAcceptedEmail_(found.r, listing);
     done('✅ You accepted ' + name);
     dhTgSendVerified_(fromChat, '✅ Accepted: <b>' + h(when) + '</b> with ' + h(name) + '. DwellHunt will send you both the video call link, and you will get tips and a reminder on the day.');
     dhAdminSend_('✅ <b>Owner accepted a video viewing</b> · ' + h(id) + ' · ' + h(listing.reference) + '\n' + h(when) + ' · ' + h(r[col('Name')]));
+    // Stage 4 (ViewingConfirm.gs): the video call link to both sides. If Meet fails, the buyer hears it was accepted and the link follows.
+    if (!dhVrConfirm_(id)) {
+      dhVrAcceptedEmail_(found.r, listing);
+      dhAdminSend_('⚠️ <b>No video call link yet</b> for ' + h(id) + '. It is retried every few minutes, or send /vrconfirm ' + h(id));
+    }
     ack(q, 'Accepted.');
     return { status: 'vr_accepted' };
   }
@@ -167,5 +171,7 @@ function dhVrTick_() {
       dhAdminSend_('⌛ <b>Video viewing request expired</b> · ' + h(id) + ' · ' + h(r[col('Reference')]) + '\n' + h(when));
     } catch (e) { errors++; log(id, 'VR_EXPIRE_FAILED'); }
   });
+  // Accepted viewings still waiting for their video call link.
+  try { processed += dhVrRetryConfirmations_(); } catch (e) { errors++; log('', 'VR_CONFIRM_RETRY_FAILED'); }
   return { httpStatus: 200, status: 'viewing_requests_checked', processed, errors };
 }

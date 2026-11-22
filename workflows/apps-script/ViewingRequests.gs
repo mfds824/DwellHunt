@@ -9,7 +9,7 @@
  * approved for someone else. Several buyers may ask for the same time; the owner chooses (Stage 3). */
 var DH_VR_SHEET = 'DwellHunt_Viewing_Requests';
 var DH_VR_COLUMNS = ['Request ID', 'Created At', 'Reference', 'Slot UTC', 'Slot Sri Lanka', 'Name', 'Email', 'WhatsApp', 'Time Zone',
-  'Answers', 'Message', 'Status', 'Score', 'Manage Key', 'Updated At', 'Answer By', 'Decision'];
+  'Answers', 'Message', 'Status', 'Score', 'Manage Key', 'Updated At', 'Answer By', 'Decision', 'Meet Link', 'Confirmed At'];
 var DH_VR_OPEN = ['requested', 'approved'];
 var DH_VR_LEAD_HOURS = 12; // the owner has up to 12 hours to answer, so nothing sooner is offered
 var DH_VR_ANSWERS = {
@@ -93,7 +93,7 @@ function dhViewingRequest_(p) {
   const id = 'VR-' + Utilities.formatDate(new Date(), 'Asia/Colombo', 'yyMM') + '-' + ('000' + n).slice(-4);
   const score = dhVrScore_(v.answers, v.message), answerBy = dhVrAnswerBy_(v.slot);
   s.appendRow([id, now(), v.reference, "'" + v.slot, dhVrSlText_(v.slot), v.name, v.email, "'" + v.whatsapp, v.zone, JSON.stringify(v.answers),
-    v.message, 'requested', score.score, token(), now(), answerBy, ''].map(safeCell));
+    v.message, 'requested', score.score, token(), now(), answerBy, '', '', ''].map(safeCell));
   dhVrBuyerEmail_(v, id, listing);
   dhVrAdminAlert_(v, id, listing, score);
   dhVrOwnerAsk_(id);

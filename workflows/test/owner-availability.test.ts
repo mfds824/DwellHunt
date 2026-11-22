@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
 
 const read = (f: string) => readFileSync(new URL('../apps-script/' + f, import.meta.url), 'utf8');
-const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs', 'OwnerAvailability.gs', 'ViewingRequests.gs', 'ViewingApproval.gs'].map(read).join('\n');
+const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs', 'OwnerAvailability.gs', 'ViewingRequests.gs', 'ViewingApproval.gs', 'ViewingConfirm.gs'].map(read).join('\n');
 const ADMIN = '8394706632', OWNER = '5550001', AGENT = '6660001', STRANGER = '7770002';
 const BOT_NAMES: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'DwellHuntViewingStagingBot', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'DwellHuntOwnersBot', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'DwellHuntAgentsBot' };
 const TOKEN_BOT: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'admin', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'owner', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'agent' };
@@ -206,6 +206,12 @@ test('the admin /times command checks the listing and can send next week\'s link
 /** Wednesday 25 Nov 11:30 SL: an owner with free times on Wednesday 12:00 (too soon), Thursday 09:00 and Friday 14:00 SL. */
 function withTimes(h: any) {
   h.store.OWNER_AVAILABILITY_LIVE = 'on'; at(h, WED);
+  // Google Meet API stand-in: h.meetOk = false makes it fail.
+  const real = h.c.UrlFetchApp.fetch; h.meetCalls = 0; h.meetOk = true;
+  h.c.ScriptApp = { getOAuthToken: () => 'dummy-oauth' };
+  h.c.UrlFetchApp = { fetch: (url: string, opts: any) => url === 'https://meet.googleapis.com/v2/spaces'
+    ? (h.meetCalls++, { getResponseCode: () => h.meetOk ? 200 : 503, getContentText: () => JSON.stringify({ name: 'spaces/x', meetingUri: 'https://meet.google.com/abc-defg-hij' }) })
+    : real(url, opts) };
   const ref = videoListing(h);
   bot(h, 'owner', msg(OWNER, '/times'));
   const [, , week, key] = link(lastOwner(h));
@@ -304,9 +310,8 @@ test('two buyers for one time are ranked; accepting one books it and kindly offe
   const toRavi = h.mail.filter((m: any) => m.to === 'ravi@example.test').at(-1);
   assert.match(toRavi.body, /booked by someone else[\s\S]*free at these times:\n- [\s\S]*#owner-listing=OL-/);
   const toNuwan = h.mail.filter((m: any) => m.to === 'nuwan@example.test').at(-1);
-  assert.match(toNuwan.subject, /Video viewing accepted/);
-  assert.match(toNuwan.body, /owner accepted[\s\S]*email you the video call link/);
-  assert.match(lastOwner(h).text, /Accepted: <b>Thu 26 Nov, 09:00 Sri Lanka time<\/b> with Nuwan/);
+  assert.match(toNuwan.subject, /Confirmed: video viewing/);
+  assert.ok(h.messages(OWNER, 'owner').some((m: any) => /Accepted: <b>Thu 26 Nov, 09:00 Sri Lanka time<\/b> with Nuwan/.test(m.text)));
   assert.deepEqual([...h.c.dhVrSlotsPublic_({ reference: ref }).slots], ['2026-11-27T08:30:00Z'], 'the accepted time is gone');
   assert.equal(pressOwner(h, second, 0).ignored, true, 'the closed request cannot be accepted any more');
   assert.equal(pressOwner(h, first, 1).ignored, true);
@@ -338,4 +343,53 @@ test('requests not answered by their answer-by time are released, and everyone i
   assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Video viewing request expired/);
   delete h.store.OWNER_AVAILABILITY_LIVE;
   assert.equal(h.c.dhVrTick_().status, 'availability_off');
+});
+
+// --- Stage 4: the video call link ---
+const accept = (h: any) => pressOwner(h, ownerAsk(h).at(-1), 0);
+
+test('accepting makes one open Meet link and sends it to the buyer (their time zone, calendar link, rules) and the owner (buttons)', () => {
+  const h: any = harness();
+  const ref = withTimes(h);
+  h.c.dhViewingRequest_(request(ref));
+  assert.equal(accept(h).status, 'vr_accepted');
+  assert.equal(h.meetCalls, 1);
+  const cols = h.c.DH_VR_COLUMNS, row = h.sheets.DwellHunt_Viewing_Requests.rows[1];
+  assert.equal(row[cols.indexOf('Meet Link')], 'https://meet.google.com/abc-defg-hij');
+  assert.ok(row[cols.indexOf('Confirmed At')]);
+  const mail = h.mail.at(-1);
+  assert.equal(mail.subject, 'Confirmed: video viewing of 2-Bedroom Apartment for Rent in Colombo 05');
+  assert.match(mail.body, /When: .* your time \(Thu 26 Nov, 09:00 in Sri Lanka\) \(30 minutes\)\nJoin the video call: https:\/\/meet\.google\.com\/abc-defg-hij/);
+  assert.match(mail.body, /calendar\.google\.com\/calendar\/render\?action=TEMPLATE&text=DwellHunt%20video%20viewing[^\s]*&dates=20261126T033000Z\/20261126T040000Z/);
+  assert.match(mail.body, /Do not record the call[\s\S]*never asks for one/);
+  assert.match(mail.htmlBody, /href="https:\/\/meet\.google\.com\/abc-defg-hij"/);
+  const owner = lastOwner(h);
+  assert.match(owner.text, /Video viewing confirmed[\s\S]*Thu 26 Nov, 09:00 Sri Lanka time<\/b> with Nuwan[\s\S]*meet\.google\.com\/abc-defg-hij/);
+  assert.deepEqual(owner.reply_markup.inline_keyboard.map((r: any) => r[0].text), ['🎥 Open video call', '📅 Add to Google Calendar']);
+  assert.doesNotMatch(owner.text, /example\.test|971/);
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Video viewing confirmed<\/b> · VR-2611-0001/);
+  // Confirming again sends nothing new.
+  const sent = h.mail.length;
+  assert.equal(h.c.dhVrConfirm_('VR-2611-0001'), true);
+  assert.equal(h.mail.length, sent);
+  assert.equal(h.meetCalls, 1);
+});
+
+test('if Meet fails the buyer hears it was accepted, the team is warned, and the link is retried', () => {
+  const h: any = harness();
+  const ref = withTimes(h);
+  h.c.dhViewingRequest_(request(ref));
+  h.meetOk = false;
+  accept(h);
+  assert.match(h.mail.at(-1).subject, /Video viewing accepted/);
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /No video call link yet<\/b> for VR-2611-0001/);
+  assert.ok(h.logs.includes('VR_MEET_FAILED:GOOGLE_503'));
+  assert.equal(h.c.dhVrTick_().processed, 0, 'still failing');
+  h.meetOk = true;
+  assert.equal(h.c.dhVrTick_().processed, 1);
+  assert.match(h.mail.at(-1).subject, /^Confirmed: video viewing/);
+  assert.equal(h.c.dhVrTick_().processed, 0, 'once');
+  // /vrconfirm from the team works the same way.
+  assert.equal(h.c.dhAdminCommand_('/vrconfirm VR-2611-0001').status, 'admin_vr_confirmed');
+  assert.match(h.c.DH_ADMIN_HELP_, /\/vrconfirm VR-2611-0001/);
 });

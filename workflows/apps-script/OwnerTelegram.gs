@@ -296,7 +296,8 @@ var DH_ADMIN_HELP_ = ['🛠 <b>Owner listing commands</b>', '',
   '/moveowners: send owners still on this bot a link to the Owners bot',
   '/agentreply AG-2611-0001 text: send an agent a message on the Agents bot',
   '/wa 94771234567 text: reply on WhatsApp (within 24 hours of their last message)',
-  '/times OL-2611-0001 [next]: send the owner the link to choose video viewing times'].join('\n');
+  '/times OL-2611-0001 [next]: send the owner the link to choose video viewing times',
+  '/vrconfirm VR-2611-0001: make and send the video call link again for an accepted viewing'].join('\n');
 
 function dhAdminCommand_(text) {
   const h = dhLeadHtml_;
@@ -312,6 +313,7 @@ function dhAdminCommand_(text) {
   if (/^\/agentreply\b/i.test(text) && typeof dhAgentReplyCommand_ === 'function') return dhAgentReplyCommand_(text);
   if (/^\/wa\b/i.test(text) && typeof dhWaReplyCommand_ === 'function') return dhWaReplyCommand_(text);
   if (/^\/times\b/i.test(text) && typeof dhAvailAdminCommand_ === 'function') return dhAvailAdminCommand_(text);
+  if (/^\/vrconfirm\b/i.test(text) && typeof dhVrConfirmCommand_ === 'function') return dhVrConfirmCommand_(text);
   if (!m) { if (/^\//.test(text)) dhAdminSend_(DH_ADMIN_HELP_); return { status: 'admin_help' }; }
   const cmd = m[1].toLowerCase(), reference = m[2].toUpperCase(), body = m[3].trim().slice(0, 1500);
   const listing = dhOwnerListingRow_(reference);
