@@ -106,3 +106,20 @@ test("a viewing request needs the viewing_request human check; a filled honeypot
     assert.equal((await send({ reference: "OL-2611-0001", turnstile_token: "t" })).status, 403, "a token for another form is refused");
   } finally { globalThis.fetch = original; }
 });
+
+test("the manage route takes only a request id, a 64-character key and get/cancel, and passes only the page's fields", async () => {
+  const original = globalThis.fetch;
+  try {
+    const calls = stub({ ok: true, httpStatus: 200, status: "approved", title: "Flat", reference: "OL-2611-0001", slot: "2026-11-27T08:30:00Z", zone: "Asia/Dubai",
+      meet: "https://meet.google.com/abc-defg-hij", canCancel: true, email: "secret@example.test", whatsapp: "+971" });
+    const post2 = (body: unknown) => new Request("https://api.example.test/api/dwellhunt/viewing-manage", {
+      method: "POST", headers: { Origin: "https://mfds824.github.io", "Content-Type": "text/plain" }, body: JSON.stringify(body) });
+    for (const bad of [{ id: "VR-2611-0001", key: "x", op: "get" }, { id: "OL-2611-0001", key: KEY, op: "get" }, { id: "VR-2611-0001", key: KEY, op: "delete" }])
+      assert.equal((await worker.fetch(post2(bad), env)).status, 422);
+    assert.equal(calls.length, 0);
+    const res = await worker.fetch(post2({ id: "VR-2611-0001", key: KEY, op: "get", extra: 1 }), env);
+    assert.deepEqual(await res.json(), { ok: true, httpStatus: 200, status: "approved", title: "Flat", reference: "OL-2611-0001", slot: "2026-11-27T08:30:00Z",
+      zone: "Asia/Dubai", meet: "https://meet.google.com/abc-defg-hij", canCancel: true });
+    assert.deepEqual([calls[0].action, calls[0].payload], ["viewing_manage", { id: "VR-2611-0001", key: KEY, op: "get" }]);
+  } finally { globalThis.fetch = original; }
+});

@@ -62,6 +62,7 @@ function dhVrConfirmEmail_(r, listing, uri) {
       'Join a few minutes early. The owner will walk you through the home; ask to see anything you want, such as the water, the view or the road outside.', '',
       'Please remember:', '- Do not record the call.',
       '- Never pay an advance or deposit before you or someone you trust has visited in person and a lawyer has checked the deed. DwellHunt never asks for one.', '',
+      'Need to cancel or change the time? ' + dhVrManageUrl_(id, r[col('Manage Key')]), '',
       'Request: ' + id, '', 'DwellHunt'].join('\n');
     const html = '<p>Hi ' + esc(dhVrFirstName_(r)) + ',</p><p>Your video viewing of <b>' + esc(listing.title) + '</b> is confirmed.</p>' +
       '<p><b>When:</b> ' + esc(when) + ' (30 minutes)</p>' +
@@ -69,6 +70,7 @@ function dhVrConfirmEmail_(r, listing, uri) {
       ' &nbsp; <a href="' + esc(calendar) + '">Add to calendar</a></p>' +
       '<p>The link opens in your browser or the Google Meet app. You do not need a Google account, and you will not need to be let in. Join a few minutes early; the owner will walk you through the home.</p>' +
       '<p>Please remember:</p><ul><li>Do not record the call.</li><li>Never pay an advance or deposit before you or someone you trust has visited in person and a lawyer has checked the deed. DwellHunt never asks for one.</li></ul>' +
+      '<p>Need to cancel or change the time? <a href="' + esc(dhVrManageUrl_(id, r[col('Manage Key')])) + '">Manage your viewing</a>.</p>' +
       '<p style="color:#666;font-size:12px">Request ' + esc(id) + '</p><p>DwellHunt</p>';
     MailApp.sendEmail({ to: email, subject: 'Confirmed: video viewing of ' + listing.title, body: text, htmlBody: html, name: 'DwellHunt' });
     return now();

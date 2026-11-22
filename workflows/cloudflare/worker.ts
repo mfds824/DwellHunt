@@ -32,6 +32,7 @@ const ROUTES: Record<string, string> = {
   "/api/dwellhunt/owner-availability": "dwellhunt-owner-availability",
   "/api/dwellhunt/owner-slots": "dwellhunt-owner-slots",
   "/api/dwellhunt/viewing-requests": "dwellhunt-viewing-request",
+  "/api/dwellhunt/viewing-manage": "dwellhunt-viewing-manage",
   "/api/dwellhunt/bookings": "dwellhunt-viewing-booking",
   "/api/dwellhunt/agent": "dwellhunt-viewing-agent-approval",
   "/api/dwellhunt/buyer-actions": "dwellhunt-viewing-buyer-actions",
@@ -256,6 +257,7 @@ const GATEWAY_ACTIONS: Record<string, string> = {
   "dwellhunt-viewing-requests-tick": "viewing_requests_tick",
   "dwellhunt-owner-slots": "owner_slots_public",
   "dwellhunt-viewing-request": "viewing_request",
+  "dwellhunt-viewing-manage": "viewing_manage",
 };
 const GATEWAY_TIMEOUT_MS = 60_000;
 
@@ -382,6 +384,39 @@ async function handleOwnerAvailability(request: Request, env: Env, cors: Headers
   }
 }
 
+// The buyer's "cancel or choose another time" page (video-viewing.html, Apps Script ViewingReminders.gs). The request's
+// manage key (64 hex characters, from the buyer's emails) is the proof, so no human check is needed.
+const VIEWING_MANAGE = "dwellhunt-viewing-manage";
+export function manageRequest(x: unknown) {
+  const p = x && typeof x === "object" && !Array.isArray(x) ? x as Record<string, unknown> : {};
+  if (!/^VR-\d{4}-\d{4}$/.test(String(p.id ?? "")) || !/^[a-f0-9]{64}$/.test(String(p.key ?? "")) || !["get", "cancel"].includes(String(p.op ?? ""))) return null;
+  return { id: p.id, key: p.key, op: p.op };
+}
+export function manageSafe(x: unknown) {
+  const r = x && typeof x === "object" ? x as Record<string, unknown> : {};
+  const safe = safeResponse(r) as Record<string, unknown>;
+  if (r.ok !== true || safe.ok !== true) return safe;
+  return { ...safe, title: cut(r.title, 160), reference: /^OL-\d{4}-\d{4}$/.test(String(r.reference ?? "")) ? r.reference : "",
+    slot: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00Z$/.test(String(r.slot ?? "")) ? r.slot : "", zone: cut(r.zone, 60),
+    meet: /^https:\/\/meet\.google\.com\/[a-z0-9-]+$/.test(String(r.meet ?? "")) ? r.meet : "", canCancel: r.canCancel === true };
+}
+async function handleViewingManage(request: Request, env: Env, cors: HeadersInit): Promise<Response> {
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > 4096) return json({ ok: false, code: "PAYLOAD_TOO_LARGE" }, 413, cors);
+  let body: unknown;
+  try { body = JSON.parse(raw); } catch { return json({ ok: false, code: "INVALID_JSON" }, 400, cors); }
+  const payload = manageRequest(body);
+  if (!payload) return json({ ok: false, code: "INVALID_REQUEST" }, 422, cors);
+  if (!usesAppsScriptDirect(env, VIEWING_MANAGE)) return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
+  try {
+    const safe = manageSafe(await callAppsScript("viewing_manage", payload, env));
+    return json(safe, Number(safe.httpStatus), cors);
+  } catch (error) {
+    console.error("Apps Script gateway failed", { action: "viewing_manage", reason: failureCode(error) });
+    return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
+  }
+}
+
 // WhatsApp Cloud API webhook for DwellHunt's public number (Apps Script WhatsApp.gs). Meta calls it without an Origin.
 export const WHATSAPP_PATH = "/api/dwellhunt/whatsapp";
 
@@ -498,7 +533,7 @@ export default {
     const taskId = ROUTES[path];
     const githubTest = env.AUTOMATION_ENVIRONMENT === "development" &&
       env.VIEWING_TEST_ORIGIN === "https://mfds824.github.io" && origin === env.VIEWING_TEST_ORIGIN &&
-      ["dwellhunt-viewing-booking", "dwellhunt-viewing-buyer-actions", OWNER_AVAILABILITY].includes(taskId);
+      ["dwellhunt-viewing-booking", "dwellhunt-viewing-buyer-actions", OWNER_AVAILABILITY, VIEWING_MANAGE].includes(taskId);
     const cors: HeadersInit = { Vary: "Origin" };
     if (origin && origin !== env.WEBSITE_ORIGIN && !githubTest) return json({ ok: false, code: "ORIGIN_DENIED" }, 403);
     if (origin && (origin === env.WEBSITE_ORIGIN || githubTest)) {
@@ -559,6 +594,7 @@ export default {
     }
     if (request.method !== "POST") return json({ ok: false, code: "METHOD_NOT_ALLOWED" }, 405, cors);
     if (taskId === OWNER_AVAILABILITY) return handleOwnerAvailability(request, env, cors);
+    if (taskId === VIEWING_MANAGE) return handleViewingManage(request, env, cors);
     if(env.AUTOMATION_ENVIRONMENT === "production" && env.PUBLIC_BOOKINGS_ENABLED !== "true" &&
       ["dwellhunt-viewing-booking","dwellhunt-viewing-buyer-actions"].includes(taskId))
       return json({ok:false,code:"BOOKINGS_NOT_OPEN"},503,cors);

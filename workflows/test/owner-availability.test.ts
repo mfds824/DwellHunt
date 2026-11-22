@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
 
 const read = (f: string) => readFileSync(new URL('../apps-script/' + f, import.meta.url), 'utf8');
-const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs', 'OwnerAvailability.gs', 'ViewingRequests.gs', 'ViewingApproval.gs', 'ViewingConfirm.gs'].map(read).join('\n');
+const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs', 'OwnerAvailability.gs', 'ViewingRequests.gs', 'ViewingApproval.gs', 'ViewingConfirm.gs', 'ViewingReminders.gs'].map(read).join('\n');
 const ADMIN = '8394706632', OWNER = '5550001', AGENT = '6660001', STRANGER = '7770002';
 const BOT_NAMES: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'DwellHuntViewingStagingBot', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'DwellHuntOwnersBot', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'DwellHuntAgentsBot' };
 const TOKEN_BOT: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'admin', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'owner', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'agent' };
@@ -88,7 +88,12 @@ function approvedAgent(h: any) {
 // Sri Lanka is UTC+05:30. Sunday 29 Nov 2026 18:05 SL = 12:35 UTC; Monday 30 Nov 2026 12:35 SL = 07:05 UTC.
 const SUN_1805 = Date.UTC(2026, 10, 29, 12, 35), SUN_1700 = Date.UTC(2026, 10, 29, 11, 30), MON_1235 = Date.UTC(2026, 10, 30, 7, 5);
 const WED = Date.UTC(2026, 10, 25, 6, 0); // Wednesday 25 Nov 11:30 SL
-function at(h: any, ms: number) { h.c.__now = ms; runInNewContext('Date.now = () => globalThis.__now', h.c); }
+function at(h: any, ms: number) {
+  h.c.__now = ms;
+  // Both Date.now() and new Date() follow the test clock inside the script.
+  runInNewContext(`if (!globalThis.__RealDate) { const R = Date; globalThis.__RealDate = R;
+    globalThis.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(globalThis.__now); } static now() { return globalThis.__now; } }; }`, h.c);
+}
 /** A live owner listing that offers video viewings, its owner connected on the Owners bot. */
 let drafts = 0;
 function videoListing(h: any, video = true) {
@@ -245,7 +250,8 @@ test('a video viewing request is saved, the buyer is emailed, and the team sees 
   assert.match(get('Manage Key'), /^[a-f0-9]{64}$/);
   const mail = h.mail.at(-1);
   assert.equal(mail.to, 'nuwan@example.test');
-  assert.match(mail.body, /Requested time: Thu 26 Nov, 09:00 Sri Lanka time[\s\S]*answer within 12 hours[\s\S]*Do not record the call[\s\S]*never asks for an advance/);
+  assert.match(mail.body, /Requested time: .* your time \(Thu 26 Nov, 09:00 in Sri Lanka\)[\s\S]*answer within 12 hours[\s\S]*Do not record the call[\s\S]*never asks for an advance/);
+  assert.match(mail.body, /Cancel or choose another time here: https:\/\/site\.example\.test\/video-viewing\.html#id=VR-2611-0001&k=[a-f0-9]{64}$/m);
   const alert = h.messages(ADMIN, 'admin').at(-1).text;
   assert.match(alert, /Video viewing request<\/b> · VR-2611-0001[\s\S]*Thu 26 Nov, 09:00 Sri Lanka time · buyer in Asia\/Dubai/);
   assert.match(alert, /In 1-3 months\n• A family\n• Price fits the budget\n• Someone can visit for them/);
@@ -392,4 +398,83 @@ test('if Meet fails the buyer hears it was accepted, the team is warned, and the
   // /vrconfirm from the team works the same way.
   assert.equal(h.c.dhAdminCommand_('/vrconfirm VR-2611-0001').status, 'admin_vr_confirmed');
   assert.match(h.c.DH_ADMIN_HELP_, /\/vrconfirm VR-2611-0001/);
+});
+
+// --- Stage 5: reminders and cancellations ---
+const FRI = '2026-11-27T08:30:00Z'; // Friday 27 Nov 14:00 Sri Lanka time, 12:30 in Dubai
+function confirmedFriday(h: any) {
+  const ref = withTimes(h);
+  h.c.dhViewingRequest_(request(ref, { slot: FRI }));
+  accept(h);
+  return ref;
+}
+const manageKey = (h: any) => h.sheets.DwellHunt_Viewing_Requests.rows[1][h.c.DH_VR_COLUMNS.indexOf('Manage Key')];
+
+test('reminders: the buyer at 08:00 their time the day before, the owner at 08:00 on the day with tips, both about 10 minutes before', () => {
+  const h: any = harness();
+  confirmedFriday(h);
+  at(h, Date.UTC(2026, 10, 26, 3, 55)); // Thu 07:55 in Dubai
+  assert.equal(h.c.dhVrTick_().processed, 0);
+  at(h, Date.UTC(2026, 10, 26, 4, 5)); // Thu 08:05 in Dubai
+  assert.equal(h.c.dhVrTick_().processed, 1);
+  const reminder = h.mail.at(-1);
+  assert.equal(reminder.subject, 'Tomorrow: video viewing of 2-Bedroom Apartment for Rent in Colombo 05');
+  assert.match(reminder.body, /Join the video call: https:\/\/meet\.google\.com\/abc-defg-hij[\s\S]*no need to reply: https:\/\/site\.example\.test\/video-viewing\.html#id=VR-2611-0001&k=/);
+  assert.equal(h.c.dhVrTick_().processed, 0, 'once');
+  at(h, Date.UTC(2026, 10, 27, 2, 35)); // Fri 08:05 Sri Lanka
+  assert.equal(h.c.dhVrTick_().processed, 1);
+  const tips = lastOwner(h);
+  assert.match(tips.text, /Video viewing today at 14:00<\/b> with Nuwan[\s\S]*Charge your phone[\s\S]*Never show the safe, the alarm panel, CCTV screens or keys[\s\S]*end the call if anything feels wrong/);
+  assert.deepEqual(tips.reply_markup.inline_keyboard.map((r: any) => r[0].url || r[0].callback_data), ['https://meet.google.com/abc-defg-hij', 'R|VR-2611-0001|x']);
+  at(h, Date.UTC(2026, 10, 27, 8, 20)); // 10 minutes before
+  assert.equal(h.c.dhVrTick_().processed, 1);
+  assert.match(lastOwner(h).text, /starts in about 10 minutes/);
+  assert.equal(lastOwner(h).reply_markup.inline_keyboard[0][0].url, 'https://meet.google.com/abc-defg-hij');
+  assert.match(h.mail.at(-1).subject, /^Starting soon/);
+  assert.equal(h.c.dhVrTick_().processed, 0);
+});
+
+test('a confirmation after 08:00 the day before is not followed by a second "tomorrow" email', () => {
+  const h: any = harness();
+  const ref = withTimes(h); // Wednesday 11:30 SL = 10:00 in Dubai
+  h.c.dhViewingRequest_(request(ref)); accept(h); // viewing Thursday 09:00 SL
+  const sent = h.mail.length;
+  at(h, Date.UTC(2026, 10, 25, 12, 0));
+  h.c.dhVrTick_();
+  assert.equal(h.mail.length, sent);
+});
+
+test('the buyer can cancel with the manage link; the owner is told and the time opens again', () => {
+  const h: any = harness();
+  const ref = confirmedFriday(h);
+  const key = manageKey(h);
+  const got = h.c.dhVrManage_({ id: 'VR-2611-0001', key, op: 'get' });
+  assert.deepEqual([got.status, got.slot, got.meet, got.canCancel, got.zone], ['approved', FRI, 'https://meet.google.com/abc-defg-hij', true, 'Asia/Dubai']);
+  assert.throws(() => h.c.dhVrManage_({ id: 'VR-2611-0001', key: 'c'.repeat(64), op: 'get' }), /LINK_INVALID/);
+  assert.ok(!h.c.dhVrSlotsPublic_({ reference: ref }).slots.includes(FRI));
+  const done = h.c.dhVrManage_({ id: 'VR-2611-0001', key, op: 'cancel' });
+  assert.deepEqual([done.status, done.canCancel, done.meet], ['cancelled', false, '']);
+  assert.match(lastOwner(h).text, /Nuwan cancelled the video viewing<\/b> on Fri 27 Nov, 14:00 Sri Lanka time\. That time is open again/);
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Buyer cancelled a video viewing<\/b> · VR-2611-0001/);
+  assert.match(h.mail.at(-1).subject, /^Cancelled: video viewing/);
+  assert.ok(h.c.dhVrSlotsPublic_({ reference: ref }).slots.includes(FRI), 'free again');
+  assert.throws(() => h.c.dhVrManage_({ id: 'VR-2611-0001', key, op: 'cancel' }), /CANNOT_CANCEL/);
+  // A cancelled viewing gets no reminders.
+  at(h, Date.UTC(2026, 10, 27, 2, 35));
+  assert.equal(h.c.dhVrTick_().processed, 0);
+});
+
+test('"I can\'t make it" asks the owner once more, then cancels and offers the buyer other times', () => {
+  const h: any = harness();
+  confirmedFriday(h);
+  assert.equal(bot(h, 'owner', press(OWNER, 'R|VR-2611-0001|x')).status, 'vr_cancel_asked');
+  const ask = lastOwner(h);
+  assert.match(ask.text, /Cancel the video viewing on <b>Fri 27 Nov, 14:00 Sri Lanka time<\/b> with Nuwan\?/);
+  assert.deepEqual(ask.reply_markup.inline_keyboard[0].map((b: any) => b.callback_data), ['R|VR-2611-0001|X', 'R|VR-2611-0001|k']);
+  assert.equal(bot(h, 'owner', press(OWNER, 'R|VR-2611-0001|k')).ignored, true);
+  assert.throws(() => bot(h, 'owner', press(STRANGER, 'R|VR-2611-0001|X')), /UNAUTHORIZED/);
+  assert.equal(bot(h, 'owner', press(OWNER, 'R|VR-2611-0001|X')).status, 'vr_owner_cancelled');
+  assert.match(h.mail.at(-1).body, /Sorry, the owner can no longer make that time[\s\S]*free at these times:\n- /);
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Owner cancelled a confirmed video viewing/);
+  assert.equal(bot(h, 'owner', press(OWNER, 'R|VR-2611-0001|X')).ignored, true, 'only once');
 });

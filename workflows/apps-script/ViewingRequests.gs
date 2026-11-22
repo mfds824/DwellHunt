@@ -9,7 +9,7 @@
  * approved for someone else. Several buyers may ask for the same time; the owner chooses (Stage 3). */
 var DH_VR_SHEET = 'DwellHunt_Viewing_Requests';
 var DH_VR_COLUMNS = ['Request ID', 'Created At', 'Reference', 'Slot UTC', 'Slot Sri Lanka', 'Name', 'Email', 'WhatsApp', 'Time Zone',
-  'Answers', 'Message', 'Status', 'Score', 'Manage Key', 'Updated At', 'Answer By', 'Decision', 'Meet Link', 'Confirmed At'];
+  'Answers', 'Message', 'Status', 'Score', 'Manage Key', 'Updated At', 'Answer By', 'Decision', 'Meet Link', 'Confirmed At', 'Buyer Reminded', 'Owner Reminded', 'Join Sent'];
 var DH_VR_OPEN = ['requested', 'approved'];
 var DH_VR_LEAD_HOURS = 12; // the owner has up to 12 hours to answer, so nothing sooner is offered
 var DH_VR_ANSWERS = {
@@ -93,7 +93,7 @@ function dhViewingRequest_(p) {
   const id = 'VR-' + Utilities.formatDate(new Date(), 'Asia/Colombo', 'yyMM') + '-' + ('000' + n).slice(-4);
   const score = dhVrScore_(v.answers, v.message), answerBy = dhVrAnswerBy_(v.slot);
   s.appendRow([id, now(), v.reference, "'" + v.slot, dhVrSlText_(v.slot), v.name, v.email, "'" + v.whatsapp, v.zone, JSON.stringify(v.answers),
-    v.message, 'requested', score.score, token(), now(), answerBy, '', '', ''].map(safeCell));
+    v.message, 'requested', score.score, (v.key = token()), now(), answerBy, '', '', '', '', '', ''].map(safeCell));
   dhVrBuyerEmail_(v, id, listing);
   dhVrAdminAlert_(v, id, listing, score);
   dhVrOwnerAsk_(id);
@@ -123,17 +123,19 @@ function dhVrAdminAlert_(v, id, listing, score) {
 function dhVrBuyerEmail_(v, id, listing) {
   if (DH_VIEWING_CONTEXT_ !== 'production' && dhIsDevelopment_() && v.email !== cfg('DEV_TEST_EMAIL', '').toLowerCase()) { log(id, 'DEV_VR_EMAIL_SKIPPED'); return 'skipped'; }
   try {
-    const when = dhVrSlText_(v.slot);
+    const when = dhVrBuyerTime_(v.slot, v.zone), manage = dhVrManageUrl_(id, v.key);
     const text = ['Hi ' + v.name + ',', '',
       'Thank you for asking for a video viewing of ' + listing.title + ' (' + listing.reference + ').', '',
       'Requested time: ' + when + '.', 'Your request: ' + id, '',
       'The owner will answer within 12 hours. If they accept, we will email you the video call link. If that time does not work for them, we will suggest other times.', '',
       'Please remember:', '- Do not record the call.', '- DwellHunt never asks for an advance or deposit before you or someone you trust has visited in person and a lawyer has checked the deed.', '',
+      'Change of plans? Cancel or choose another time here: ' + manage, '',
       'If you did not send this request, you can ignore this email.', '', 'DwellHunt'].join('\n');
     const html = '<p>Hi ' + esc(v.name) + ',</p><p>Thank you for asking for a video viewing of <b>' + esc(listing.title) + '</b> (' + esc(listing.reference) + ').</p>' +
       '<p>Requested time: <b>' + esc(when) + '</b><br>Your request: ' + esc(id) + '</p>' +
       '<p>The owner will answer within 12 hours. If they accept, we will email you the video call link. If that time does not work for them, we will suggest other times.</p>' +
       '<p>Please remember:</p><ul><li>Do not record the call.</li><li>DwellHunt never asks for an advance or deposit before you or someone you trust has visited in person and a lawyer has checked the deed.</li></ul>' +
+      '<p>Change of plans? <a href="' + esc(manage) + '">Cancel or choose another time</a>.</p>' +
       '<p style="color:#666;font-size:12px">If you did not send this request, you can ignore this email.</p><p>DwellHunt</p>';
     MailApp.sendEmail({ to: v.email, subject: 'Video viewing request received: ' + listing.title, body: text, htmlBody: html, name: 'DwellHunt' });
     return now();

@@ -56,6 +56,7 @@ function dhHandlePost_(e) {
     else if (p.action === 'owner_slots_public') r = dhVrSlotsPublic_(p.payload || {});
     else if (p.action === 'viewing_request') r = dhViewingRequest_(p.payload || {});
     else if (p.action === 'viewing_requests_tick') r = dhVrTick_();
+    else if (p.action === 'viewing_manage') r = dhVrManage_(p.payload || {});
     else if (p.action === 'customer_action') r = customerAction(p.payload || {});
     else if (p.action === 'reminders') r = tick(false);
     else if (p.action === 'followup') r = tick(true);
