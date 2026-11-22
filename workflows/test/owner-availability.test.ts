@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
 
 const read = (f: string) => readFileSync(new URL('../apps-script/' + f, import.meta.url), 'utf8');
-const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs', 'OwnerAvailability.gs', 'ViewingRequests.gs', 'ViewingApproval.gs', 'ViewingConfirm.gs', 'ViewingReminders.gs'].map(read).join('\n');
+const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs', 'OwnerAvailability.gs', 'ViewingRequests.gs', 'ViewingApproval.gs', 'ViewingConfirm.gs', 'ViewingReminders.gs', 'ViewingFeedback.gs'].map(read).join('\n');
 const ADMIN = '8394706632', OWNER = '5550001', AGENT = '6660001', STRANGER = '7770002';
 const BOT_NAMES: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'DwellHuntViewingStagingBot', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'DwellHuntOwnersBot', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'DwellHuntAgentsBot' };
 const TOKEN_BOT: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'admin', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'owner', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'agent' };
@@ -477,4 +477,75 @@ test('"I can\'t make it" asks the owner once more, then cancels and offers the b
   assert.match(h.mail.at(-1).body, /Sorry, the owner can no longer make that time[\s\S]*free at these times:\n- /);
   assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Owner cancelled a confirmed video viewing/);
   assert.equal(bot(h, 'owner', press(OWNER, 'R|VR-2611-0001|X')).ignored, true, 'only once');
+});
+
+// --- Stage 6: after the call ---
+const AFTER = Date.UTC(2026, 10, 27, 9, 6); // 36 minutes after Friday's 14:00 SL start
+
+test('35 minutes after the start the owner is asked to rate it and the buyer gets a feedback link, once', () => {
+  const h: any = harness();
+  confirmedFriday(h);
+  at(h, Date.UTC(2026, 10, 27, 8, 55)); h.c.dhVrTick_();
+  assert.ok(!h.messages(OWNER, 'owner').some((m: any) => /How did the video viewing/.test(m.text)), 'not during the call');
+  at(h, AFTER);
+  h.c.dhVrTick_();
+  const ask = lastOwner(h);
+  assert.match(ask.text, /How did the video viewing with Nuwan go\?/);
+  assert.deepEqual(ask.reply_markup.inline_keyboard.flat().map((b: any) => b.text), ['👍 Good', '🤔 Moderate', '❓ Not sure', '🚫 Buyer didn\'t join']);
+  assert.match(h.mail.at(-1).subject, /^How was your video viewing of/);
+  assert.match(h.mail.at(-1).body, /four tick boxes[\s\S]*video-viewing\.html#id=VR-2611-0001&k=/);
+  const asked = h.mail.length;
+  h.c.dhVrTick_();
+  assert.equal(h.mail.length, asked, 'once');
+  // Owner rating.
+  assert.equal(bot(h, 'owner', press(OWNER, 'R|VR-2611-0001|g')).status, 'vr_rated_g');
+  const cols = h.c.DH_VR_COLUMNS, row = h.sheets.DwellHunt_Viewing_Requests.rows[1];
+  assert.deepEqual([row[cols.indexOf('Owner Rating')], row[cols.indexOf('Status')]], ['Good', 'completed']);
+  assert.equal(bot(h, 'owner', press(OWNER, 'R|VR-2611-0001|m')).ignored, true, 'saved once');
+  assert.throws(() => bot(h, 'owner', press(STRANGER, 'R|VR-2611-0001|g')), /UNAUTHORIZED/);
+});
+
+test('the owner cannot rate before the viewing; "Buyer didn\'t join" alerts the team with the buyer\'s contact', () => {
+  const h: any = harness();
+  confirmedFriday(h);
+  assert.equal(bot(h, 'owner', press(OWNER, 'R|VR-2611-0001|g')).ignored, true);
+  at(h, AFTER);
+  assert.equal(bot(h, 'owner', press(OWNER, 'R|VR-2611-0001|n')).status, 'vr_rated_n');
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Buyer didn't join[\s\S]*buyer did not join\. Check with them: nuwan@example\.test · \+971501234567/);
+});
+
+test('buyer feedback is recorded, the owner gets a short summary (praise or what to improve), and the team gets both sides', () => {
+  const h: any = harness();
+  confirmedFriday(h);
+  const key = manageKey(h);
+  assert.equal(h.c.dhVrManage_({ id: 'VR-2611-0001', key, op: 'get' }).canFeedback, false, 'not before the viewing');
+  assert.throws(() => h.c.dhVrManage_({ id: 'VR-2611-0001', key, op: 'feedback', ticks: ['shown'] }), /NOT_YET/);
+  at(h, AFTER);
+  assert.equal(h.c.dhVrManage_({ id: 'VR-2611-0001', key, op: 'get' }).canFeedback, true);
+  const done = h.c.dhVrManage_({ id: 'VR-2611-0001', key, op: 'feedback', ticks: ['interested', 'visit', 'clear', 'bogus', 'clear'], comment: 'Lovely garden, the owner was very kind' });
+  assert.deepEqual([done.status, done.canFeedback, done.feedbackDone], ['completed', false, true]);
+  const cols = h.c.DH_VR_COLUMNS, row = h.sheets.DwellHunt_Viewing_Requests.rows[1];
+  assert.deepEqual(JSON.parse(row[cols.indexOf('Feedback')]), { ticks: ['interested', 'visit', 'clear'], missed: false, comment: 'Lovely garden, the owner was very kind' });
+  const summary = lastOwner(h).text;
+  assert.match(summary, /Feedback on your video viewing[\s\S]*Nuwan is still interested[\s\S]*would like to visit in person[\s\S]*walk slowly through every room/);
+  assert.doesNotMatch(summary, /Lovely garden|Well done/, 'no comment word for word; not everything was ticked');
+  const team = h.messages(ADMIN, 'admin').at(-1).text;
+  assert.match(team, /Buyer feedback<\/b> · VR-2611-0001[\s\S]*✔ I am still interested[\s\S]*Lovely garden[\s\S]*Owner rating: not yet[\s\S]*Follow up about an in-person visit/);
+  assert.throws(() => h.c.dhVrManage_({ id: 'VR-2611-0001', key, op: 'feedback', ticks: [] }), /ALREADY_SENT/);
+});
+
+test('all boxes ticked earns the owner a "well done"; "the call did not happen" is passed on without ticks', () => {
+  const h: any = harness();
+  const ref = confirmedFriday(h);
+  at(h, AFTER);
+  h.c.dhVrManage_({ id: 'VR-2611-0001', key: manageKey(h), op: 'feedback', ticks: ['shown', 'clear', 'interested', 'visit'] });
+  assert.match(lastOwner(h).text, /They found the call clear and complete\. Well done!/);
+  assert.doesNotMatch(lastOwner(h).text, /Next time/);
+  const h2: any = harness();
+  confirmedFriday(h2);
+  at(h2, AFTER);
+  h2.c.dhVrManage_({ id: 'VR-2611-0001', key: manageKey(h2), op: 'feedback', ticks: ['shown'], missed: true });
+  assert.match(lastOwner(h2).text, /says the video call did not happen/);
+  assert.deepEqual(JSON.parse(h2.sheets.DwellHunt_Viewing_Requests.rows[1][h2.c.DH_VR_COLUMNS.indexOf('Feedback')]).ticks, []);
+  assert.ok(ref);
 });

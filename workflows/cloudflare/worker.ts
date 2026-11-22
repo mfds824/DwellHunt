@@ -389,8 +389,12 @@ async function handleOwnerAvailability(request: Request, env: Env, cors: Headers
 const VIEWING_MANAGE = "dwellhunt-viewing-manage";
 export function manageRequest(x: unknown) {
   const p = x && typeof x === "object" && !Array.isArray(x) ? x as Record<string, unknown> : {};
-  if (!/^VR-\d{4}-\d{4}$/.test(String(p.id ?? "")) || !/^[a-f0-9]{64}$/.test(String(p.key ?? "")) || !["get", "cancel"].includes(String(p.op ?? ""))) return null;
-  return { id: p.id, key: p.key, op: p.op };
+  if (!/^VR-\d{4}-\d{4}$/.test(String(p.id ?? "")) || !/^[a-f0-9]{64}$/.test(String(p.key ?? "")) || !["get", "cancel", "feedback"].includes(String(p.op ?? ""))) return null;
+  if (p.op !== "feedback") return { id: p.id, key: p.key, op: p.op };
+  // Feedback: only the four known boxes, a short note, and "the call did not happen".
+  const ticks = Array.isArray(p.ticks) ? p.ticks : [];
+  if (ticks.length > 4 || !ticks.every(t => ["shown", "clear", "interested", "visit"].includes(t as string)) || (p.comment !== undefined && typeof p.comment !== "string")) return null;
+  return { id: p.id, key: p.key, op: "feedback", ticks, comment: cut(p.comment, 500), missed: p.missed === true };
 }
 export function manageSafe(x: unknown) {
   const r = x && typeof x === "object" ? x as Record<string, unknown> : {};
@@ -398,7 +402,8 @@ export function manageSafe(x: unknown) {
   if (r.ok !== true || safe.ok !== true) return safe;
   return { ...safe, title: cut(r.title, 160), reference: /^OL-\d{4}-\d{4}$/.test(String(r.reference ?? "")) ? r.reference : "",
     slot: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00Z$/.test(String(r.slot ?? "")) ? r.slot : "", zone: cut(r.zone, 60),
-    meet: /^https:\/\/meet\.google\.com\/[a-z0-9-]+$/.test(String(r.meet ?? "")) ? r.meet : "", canCancel: r.canCancel === true };
+    meet: /^https:\/\/meet\.google\.com\/[a-z0-9-]+$/.test(String(r.meet ?? "")) ? r.meet : "", canCancel: r.canCancel === true,
+    canFeedback: r.canFeedback === true, feedbackDone: r.feedbackDone === true };
 }
 async function handleViewingManage(request: Request, env: Env, cors: HeadersInit): Promise<Response> {
   const raw = await request.text();

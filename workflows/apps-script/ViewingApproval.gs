@@ -86,10 +86,12 @@ function dhVrOwnerAction_(q) {
   const found = /^VR-\d{4}-\d{4}$/.test(id || '') ? dhVrFind_(id) : null;
   const listing = found ? dhAvailListing_(found.r[dhVrCol_('Reference')]) : null;
   if (!listing || listing.contact.bot !== DH_TG_BOT_ || fromChat !== listing.contact.chat || String(q.from && q.from.id) !== fromChat) fail('UNAUTHORIZED_AGENT', 403);
-  if (['a', 'd', 'x', 'X', 'k'].indexOf(op) < 0) fail('INVALID_AGENT_ACTION', 400);
+  if (['a', 'd', 'x', 'X', 'k', 'g', 'm', 'u', 'n'].indexOf(op) < 0) fail('INVALID_AGENT_ACTION', 400);
   if (!dhAvailLive_()) { ack(q, 'Video viewings are not open yet.'); return { ignored: true }; }
   // Stage 5 (ViewingReminders.gs): "I can't make it" on a confirmed viewing.
   if (op === 'x' || op === 'X' || op === 'k') return dhVrOwnerCancel_(q, found, listing, op, fromChat);
+  // Stage 6 (ViewingFeedback.gs): how the viewing went.
+  if ('gmun'.indexOf(op) >= 0) return dhVrOwnerRating_(q, found, listing, op, fromChat);
   const col = dhVrCol_, r = found.r, h = dhLeadHtml_, name = dhVrFirstName_(r), when = dhVrSlText_(r[col('Slot UTC')]);
   const done = label => { try { tg('editMessageReplyMarkup', { chat_id: fromChat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [[{ text: label, callback_data: 'R|' + id + '|s' }]] } }); } catch (e) { log(id, 'VR_BUTTON_UPDATE_FAILED'); } };
   if (r[col('Status')] !== 'requested') { ack(q, r[col('Status')] === 'approved' ? 'You already accepted this one.' : 'This request is closed.'); return { ignored: true }; }
@@ -178,5 +180,7 @@ function dhVrTick_() {
   try { processed += dhVrRetryConfirmations_(); } catch (e) { errors++; log('', 'VR_CONFIRM_RETRY_FAILED'); }
   // Reminders: buyer the day before, owner on the morning, both about 10 minutes before (ViewingReminders.gs).
   try { processed += dhVrReminders_(); } catch (e) { errors++; log('', 'VR_REMINDERS_FAILED'); }
+  // After the call: the owner's rating and the buyer's feedback request (ViewingFeedback.gs).
+  try { processed += dhVrFeedbackDue_(); } catch (e) { errors++; log('', 'VR_FEEDBACK_FAILED'); }
   return { httpStatus: 200, status: 'viewing_requests_checked', processed, errors };
 }

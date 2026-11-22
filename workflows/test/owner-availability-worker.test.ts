@@ -107,7 +107,7 @@ test("a viewing request needs the viewing_request human check; a filled honeypot
   } finally { globalThis.fetch = original; }
 });
 
-test("the manage route takes only a request id, a 64-character key and get/cancel, and passes only the page's fields", async () => {
+test("the manage route takes only a request id, a 64-character key and get/cancel/feedback, and passes only the page's fields", async () => {
   const original = globalThis.fetch;
   try {
     const calls = stub({ ok: true, httpStatus: 200, status: "approved", title: "Flat", reference: "OL-2611-0001", slot: "2026-11-27T08:30:00Z", zone: "Asia/Dubai",
@@ -119,7 +119,17 @@ test("the manage route takes only a request id, a 64-character key and get/cance
     assert.equal(calls.length, 0);
     const res = await worker.fetch(post2({ id: "VR-2611-0001", key: KEY, op: "get", extra: 1 }), env);
     assert.deepEqual(await res.json(), { ok: true, httpStatus: 200, status: "approved", title: "Flat", reference: "OL-2611-0001", slot: "2026-11-27T08:30:00Z",
-      zone: "Asia/Dubai", meet: "https://meet.google.com/abc-defg-hij", canCancel: true });
+      zone: "Asia/Dubai", meet: "https://meet.google.com/abc-defg-hij", canCancel: true, canFeedback: false, feedbackDone: false });
     assert.deepEqual([calls[0].action, calls[0].payload], ["viewing_manage", { id: "VR-2611-0001", key: KEY, op: "get" }]);
   } finally { globalThis.fetch = original; }
+});
+
+test("feedback through the manage route: only the four known boxes, a short note and the missed flag", async () => {
+  const { manageRequest } = await import("../cloudflare/worker");
+  const base = { id: "VR-2611-0001", key: KEY, op: "feedback" };
+  assert.deepEqual(manageRequest({ ...base, ticks: ["shown", "visit"], comment: "x".repeat(900), missed: "yes", other: 1 }),
+    { ...base, ticks: ["shown", "visit"], comment: "x".repeat(500), missed: false });
+  assert.equal(manageRequest({ ...base, ticks: ["shown", "hacked"] }), null);
+  assert.equal(manageRequest({ ...base, ticks: ["shown", "clear", "interested", "visit", "shown"] }), null);
+  assert.equal(manageRequest({ ...base, ticks: [], comment: 5 }), null);
 });
