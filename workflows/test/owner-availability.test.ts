@@ -224,7 +224,7 @@ function withTimes(h: any) {
   return ref;
 }
 const request = (ref: string, extra: Record<string, any> = {}) => ({ reference: ref, slot: '2026-11-26T03:30:00Z', name: 'Nuwan Fernando', email: 'Nuwan@Example.test',
-  whatsapp: '+971 50 123 4567', timezone: 'Asia/Dubai', answers: { timeline: '1-3', occupants: 'family', budget: 'yes', visit: 'someone' },
+  whatsapp: '+971 50 123 4567', timezone: 'Asia/Dubai', answers: { timeline: '1-3', occupants: 'family', budget: 'yes' },
   message: 'Is the road wide enough for a van?', rules: true, consent: true, ...extra });
 
 test('free times are the saved ones at least 12 hours away, as UTC; nothing while the feature is off', () => {
@@ -246,7 +246,7 @@ test('a video viewing request is saved, the buyer is emailed, and the team sees 
   const get = (k: string) => String(row[cols.indexOf(k)]).replace(/^'/, '');
   assert.deepEqual([get('Reference'), get('Slot UTC'), get('Slot Sri Lanka'), get('Email'), get('WhatsApp'), get('Time Zone'), get('Status')],
     [ref, '2026-11-26T03:30:00Z', 'Thu 26 Nov, 09:00 Sri Lanka time', 'nuwan@example.test', '+971501234567', 'Asia/Dubai', 'requested']);
-  assert.deepEqual(JSON.parse(get('Answers')), { timeline: '1-3', budget: 'yes', visit: 'someone', occupants: 'family' });
+  assert.deepEqual(JSON.parse(get('Answers')), { timeline: '1-3', budget: 'yes', occupants: 'family' });
   assert.match(get('Manage Key'), /^[a-f0-9]{64}$/);
   const mail = h.mail.at(-1);
   assert.equal(mail.to, 'nuwan@example.test');
@@ -254,7 +254,7 @@ test('a video viewing request is saved, the buyer is emailed, and the team sees 
   assert.match(mail.body, /Cancel or choose another time here: https:\/\/site\.example\.test\/video-viewing\.html#id=VR-2611-0001&k=[a-f0-9]{64}$/m);
   const alert = h.messages(ADMIN, 'admin').at(-1).text;
   assert.match(alert, /Video viewing request<\/b> · VR-2611-0001[\s\S]*Thu 26 Nov, 09:00 Sri Lanka time · buyer in Asia\/Dubai/);
-  assert.match(alert, /In 1-3 months\n• A family\n• Price fits the budget\n• Someone can visit for them/);
+  assert.match(alert, /In 1-3 months\n• A family\n• Price fits the budget/);
   assert.match(alert, /Is the road wide enough for a van\?/);
 });
 
@@ -263,8 +263,8 @@ test('requests are checked: answers, rules, free time, one per home, three open 
   const ref = withTimes(h);
   const fields = (p: any) => { try { h.c.dhViewingRequest_(p); return null; } catch (e: any) { return [e.message, e.fields && Object.keys(e.fields).sort()]; } };
   assert.deepEqual(fields(request(ref, { rules: false, consent: false, whatsapp: '123', answers: { timeline: 'soon' } })),
-    ['INVALID_REQUEST', ['budget', 'consent', 'rules', 'timeline', 'visit', 'whatsapp']]);
-  assert.deepEqual(fields(request(ref, { answers: { timeline: 'now', budget: 'yes', visit: 'yes' } })), ['INVALID_REQUEST', ['occupants']], 'rentals ask who will live there');
+    ['INVALID_REQUEST', ['budget', 'consent', 'rules', 'timeline', 'whatsapp']]);
+  assert.deepEqual(fields(request(ref, { answers: { timeline: 'now', budget: 'yes' } })), ['INVALID_REQUEST', ['occupants']], 'rentals ask who will live there');
   assert.deepEqual(fields(request(ref, { slot: '2026-11-25T06:30:00Z' })), ['SLOT_TAKEN', undefined], 'Wednesday 12:00 is under 12 hours away');
   h.c.dhViewingRequest_(request(ref));
   assert.deepEqual(fields(request(ref, { slot: '2026-11-27T08:30:00Z' })), ['ALREADY_REQUESTED', undefined]);
@@ -281,11 +281,11 @@ const pressOwner = (h: any, m: any, n: number) => bot(h, 'owner', press(OWNER, m
 
 test('the score is a label with reasons, never a bare number, and it only adds up the answers', () => {
   const h = harness();
-  const strong = h.c.dhVrScore_({ timeline: 'now', payment: 'cash', budget: 'yes', visit: 'yes' }, 'We are ready to move next month.');
+  const strong = h.c.dhVrScore_({ timeline: 'now', payment: 'cash', budget: 'yes' }, 'We are ready to move next month.');
   assert.deepEqual([strong.score, strong.label], [100, 'Strong buyer']);
-  assert.deepEqual([...strong.reasons], ['Within a month', 'Cash / own funds', 'Price fits the budget', 'Can visit in person before paying']);
-  assert.deepEqual([h.c.dhVrScore_({ timeline: '3-6', occupants: 'single', budget: 'close', visit: 'someone' }, '').label,
-    h.c.dhVrScore_({ timeline: 'later', occupants: 'sharing', budget: 'no', visit: 'no' }, '').label], ['Good buyer', 'Early stage']);
+  assert.deepEqual([...strong.reasons], ['Within a month', 'Cash / own funds', 'Price fits the budget']);
+  assert.deepEqual([h.c.dhVrScore_({ timeline: '3-6', occupants: 'single', budget: 'close' }, '').label,
+    h.c.dhVrScore_({ timeline: 'later', occupants: 'sharing', budget: 'no' }, '').label], ['Good buyer', 'Early stage']);
 });
 
 test('the owner is asked on the Owners bot with the first name, place, label and an answer-by time, never phone or email', () => {
@@ -293,11 +293,11 @@ test('the owner is asked on the Owners bot with the first name, place, label and
   const ref = withTimes(h);
   h.c.dhViewingRequest_(request(ref));
   const ask = ownerAsk(h).at(-1);
-  assert.match(ask.text, /Thu 26 Nov, 09:00 Sri Lanka time[\s\S]*👤 Nuwan, from Dubai[\s\S]*Strong buyer<\/b> \(DwellHunt check: 86\/100\)[\s\S]*• In 1-3 months/);
+  assert.match(ask.text, /Thu 26 Nov, 09:00 Sri Lanka time[\s\S]*👤 Nuwan, from Dubai[\s\S]*Strong buyer<\/b> \(DwellHunt check: 87\/100\)[\s\S]*• In 1-3 months/);
   assert.match(ask.text, /answer by <b>Wed 25 Nov, 23:30 Sri Lanka time<\/b>/, '12 hours after Wednesday 11:30');
   assert.doesNotMatch(ask.text, /Fernando|example\.test|971|123 4567/);
   assert.deepEqual(ask.reply_markup.inline_keyboard[0].map((b: any) => b.callback_data), ['R|VR-2611-0001|a', 'R|VR-2611-0001|d']);
-  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Strong buyer · 86\/100[\s\S]*must answer by Wed 25 Nov, 23:30/);
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Strong buyer · 87\/100[\s\S]*must answer by Wed 25 Nov, 23:30/);
   assert.throws(() => bot(h, 'owner', press(STRANGER, 'R|VR-2611-0001|a')), /UNAUTHORIZED/);
   assert.throws(() => h.c.agentAction(press(OWNER, 'R|VR-2611-0001|a')), /UNAUTHORIZED/, 'not through the admin bot');
 });
@@ -305,7 +305,7 @@ test('the owner is asked on the Owners bot with the first name, place, label and
 test('two buyers for one time are ranked; accepting one books it and kindly offers the other buyer other times', () => {
   const h = harness();
   const ref = withTimes(h);
-  h.c.dhViewingRequest_(request(ref, { message: '', answers: { timeline: 'later', occupants: 'sharing', budget: 'close', visit: 'no' } }));
+  h.c.dhViewingRequest_(request(ref, { message: '', answers: { timeline: 'later', occupants: 'sharing', budget: 'close' } }));
   h.c.dhViewingRequest_(request(ref, { name: 'Ravi', email: 'ravi@example.test' }));
   const [first, second] = ownerAsk(h).slice(-2);
   assert.match(second.text, /👥 2 people asked for this time\. This one is #1/);

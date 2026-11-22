@@ -1,5 +1,5 @@
 /* Owner approval of video viewing requests (virtual viewing system, Stage 3).
- *  - Every request gets a score out of 100 from the buyer's four answers (and a note), shown to the owner as a plain
+ *  - Every request gets a score out of 100 from the buyer's three answers (and a note), shown to the owner as a plain
  *    label with reasons ("Strong buyer: within a month, loan approved…") and the number underneath. The buyer never
  *    sees it, and it never blocks anyone: the owner decides.
  *  - The owner is asked on the Owners bot with ✅ Accept / ❌ Can't do this time (R|requestId|a|d). When several buyers
@@ -10,18 +10,17 @@
  *  - Expiry runs from gateway "viewing_requests_tick" (Worker cron, OWNER_AVAILABILITY_SCHEDULE=on).
  * Stage 4 adds the video call link to the "accepted" emails. */
 var DH_VR_SCORE = {
-  timeline: { now: 30, '1-3': 22, '3-6': 12, later: 3 },
-  payment: { cash: 25, 'loan-approved': 22, 'loan-applying': 12, 'not-yet': 4 },
-  occupants: { family: 22, couple: 22, single: 20, company: 18, sharing: 10 },
-  budget: { yes: 20, close: 12, no: 0 },
-  visit: { yes: 15, someone: 12, no: 3 },
+  timeline: { now: 35, '1-3': 26, '3-6': 14, later: 4 },
+  payment: { cash: 30, 'loan-approved': 26, 'loan-applying': 14, 'not-yet': 5 },
+  occupants: { family: 26, couple: 26, single: 24, company: 22, sharing: 12 },
+  budget: { yes: 25, close: 15, no: 0 },
 };
 
 /** { score, label, reasons } from the answers. A short note to the owner adds a little. */
 function dhVrScore_(answers, message) {
   const a = answers || {};
   let score = 0;
-  ['timeline', 'payment', 'occupants', 'budget', 'visit'].forEach(k => { if (DH_VR_SCORE[k][a[k]] !== undefined) score += DH_VR_SCORE[k][a[k]]; });
+  ['timeline', 'payment', 'occupants', 'budget'].forEach(k => { if (DH_VR_SCORE[k][a[k]] !== undefined) score += DH_VR_SCORE[k][a[k]]; });
   if (String(message || '').trim().length >= 15) score += 10;
   score = Math.max(0, Math.min(100, score));
   const label = score >= 70 ? 'Strong buyer' : score >= 45 ? 'Good buyer' : 'Early stage';

@@ -1,6 +1,6 @@
 /* Buyer video viewing requests on owner listings (virtual viewing system, Stage 2).
  * The listing page shows the owner's free times (OwnerAvailability.gs) in the buyer's own time zone; the buyer picks one,
- * answers four short questions and accepts two rules (no recording; DwellHunt never asks for an advance before an
+ * answers three short questions and accepts two rules (no recording; DwellHunt never asks for an advance before an
  * in-person visit and deed check). The request is saved here and the buyer gets a "request received" email.
  * Stage 3 adds the score and the owner's Telegram approval; until then the team sees each request in the admin chat.
  *  - gateway "owner_slots_public" { reference }: the free 30-minute times, as UTC ISO start times.
@@ -17,7 +17,6 @@ var DH_VR_ANSWERS = {
   payment: ['cash', 'loan-approved', 'loan-applying', 'not-yet'], // sale listings
   occupants: ['family', 'couple', 'single', 'sharing', 'company'], // rentals
   budget: ['yes', 'close', 'no'],                       // does the price fit
-  visit: ['yes', 'someone', 'no'],                      // can they (or someone) visit in person before paying
 };
 
 function dhVrSheet_() { return sheet(DH_VR_SHEET, DH_VR_COLUMNS); }
@@ -66,7 +65,7 @@ function dhVrClean_(p) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fields.email = 'invalid';
   if (digits.length < 8 || digits.length > 15) fields.whatsapp = 'invalid';
   const a = p.answers && typeof p.answers === 'object' ? p.answers : {}, answers = {};
-  ['timeline', 'budget', 'visit'].forEach(k => { if (DH_VR_ANSWERS[k].indexOf(a[k]) >= 0) answers[k] = a[k]; else fields[k] = 'required'; });
+  ['timeline', 'budget'].forEach(k => { if (DH_VR_ANSWERS[k].indexOf(a[k]) >= 0) answers[k] = a[k]; else fields[k] = 'required'; });
   if (DH_VR_ANSWERS.payment.indexOf(a.payment) >= 0) answers.payment = a.payment;
   if (DH_VR_ANSWERS.occupants.indexOf(a.occupants) >= 0) answers.occupants = a.occupants;
   if (p.rules !== true) fields.rules = 'required';
@@ -105,10 +104,9 @@ var DH_VR_LABELS = {
   payment: { cash: 'Cash / own funds', 'loan-approved': 'Home loan approved', 'loan-applying': 'Applying for a home loan', 'not-yet': 'Not decided yet' },
   occupants: { family: 'A family', couple: 'A couple', single: 'One person', sharing: 'Friends sharing', company: 'A company / staff' },
   budget: { yes: 'Price fits the budget', close: 'Close to the budget', no: 'Above the budget' },
-  visit: { yes: 'Can visit in person before paying', someone: 'Someone can visit for them', no: 'Cannot visit in person' },
 };
 function dhVrAnswerLines_(answers) {
-  return ['timeline', 'payment', 'occupants', 'budget', 'visit'].filter(k => answers[k]).map(k => DH_VR_LABELS[k][answers[k]]);
+  return ['timeline', 'payment', 'occupants', 'budget'].filter(k => answers[k]).map(k => DH_VR_LABELS[k][answers[k]]);
 }
 function dhVrAdminAlert_(v, id, listing, score) {
   const h = dhLeadHtml_;
