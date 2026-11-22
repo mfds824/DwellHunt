@@ -327,7 +327,7 @@ function dhLeadForwardToOwner_(q, r, id, key, current, ownerRef) {
     '👤 ' + h(first) + (video ? ' · 🎥 asks for a video viewing' + (date ? ' on ' + h(dhLeadNiceDate_(date)) : '')
       : date ? ' · 📅 would like to view on ' + h(dhLeadNiceDate_(date)) : ''), '',
     message ? '💬 "' + h(message) + '"' : '💬 (no message)', '',
-    video ? 'DwellHunt has checked this enquiry. Is the property still available? If you say yes, we will agree a time with them and send it to you. You then start a WhatsApp or Google Meet video call and show them around.'
+    video ? 'DwellHunt has checked this enquiry. Is the property still available? If you say yes, we will agree a time with them and send you both a Google Meet link, so your phone number stays private. You then show them around on your phone.'
       : 'DwellHunt has checked this enquiry. Is the property still available? We will connect you if you say yes.'].join('\n'),
     { inline_keyboard: [[b('✅ Still available', 'a'), b('❌ Not available', 'u')]] }, contact.bot);
   if (!sent) { ack(q, 'Could not reach the owner on Telegram. Try WhatsApp.'); return { ignored: true }; }

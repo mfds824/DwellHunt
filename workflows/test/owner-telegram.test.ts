@@ -230,6 +230,6 @@ test('a video viewing request scores as a viewing and tells the owner they will 
   h.c.agentAction(press(ADMIN, forward.callback_data));
   const toOwner = h.messages(OWNER).slice(before)[0];
   assert.match(toOwner.text, /Ravi · 🎥 asks for a video viewing/);
-  assert.match(toOwner.text, /start a WhatsApp or Google Meet video call/);
+  assert.match(toOwner.text, /send you both a Google Meet link, so your phone number stays private/);
   assert.doesNotMatch(toOwner.text, /Perera|ravi@example/);
 });
