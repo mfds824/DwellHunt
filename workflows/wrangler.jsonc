@@ -42,7 +42,9 @@
         "AUTOMATION_ENABLED": "true",
         "AUTOMATION_ENVIRONMENT": "production",
         "PUBLIC_BOOKINGS_ENABLED": "true",
-        "VIEWING_BACKEND": "apps-script"
+        "VIEWING_BACKEND": "apps-script",
+        // Owner video viewings: Sunday/Monday owner links, answer-by expiry, reminders and feedback (go-live approved 2026-11-23).
+        "OWNER_AVAILABILITY_SCHEDULE": "on"
       },
       "observability": {
         "enabled": true,
