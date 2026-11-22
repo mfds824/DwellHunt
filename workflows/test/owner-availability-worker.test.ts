@@ -69,3 +69,40 @@ test("the cron calls the availability schedule only when OWNER_AVAILABILITY_SCHE
     assert.ok((await run("on")).includes("owner_availability_tick"));
   } finally { globalThis.fetch = original; }
 });
+
+test("free times: GET only, a listing reference, and only well-formed UTC half-hours reach the page", async () => {
+  const original = globalThis.fetch;
+  try {
+    const calls = stub({ ok: true, httpStatus: 200, slots: ["2026-11-26T03:30:00Z", "2026-11-26T03:45:00Z", "nonsense", 7], secret: "x" });
+    const get = (ref: string) => worker.fetch(new Request("https://api.example.test/api/dwellhunt/owner-slots?ref=" + ref, { headers: { Origin: env.WEBSITE_ORIGIN } }), env);
+    assert.equal((await get("bad")).status, 404);
+    assert.equal(calls.length, 0);
+    const res = await get("OL-2611-0001");
+    assert.deepEqual(await res.json(), { ok: true, slots: ["2026-11-26T03:30:00Z"] });
+    assert.equal(res.headers.get("Cache-Control"), "public, max-age=60");
+    assert.deepEqual([calls[0].action, calls[0].payload], ["owner_slots_public", { reference: "OL-2611-0001" }]);
+  } finally { globalThis.fetch = original; }
+});
+
+test("a viewing request needs the viewing_request human check; a filled honeypot reaches nothing", async () => {
+  const original = globalThis.fetch;
+  try {
+    const calls: any[] = [];
+    let action = "viewing_request";
+    globalThis.fetch = (async (url: any, init: any) => {
+      if (String(url).includes("challenges.cloudflare.com")) return Response.json({ success: true, hostname: "development.dwellhunt-viewing-dev.pages.dev", action });
+      calls.push(JSON.parse(String(init.body))); return Response.json({ ok: true, httpStatus: 200, status: "requested", booking_id: "VR-2611-0001", email: "x" });
+    }) as any;
+    const send = (body: unknown) => worker.fetch(new Request("https://api.example.test/api/dwellhunt/viewing-requests", {
+      method: "POST", headers: { Origin: env.WEBSITE_ORIGIN, "Content-Type": "text/plain" }, body: JSON.stringify(body) }), env);
+    assert.equal((await send({ reference: "OL-2611-0001" })).status, 403, "no token");
+    const ok = await send({ reference: "OL-2611-0001", turnstile_token: "t", website: "" });
+    assert.deepEqual(await ok.json(), { ok: true, httpStatus: 200, status: "requested", booking_id: "VR-2611-0001" });
+    assert.equal(calls[0].action, "viewing_request");
+    assert.equal("turnstile_token" in calls[0].payload, false);
+    assert.equal((await send({ reference: "OL-2611-0001", turnstile_token: "t", website: "bot" })).status, 200);
+    assert.equal(calls.length, 1, "honeypot: nothing sent");
+    action = "lead";
+    assert.equal((await send({ reference: "OL-2611-0001", turnstile_token: "t" })).status, 403, "a token for another form is refused");
+  } finally { globalThis.fetch = original; }
+});

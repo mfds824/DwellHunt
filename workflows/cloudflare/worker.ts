@@ -30,6 +30,8 @@ const ROUTES: Record<string, string> = {
   "/api/dwellhunt/telegram/owners": "dwellhunt-owner-bot",
   "/api/dwellhunt/telegram/agents": "dwellhunt-agent-bot",
   "/api/dwellhunt/owner-availability": "dwellhunt-owner-availability",
+  "/api/dwellhunt/owner-slots": "dwellhunt-owner-slots",
+  "/api/dwellhunt/viewing-requests": "dwellhunt-viewing-request",
   "/api/dwellhunt/bookings": "dwellhunt-viewing-booking",
   "/api/dwellhunt/agent": "dwellhunt-viewing-agent-approval",
   "/api/dwellhunt/buyer-actions": "dwellhunt-viewing-buyer-actions",
@@ -45,6 +47,9 @@ const OWNER_LISTING = "dwellhunt-owner-listing";
 const OWNER_PUBLIC = "dwellhunt-owner-listings-public";
 // Anonymous "Report this listing" (Apps Script ListingReports.gs). Needs a human check; only three fields are forwarded.
 const LISTING_REPORT = "dwellhunt-listing-report";
+// Buyer video viewing requests on owner listings (Apps Script ViewingRequests.gs): free times (GET) and a request (human check).
+const OWNER_SLOTS = "dwellhunt-owner-slots";
+const VIEWING_REQUEST = "dwellhunt-viewing-request";
 // Agent accounts (Apps Script Agents.gs). Applying, asking for a code and sending a listing need a human check;
 // checking a code and reading or ending a session rely on the code's attempt limit or the session token instead.
 const AGENT_TASKS: Record<string, string> = {
@@ -248,6 +253,8 @@ const GATEWAY_ACTIONS: Record<string, string> = {
   "dwellhunt-viewing-completion-followup": "followup",
   "dwellhunt-owner-availability": "owner_availability",
   "dwellhunt-owner-availability-tick": "owner_availability_tick",
+  "dwellhunt-owner-slots": "owner_slots_public",
+  "dwellhunt-viewing-request": "viewing_request",
 };
 const GATEWAY_TIMEOUT_MS = 60_000;
 
@@ -495,7 +502,7 @@ export default {
     if (origin && (origin === env.WEBSITE_ORIGIN || githubTest)) {
       Object.assign(cors, {
         "Access-Control-Allow-Origin": origin,
-        "Access-Control-Allow-Methods": taskId === OWNER_PUBLIC || taskId in AGENT_PUBLIC_TASKS ? "GET, OPTIONS" : "POST, OPTIONS",
+        "Access-Control-Allow-Methods": taskId === OWNER_PUBLIC || taskId === OWNER_SLOTS || taskId in AGENT_PUBLIC_TASKS ? "GET, OPTIONS" : "POST, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type",
       });
     }
@@ -513,6 +520,22 @@ export default {
         const body = taskId === "dwellhunt-agent-public" ? { ok: true, agent: publicAgentSafe(result.agent) }
           : { ok: true, agents: Array.isArray(result.agents) ? result.agents.slice(0, 200).map(publicAgentSafe) : [] };
         return json(body, 200, { ...cors, "Cache-Control": "public, max-age=60" });
+      } catch (error) {
+        console.error("Apps Script gateway failed", { action: GATEWAY_ACTIONS[taskId], reason: failureCode(error) });
+        return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
+      }
+    }
+    if (taskId === OWNER_SLOTS) {
+      // Read-only: the free video viewing times of one owner listing, as UTC start times.
+      if (request.method !== "GET") return json({ ok: false, code: "METHOD_NOT_ALLOWED" }, 405, cors);
+      const reference = new URL(request.url).searchParams.get("ref") || "";
+      if (!/^OL-\d{4}-\d{4}$/.test(reference)) return json({ ok: false, code: "NOT_FOUND" }, 404, cors);
+      if (!usesAppsScriptDirect(env, taskId)) return json({ ok: true, slots: [] }, 200, cors);
+      try {
+        const result = await callAppsScript(GATEWAY_ACTIONS[taskId], { reference }, env);
+        const slots = result.ok === true && Array.isArray(result.slots)
+          ? result.slots.filter(v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:(00|30):00Z$/.test(v)).slice(0, 400) : [];
+        return json({ ok: true, slots }, 200, { ...cors, "Cache-Control": "public, max-age=60" });
       } catch (error) {
         console.error("Apps Script gateway failed", { action: GATEWAY_ACTIONS[taskId], reason: failureCode(error) });
         return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
@@ -575,7 +598,7 @@ export default {
         console.error("Turnstile configuration invalid", { reason: "invalid_website_origin" });
         return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
       }
-      const expectedAction = taskId === "dwellhunt-new-lead" ? "lead" : taskId === OWNER_LISTING ? "owner_listing"
+      const expectedAction = taskId === "dwellhunt-new-lead" ? "lead" : taskId === OWNER_LISTING ? "owner_listing" : taskId === VIEWING_REQUEST ? "viewing_request"
         : taskId === LISTING_REPORT ? "listing_report" : AGENT_TURNSTILE_ACTIONS[taskId];
       const check = await verifyTurnstile(turnstileToken, env.TURNSTILE_SECRET_KEY, expectedHostname, expectedAction);
       if (!check.ok) {
@@ -593,12 +616,12 @@ export default {
       delete data["cf-turnstile-response"];
       }
     }
-    if (taskId === "dwellhunt-new-lead" || taskId === OWNER_LISTING || taskId === LISTING_REPORT || taskId === "dwellhunt-agent-signup" || taskId === "dwellhunt-agent-listing") {
+    if (taskId === "dwellhunt-new-lead" || taskId === OWNER_LISTING || taskId === LISTING_REPORT || taskId === VIEWING_REQUEST || taskId === "dwellhunt-agent-signup" || taskId === "dwellhunt-agent-listing") {
       // Hidden "website" honeypot field: a filled value means a bot. Reply as if accepted and enqueue nothing.
       if (typeof data.website === "string" && data.website.trim()) return json({ ok: true }, 200, cors);
       delete data.website;
     }
-    if ((taskId === OWNER_LISTING || taskId === LISTING_REPORT || taskId in AGENT_TASKS || taskId in BOT_TASKS) && !usesAppsScriptDirect(env, taskId))
+    if ((taskId === OWNER_LISTING || taskId === LISTING_REPORT || taskId === VIEWING_REQUEST || taskId in AGENT_TASKS || taskId in BOT_TASKS) && !usesAppsScriptDirect(env, taskId))
       return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
     if (taskId in BOT_TASKS) {
       // Telegram retries any non-2xx reply, so only a gateway outage (worth a retry) is not answered with 200.

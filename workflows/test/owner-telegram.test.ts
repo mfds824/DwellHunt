@@ -156,9 +156,9 @@ test('owners renew or close from Telegram, see /mylistings, and get reminders th
   assert.equal(h.c.agentAction(press(OWNER, 'M|OL-2611-0001|n')).ignored, true, 'a closed listing cannot be renewed by the owner');
 });
 
-test('the public feed and the agent dashboard skip the script lock; every other action still takes it', () => {
+test('the public feed, the agent dashboard and the free viewing times skip the script lock; every other action still takes it', () => {
   const code = read('Code.gs');
-  assert.match(code, /\['owner_listings_public', 'agent_me', 'agents_public', 'agent_public'\]\.indexOf\(p\.action\) < 0 && !lock\.tryLock\(1500\)/);
+  assert.match(code, /\['owner_listings_public', 'agent_me', 'agents_public', 'agent_public', 'owner_slots_public'\]\.indexOf\(p\.action\) < 0 && !lock\.tryLock\(1500\)/);
 });
 
 test('an enquiry on an owner listing gets a Forward to owner button that sends only the first name, date and message', () => {

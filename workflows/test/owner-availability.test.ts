@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
 
 const read = (f: string) => readFileSync(new URL('../apps-script/' + f, import.meta.url), 'utf8');
-const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs', 'OwnerAvailability.gs'].map(read).join('\n');
+const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs', 'OwnerAvailability.gs', 'ViewingRequests.gs'].map(read).join('\n');
 const ADMIN = '8394706632', OWNER = '5550001', AGENT = '6660001', STRANGER = '7770002';
 const BOT_NAMES: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'DwellHuntViewingStagingBot', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'DwellHuntOwnersBot', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'DwellHuntAgentsBot' };
 const TOKEN_BOT: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'admin', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'owner', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'agent' };
@@ -200,4 +200,65 @@ test('the admin /times command checks the listing and can send next week\'s link
   assert.equal(link(lastOwner(h))[2], '2026-11-30');
   assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Sent OL-\d{4}-\d{4} the viewing-times link for Mon 30 Nov to Sun 6 Dec/);
   assert.match(h.c.DH_ADMIN_HELP_, /\/times OL-2611-0001/);
+});
+
+// --- Stage 2: buyer video viewing requests ---
+/** Wednesday 25 Nov 11:30 SL: an owner with free times on Wednesday 12:00 (too soon), Thursday 09:00 and Friday 14:00 SL. */
+function withTimes(h: any) {
+  h.store.OWNER_AVAILABILITY_LIVE = 'on'; at(h, WED);
+  const ref = videoListing(h);
+  bot(h, 'owner', msg(OWNER, '/times'));
+  const [, , week, key] = link(lastOwner(h));
+  h.c.dhAvailPage_({ reference: ref, week, key, op: 'save', slots: ['2-1200', '3-0900', '4-1400'] });
+  return ref;
+}
+const request = (ref: string, extra: Record<string, any> = {}) => ({ reference: ref, slot: '2026-11-26T03:30:00Z', name: 'Nuwan Fernando', email: 'Nuwan@Example.test',
+  whatsapp: '+971 50 123 4567', timezone: 'Asia/Dubai', answers: { timeline: '1-3', occupants: 'family', budget: 'yes', visit: 'someone' },
+  message: 'Is the road wide enough for a van?', rules: true, consent: true, ...extra });
+
+test('free times are the saved ones at least 12 hours away, as UTC; nothing while the feature is off', () => {
+  const h = harness();
+  const ref = withTimes(h);
+  assert.deepEqual([...h.c.dhVrSlotsPublic_({ reference: ref }).slots], ['2026-11-26T03:30:00Z', '2026-11-27T08:30:00Z']);
+  assert.throws(() => h.c.dhVrSlotsPublic_({ reference: 'x' }), /INVALID_REQUEST/);
+  delete h.store.OWNER_AVAILABILITY_LIVE;
+  assert.deepEqual([...h.c.dhVrSlotsPublic_({ reference: ref }).slots], []);
+  assert.throws(() => h.c.dhViewingRequest_(request(ref)), /NOT_OPEN/);
+});
+
+test('a video viewing request is saved, the buyer is emailed, and the team sees the answers', () => {
+  const h = harness();
+  const ref = withTimes(h);
+  const r = h.c.dhViewingRequest_(request(ref));
+  assert.deepEqual([r.ok, r.status, r.booking_id], [true, 'requested', 'VR-2611-0001']);
+  const cols = h.c.DH_VR_COLUMNS, row = h.sheets.DwellHunt_Viewing_Requests.rows[1];
+  const get = (k: string) => String(row[cols.indexOf(k)]).replace(/^'/, '');
+  assert.deepEqual([get('Reference'), get('Slot UTC'), get('Slot Sri Lanka'), get('Email'), get('WhatsApp'), get('Time Zone'), get('Status')],
+    [ref, '2026-11-26T03:30:00Z', 'Thu 26 Nov, 09:00 Sri Lanka time', 'nuwan@example.test', '+971501234567', 'Asia/Dubai', 'requested']);
+  assert.deepEqual(JSON.parse(get('Answers')), { timeline: '1-3', budget: 'yes', visit: 'someone', occupants: 'family' });
+  assert.match(get('Manage Key'), /^[a-f0-9]{64}$/);
+  const mail = h.mail.at(-1);
+  assert.equal(mail.to, 'nuwan@example.test');
+  assert.match(mail.body, /Requested time: Thu 26 Nov, 09:00 Sri Lanka time[\s\S]*answer within 12 hours[\s\S]*Do not record the call[\s\S]*never asks for an advance/);
+  const alert = h.messages(ADMIN, 'admin').at(-1).text;
+  assert.match(alert, /Video viewing request<\/b> · VR-2611-0001[\s\S]*Thu 26 Nov, 09:00 Sri Lanka time · buyer in Asia\/Dubai/);
+  assert.match(alert, /In 1-3 months\n• A family\n• Price fits the budget\n• Someone can visit for them/);
+  assert.match(alert, /Is the road wide enough for a van\?/);
+});
+
+test('requests are checked: answers, rules, free time, one per home, three open at most', () => {
+  const h = harness();
+  const ref = withTimes(h);
+  const fields = (p: any) => { try { h.c.dhViewingRequest_(p); return null; } catch (e: any) { return [e.message, e.fields && Object.keys(e.fields).sort()]; } };
+  assert.deepEqual(fields(request(ref, { rules: false, consent: false, whatsapp: '123', answers: { timeline: 'soon' } })),
+    ['INVALID_REQUEST', ['budget', 'consent', 'rules', 'timeline', 'visit', 'whatsapp']]);
+  assert.deepEqual(fields(request(ref, { answers: { timeline: 'now', budget: 'yes', visit: 'yes' } })), ['INVALID_REQUEST', ['occupants']], 'rentals ask who will live there');
+  assert.deepEqual(fields(request(ref, { slot: '2026-11-25T06:30:00Z' })), ['SLOT_TAKEN', undefined], 'Wednesday 12:00 is under 12 hours away');
+  h.c.dhViewingRequest_(request(ref));
+  assert.deepEqual(fields(request(ref, { slot: '2026-11-27T08:30:00Z' })), ['ALREADY_REQUESTED', undefined]);
+  // Another buyer may ask for the same time until the owner approves one.
+  assert.equal(h.c.dhViewingRequest_(request(ref, { email: 'ravi@example.test' })).booking_id, 'VR-2611-0002');
+  const s = h.sheets.DwellHunt_Viewing_Requests, cols = h.c.DH_VR_COLUMNS;
+  s.rows[1][cols.indexOf('Status')] = 'approved';
+  assert.deepEqual([...h.c.dhVrSlotsPublic_({ reference: ref }).slots], ['2026-11-27T08:30:00Z'], 'an approved time is no longer offered');
 });

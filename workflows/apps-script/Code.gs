@@ -44,7 +44,7 @@ function dhHandlePost_(e) {
     if(p.environment==='production' && !['intake','telegram','telegram_bot','agent_telegram','customer_action','reminders','followup','viewing_health','lead','lead_digest','meet_readiness','owner_listing','owner_listings_public','agent_signup','agent_code','agent_verify','agent_me','agent_signout','agent_listing','agent_profile_save','agent_post','agent_post_delete','agents_public','agent_public','listing_report','whatsapp_inbound'].includes(p.action))fail('INVALID_ACTION',400);
     DH_VIEWING_CONTEXT_=p.environment==='production'?'production':'';
     lock = LockService.getScriptLock();
-    if (['owner_listings_public', 'agent_me', 'agents_public', 'agent_public'].indexOf(p.action) < 0 && !lock.tryLock(1500)) fail('BUSY_RETRY', 503); // read-only actions skip the lock
+    if (['owner_listings_public', 'agent_me', 'agents_public', 'agent_public', 'owner_slots_public'].indexOf(p.action) < 0 && !lock.tryLock(1500)) fail('BUSY_RETRY', 503); // read-only actions skip the lock
     var r;
     if (p.action === 'intake') r = intake(p.payload || {});
     else if (p.action === 'telegram') r = agentAction(p.payload || {});
@@ -53,6 +53,8 @@ function dhHandlePost_(e) {
     else if (p.action === 'whatsapp_inbound') r = dhWaInbound_(p.payload || {});
     else if (p.action === 'owner_availability') r = dhAvailPage_(p.payload || {});
     else if (p.action === 'owner_availability_tick') r = dhAvailTick_();
+    else if (p.action === 'owner_slots_public') r = dhVrSlotsPublic_(p.payload || {});
+    else if (p.action === 'viewing_request') r = dhViewingRequest_(p.payload || {});
     else if (p.action === 'customer_action') r = customerAction(p.payload || {});
     else if (p.action === 'reminders') r = tick(false);
     else if (p.action === 'followup') r = tick(true);
