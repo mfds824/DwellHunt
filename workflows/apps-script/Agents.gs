@@ -1,5 +1,5 @@
 /* DwellHunt agent accounts. Agents apply, the DwellHunt team approves them in Telegram, and approved agents sign in
- * with a 6-digit code sent by email (no passwords are stored). A signed-in agent sees their own listings and sends new
+ * with a 6-digit code sent by email or with an optional password (only a salted hash is stored). A signed-in agent sees their own listings and sends new
  * ones into the same review queue as owners (OwnerListings.gs). Buyer enquiries about an agent's listing are saved in
  * DwellHunt_Leads as usual and then emailed to that agent (dhAgentForwardLead_).
  * Gateway actions: agent_signup, agent_code, agent_verify, agent_me, agent_signout, agent_listing.
@@ -10,6 +10,8 @@ var DH_AGENT_COLUMNS = ['Date', 'Agent ID', 'Status', 'Name', 'Agency', 'Email',
 var DH_AGENT_AUTH_SHEET = 'DwellHunt_Agent_Auth';
 var DH_AGENT_AUTH_COLUMNS = ['Created', 'Agent ID', 'Kind', 'Secret Hash', 'Expires At', 'Attempts', 'Used At'];
 var DH_AGENT_CODE_MINUTES = 10, DH_AGENT_CODE_TRIES = 5, DH_AGENT_CODES_PER_HOUR = 5, DH_AGENT_SESSION_DAYS = 30;
+/** A session not kept on the device ends after 12 hours. A password is set only within 15 minutes of an emailed code. */
+var DH_AGENT_SHORT_SESSION_HOURS = 12, DH_AGENT_PASSWORD_WINDOW_MINUTES = 15, DH_AGENT_PASSWORD_TRIES = 5, DH_AGENT_PASSWORD_LOCK_MINUTES = 15;
 
 function dhAgentSheet_() { return sheet(DH_AGENT_SHEET, DH_AGENT_COLUMNS); }
 function dhAgentAuthSheet_() { return sheet(DH_AGENT_AUTH_SHEET, DH_AGENT_AUTH_COLUMNS); }
@@ -106,7 +108,7 @@ function dhAgentAction_(q) {
   const agent = dhAgentProfile_(found.r);
   let mail = '';
   if (status === 'approved') mail = dhAgentMail_(id, agent.email, 'Your DwellHunt agent account is approved',
-    'Hi ' + agent.name + ',\n\nGood news: your DwellHunt agent account (' + id + ') is approved.\n\nSign in here with this email address. We will send you a 6-digit code each time, so there is no password to remember:\n' +
+    'Hi ' + agent.name + ',\n\nGood news: your DwellHunt agent account (' + id + ') is approved.\n\nSign in here with this email address. The first time, we email you a 6-digit code:\n' +
     dhAgentSite_() + '/#agents\n\nFrom your dashboard you can send listings for review and see when they go live. Buyer enquiries about your listings are emailed to you.' + (line => line ? '\n\n' + line : '')(typeof dhAgentTelegramEmailLine_ === 'function' ? dhAgentTelegramEmailLine_(id) : '') + '\n\nDwellHunt');
   else if (status === 'rejected') mail = dhAgentMail_(id, agent.email, 'About your DwellHunt agent application',
     'Hi ' + agent.name + ',\n\nThank you for applying to DwellHunt. Unfortunately we could not approve your agent account. If you think this is a mistake, reply to this email or message us on WhatsApp.\n\nDwellHunt');
@@ -155,10 +157,69 @@ function dhAgentVerify_(p) {
     fail(attempts + 1 >= DH_AGENT_CODE_TRIES ? 'CODE_LOCKED' : 'INVALID_CODE', attempts + 1 >= DH_AGENT_CODE_TRIES ? 429 : 401);
   }
   s.getRange(index + 2, c('Used At') + 1).setValue(now());
-  const session = token(), expires = new Date(Date.now() + DH_AGENT_SESSION_DAYS * 86400000).toISOString();
-  s.appendRow([now(), agent.id, 'session', hash('session|' + session), expires, 0, '']);
+  return dhAgentStartSession_(found, agent, 'code', p.remember !== false);
+}
+/** Starts a session. The session row's Attempts cell says how it began ("code" or "password"). */
+function dhAgentStartSession_(found, agent, how, remember) {
+  const ms = remember ? DH_AGENT_SESSION_DAYS * 86400000 : DH_AGENT_SHORT_SESSION_HOURS * 3600000;
+  const session = token(), expires = new Date(Date.now() + ms).toISOString();
+  dhAgentAuthSheet_().appendRow([now(), agent.id, 'session', hash('session|' + session), expires, how, '']);
   found.s.getRange(found.row, dhAgentCol_('Last Sign In') + 1).setValue(now());
-  return { httpStatus: 200, status: 'signed_in', session, expires, agent: { id: agent.id, name: agent.name, agency: agent.agency, email: agent.email, phone: agent.phone } };
+  return { httpStatus: 200, status: 'signed_in', session, expires, passwordSet: !!dhAgentPassword_(agent.id),
+    agent: { id: agent.id, name: agent.name, agency: agent.agency, email: agent.email, phone: agent.phone } };
+}
+
+/* Passwords. The browser stretches the password and the Worker keys it with a secret ("verifier"); Apps Script never sees the password and
+ * stores only SHA-256(salt | verifier) in an auth row of kind "password". That row's Attempts cell counts wrong tries and
+ * its Expires At cell holds the end of a lock. */
+function dhAgentVerifierOk_(v) { return typeof v === 'string' && /^[a-f0-9]{64}$/.test(v); }
+function dhAgentPasswordHash_(id, salt, verifier) { return salt + ':' + hash(id + '|password|' + salt + '|' + verifier); }
+function dhAgentPassword_(id) {
+  const c = dhAgentAuthCol_, s = dhAgentAuthSheet_(), rows = dhAgentRows_(s, DH_AGENT_AUTH_COLUMNS);
+  for (let i = rows.length - 1; i >= 0; i--)
+    if (rows[i][c('Agent ID')] === id && rows[i][c('Kind')] === 'password' && !rows[i][c('Used At')]) return { s, row: i + 2, r: rows[i] };
+  return null;
+}
+/** Email and password sign-in. Unknown email, no password, wrong password and a locked password all get the same reply. */
+function dhAgentLogin_(p) {
+  const email = clean(p.email, 254).toLowerCase();
+  if (!dhAgentEmailOk_(email) || !dhAgentVerifierOk_(p.verifier)) fail('INVALID_LOGIN', 401);
+  const found = dhAgentFind_('Email', email);
+  if (!found || found.r[dhAgentCol_('Status')] !== 'approved') fail('INVALID_LOGIN', 401);
+  const agent = dhAgentProfile_(found.r), pw = dhAgentPassword_(agent.id), c = dhAgentAuthCol_;
+  if (!pw) fail('INVALID_LOGIN', 401);
+  if (Date.parse(pw.r[c('Expires At')]) > Date.now()) { log(agent.id, 'AGENT_PASSWORD_LOCKED'); fail('INVALID_LOGIN', 401); }
+  const put = (name, v) => pw.s.getRange(pw.row, c(name) + 1).setValue(v);
+  const stored = pw.r[c('Secret Hash')], salt = stored.split(':')[0];
+  if (!equal(dhAgentPasswordHash_(agent.id, salt, p.verifier), stored)) {
+    const tries = Number(pw.r[c('Attempts')] || 0) + 1;
+    if (tries >= DH_AGENT_PASSWORD_TRIES) { put('Expires At', new Date(Date.now() + DH_AGENT_PASSWORD_LOCK_MINUTES * 60000).toISOString()); put('Attempts', 0); }
+    else put('Attempts', tries);
+    fail('INVALID_LOGIN', 401);
+  }
+  put('Attempts', 0); put('Expires At', '');
+  return dhAgentStartSession_(found, agent, 'password', p.remember !== false);
+}
+/** Creates or replaces the password. Needs a session begun with an emailed code in the last 15 minutes; every other
+ * device is signed out and the agent is emailed. */
+function dhAgentPasswordSet_(p) {
+  const me = dhAgentSession_(p.session), agent = me.agent, c = dhAgentAuthCol_;
+  const rows = dhAgentRows_(me.auth, DH_AGENT_AUTH_COLUMNS), mine = rows[me.authRow - 2];
+  const age = Date.now() - Date.parse(mine[c('Created')]);
+  if (mine[c('Attempts')] !== 'code' || !(age >= -60000 && age <= DH_AGENT_PASSWORD_WINDOW_MINUTES * 60000)) fail('CODE_REQUIRED', 403);
+  if (clean(p.email, 254).toLowerCase() !== agent.email.toLowerCase() || !dhAgentVerifierOk_(p.verifier)) fail('INVALID_REQUEST', 422, ['password']);
+  let replaced = false;
+  rows.forEach((r, i) => {
+    if (r[c('Agent ID')] !== agent.id || r[c('Used At')]) return;
+    if (r[c('Kind')] === 'password') { replaced = true; me.auth.getRange(i + 2, c('Used At') + 1).setValue('replaced'); }
+    if (r[c('Kind')] === 'session' && i + 2 !== me.authRow) me.auth.getRange(i + 2, c('Used At') + 1).setValue('revoked');
+  });
+  const salt = token().slice(0, 32);
+  me.auth.appendRow([now(), agent.id, 'password', dhAgentPasswordHash_(agent.id, salt, p.verifier), '', 0, '']);
+  dhAgentMail_(agent.id, agent.email, replaced ? 'Your DwellHunt password was changed' : 'A password was added to your DwellHunt account',
+    'Hi ' + agent.name + ',\n\nThe password for your DwellHunt agent account was just ' + (replaced ? 'changed' : 'created') + ', and any other devices were signed out.\n\n' +
+    'If this was not you, reply to this email straight away.\n\nDwellHunt');
+  return { httpStatus: 200, status: 'password_saved', passwordSet: true };
 }
 
 /** Resolves a session token to an approved agent, or fails with SIGNED_OUT. */
@@ -185,7 +246,8 @@ function dhAgentMe_(p) {
     publishedAt: r[oc('Published At')], expiresAt: r[oc('Expires At')] }));
   const extra = typeof dhProfileOf_ === 'function' ? { profile: dhProfileOf_(agent.id), posts: dhAgentMyPosts_(agent.id) } : {};
   if (typeof dhAgentTelegramState_ === 'function') extra.telegram = dhAgentTelegramState_(agent.id);
-  return { httpStatus: 200, status: 'signed_in', agent: { id: agent.id, name: agent.name, agency: agent.agency, email: agent.email, phone: agent.phone }, listings, ...extra };
+  return { httpStatus: 200, status: 'signed_in', agent: { id: agent.id, name: agent.name, agency: agent.agency, email: agent.email, phone: agent.phone }, listings,
+    passwordSet: !!dhAgentPassword_(agent.id), ...extra };
 }
 function dhAgentSignOut_(p) {
   try { const found = dhAgentSession_(p.session); found.auth.getRange(found.authRow, dhAgentAuthCol_('Used At') + 1).setValue('signed out'); } catch (e) { /* already signed out */ }

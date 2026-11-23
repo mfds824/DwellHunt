@@ -7,7 +7,9 @@ type DirectBinding = { VIEWING_BACKEND?: string; APPS_SCRIPT_EXEC_URL?: string;
   // WhatsApp Cloud API webhook: the verify token typed into Meta's webhook form, and the Meta app secret that signs each call.
   WHATSAPP_VERIFY_TOKEN?: string; WHATSAPP_APP_SECRET?: string;
   // "on" lets the cron run the owner availability schedule (Sunday link, Monday reminder). Unset = off.
-  OWNER_AVAILABILITY_SCHEDULE?: string };
+  OWNER_AVAILABILITY_SCHEDULE?: string;
+  // Secret key mixed into agent password verifiers (32+ characters). Unset = password sign-in is off; codes still work.
+  AGENT_PASSWORD_PEPPER?: string };
 type Env = Omit<WorkerBindings, OptionalBinding> & Partial<Pick<WorkerBindings, OptionalBinding>> & DirectBinding;
 
 const ROUTES: Record<string, string> = {
@@ -18,6 +20,8 @@ const ROUTES: Record<string, string> = {
   "/api/dwellhunt/agents/signup": "dwellhunt-agent-signup",
   "/api/dwellhunt/agents/code": "dwellhunt-agent-code",
   "/api/dwellhunt/agents/verify": "dwellhunt-agent-verify",
+  "/api/dwellhunt/agents/login": "dwellhunt-agent-login",
+  "/api/dwellhunt/agents/password": "dwellhunt-agent-password",
   "/api/dwellhunt/agents/me": "dwellhunt-agent-me",
   "/api/dwellhunt/agents/signout": "dwellhunt-agent-signout",
   "/api/dwellhunt/agents/listings": "dwellhunt-agent-listing",
@@ -57,8 +61,15 @@ const AGENT_TASKS: Record<string, string> = {
   "dwellhunt-agent-signup": "agent_signup", "dwellhunt-agent-code": "agent_code", "dwellhunt-agent-verify": "agent_verify",
   "dwellhunt-agent-me": "agent_me", "dwellhunt-agent-signout": "agent_signout", "dwellhunt-agent-listing": "agent_listing",
   "dwellhunt-agent-profile": "agent_profile_save", "dwellhunt-agent-post": "agent_post", "dwellhunt-agent-post-delete": "agent_post_delete",
-  "dwellhunt-agent-telegram": "agent_telegram",
+  "dwellhunt-agent-telegram": "agent_telegram", "dwellhunt-agent-login": "agent_login", "dwellhunt-agent-password": "agent_password",
 };
+// Agent passwords: the browser stretches the password (PBKDF2, password-strength.js) so the plain password never reaches
+// DwellHunt. The Worker keys that with its own secret, and Apps Script stores only a salted hash of the result.
+export async function passwordVerifier(key: string, email: string, pepper: string) {
+  const enc = new TextEncoder();
+  const mac = await crypto.subtle.importKey("raw", enc.encode(pepper), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return [...new Uint8Array(await crypto.subtle.sign("HMAC", mac, enc.encode(email + "|" + key)))].map(x => x.toString(16).padStart(2, "0")).join("");
+}
 // Owners and Agents bot webhooks: the path alone decides which bot the update is for. Each bot's webhook secret is
 // SHA-256 hex of TELEGRAM_WEBHOOK_SECRET + "|owner-bot" / "|agent-bot"; Apps Script (registerOwnerAndAgentBots)
 // derives the same value from its copy, so no second secret has to be copied by hand.
@@ -91,15 +102,16 @@ export function publicAgentSafe(x: unknown) {
   return out;
 }
 const AGENT_TURNSTILE_ACTIONS: Record<string, string> = {
-  "dwellhunt-agent-signup": "agent_signup", "dwellhunt-agent-code": "agent_signin", "dwellhunt-agent-listing": "owner_listing",
+  "dwellhunt-agent-signup": "agent_signup", "dwellhunt-agent-code": "agent_signin", "dwellhunt-agent-login": "agent_signin", "dwellhunt-agent-listing": "owner_listing",
 };
 const AGENT_SESSION_TASKS = new Set(["dwellhunt-agent-me", "dwellhunt-agent-signout", "dwellhunt-agent-listing",
-  "dwellhunt-agent-profile", "dwellhunt-agent-post", "dwellhunt-agent-post-delete", "dwellhunt-agent-telegram"]);
+  "dwellhunt-agent-profile", "dwellhunt-agent-post", "dwellhunt-agent-post-delete", "dwellhunt-agent-telegram", "dwellhunt-agent-password"]);
 /** Only these fields of an agent reply reach the browser. */
 export function agentSafeResponse(value: unknown) {
   const safe = safeResponse(value);
   const r = value && typeof value === "object" ? value as Record<string, unknown> : {};
   if (typeof r.session === "string" && /^[a-f0-9]{64}$/.test(r.session)) safe.session = r.session;
+  if (typeof r.passwordSet === "boolean") safe.passwordSet = r.passwordSet;
   if (typeof r.expires === "string") safe.expires = r.expires.slice(0, 40);
   if (r.agent && typeof r.agent === "object") {
     const a = r.agent as Record<string, unknown>;
@@ -629,7 +641,7 @@ export default {
     if (AGENT_SESSION_TASKS.has(taskId) && !(typeof data.session === "string" && /^[a-f0-9]{64}$/.test(data.session)))
       return json({ ok: false, code: "SIGNED_OUT" }, 401, cors);
     if (taskId !== "dwellhunt-viewing-agent-approval" && !(taskId in BOT_TASKS) && !["dwellhunt-agent-verify", "dwellhunt-agent-me", "dwellhunt-agent-signout",
-      "dwellhunt-agent-profile", "dwellhunt-agent-post", "dwellhunt-agent-post-delete", "dwellhunt-agent-telegram"].includes(taskId)) {
+      "dwellhunt-agent-profile", "dwellhunt-agent-post", "dwellhunt-agent-post-delete", "dwellhunt-agent-telegram", "dwellhunt-agent-password"].includes(taskId)) {
       const turnstileToken = data.turnstile_token ?? data.turnstileToken ?? data["cf-turnstile-response"];
       if (taskId === "dwellhunt-viewing-booking" || taskId === "dwellhunt-viewing-buyer-actions") {
         // Apps Script is the sole Siteverify verifier for bookings and management actions. Forward the fresh token
@@ -682,6 +694,16 @@ export default {
         console.error("Apps Script gateway failed", { action: "telegram_bot", reason: failureCode(error) });
         return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
       }
+    }
+    if (taskId === "dwellhunt-agent-login" || taskId === "dwellhunt-agent-password") {
+      const pepper = env.AGENT_PASSWORD_PEPPER ?? "", key = data.passwordKey, email = cut(data.email, 254).trim().toLowerCase();
+      if (pepper.length < 32) return json({ ok: false, code: "PASSWORD_UNAVAILABLE" }, 503, cors);
+      if (typeof key !== "string" || !/^[a-f0-9]{64}$/.test(key)) return json({ ok: false, code: "INVALID_LOGIN" }, 401, cors);
+      const keep: Record<string, unknown> = { email, verifier: await passwordVerifier(key, email, pepper) };
+      if (taskId === "dwellhunt-agent-password") keep.session = data.session; else keep.remember = data.remember === true;
+      // Only these fields go on: the password key, and any verifier sent by the browser, are dropped here.
+      for (const key of Object.keys(data)) delete data[key];
+      Object.assign(data, keep);
     }
     if (taskId === LISTING_REPORT) {
       for (const key of Object.keys(data)) if (!["reference", "reason", "note"].includes(key)) delete data[key];
