@@ -81,7 +81,9 @@ export function publicAgentSafe(x: unknown) {
   const a = x && typeof x === "object" ? x as Record<string, unknown> : {};
   const out: Record<string, unknown> = { id: cut(a.id, 20), name: cut(a.name, 120), agency: cut(a.agency, 120), bio: cut(a.bio, 600),
     areas: Array.isArray(a.areas) ? a.areas.slice(0, 8).map(v => cut(v, 40)) : [], verified: a.verified === true,
-    logo: /^https:\/\/res\.cloudinary\.com\//.test(String(a.logo ?? "")) ? cut(a.logo, 400) : "" };
+    logo: /^https:\/\/res\.cloudinary\.com\//.test(String(a.logo ?? "")) ? cut(a.logo, 400) : "",
+    videoViewings: a.videoViewings === true, registeredAgency: a.registeredAgency === true,
+    languages: Array.isArray(a.languages) ? a.languages.slice(0, 10).map(v => cut(v, 20)) : [] };
   if (Array.isArray(a.stories)) out.stories = a.stories.slice(0, 10).map(safePost);
   if (Array.isArray(a.posts)) out.posts = a.posts.slice(0, 30).map(safePost);
   if (Array.isArray(a.listings)) out.listings = a.listings.slice(0, 50);
@@ -103,7 +105,7 @@ export function agentSafeResponse(value: unknown) {
     const a = r.agent as Record<string, unknown>;
     safe.agent = Object.fromEntries(["id", "name", "agency", "email", "phone"].map(k => [k, String(a[k] ?? "").slice(0, 254)]));
   }
-  if (r.profile && typeof r.profile === "object") { const p = publicAgentSafe(r.profile); safe.profile = { bio: p.bio, areas: p.areas, logo: p.logo }; }
+  if (r.profile && typeof r.profile === "object") { const p = publicAgentSafe(r.profile); safe.profile = { bio: p.bio, areas: p.areas, logo: p.logo, videoViewings: p.videoViewings, languages: p.languages }; }
   // Telegram connect: only a t.me start link and two flags reach the browser.
   if (typeof r.link === "string" && /^https:\/\/t\.me\/[A-Za-z0-9_]{5,32}\?start=[A-Za-z0-9_-]{8,64}$/.test(r.link)) safe.link = r.link;
   if (r.telegram && typeof r.telegram === "object") { const t = r.telegram as Record<string, unknown>; safe.telegram = { available: t.available === true, connected: t.connected === true }; }

@@ -111,3 +111,10 @@ Before anything goes out (a post, an email, a page, a bot message), check:
 3. Does it protect private details (no owner contacts, no exact addresses)?
 4. Where money comes up, does it repeat the no-advance-before-visiting rule?
 5. Does it look calm and polished: navy, champagne with white cards, Playfair headings, Plus Jakarta text?
+
+## Agent badges
+
+- "DwellHunt Verified" is a small navy badge with a gold shield and check. Show it once per profile or listing, only for agents DwellHunt approved. It is not a legal or licence guarantee, and must not claim that business registration was checked.
+- "Video viewings", "Specialises in" and languages come only from the agent's own answers in the agent portal.
+- "Registered agency" shows only when the agency is marked registered in the DwellHunt_Agencies sheet.
+- Do not use "Quality Lister" or "Responsive Broker" badges.

@@ -219,6 +219,27 @@ test('an agent profile is public without contact details, and text is cleaned', 
   assert.throws(() => h.c.dhAgentPublic_({ id: 'AG-2611-0099' }), /NOT_FOUND/);
 });
 
+test('video viewings and languages come only from the agent, and "Registered agency" only from the DwellHunt agencies list', () => {
+  const h = approvedAgent();
+  const { session } = signIn(h);
+  let pub = h.c.dhAgentPublic_({ id: 'AG-2611-0001' }).agent;
+  assert.equal(pub.videoViewings, false); assert.deepEqual([...pub.languages], []); assert.equal(pub.registeredAgency, false);
+  h.c.dhAgentProfileSave_({ session, bio: 'x', areas: ['Colombo 05'], videoViewings: true, languages: ['Tamil', 'English', 'Klingon', '<b>'] });
+  pub = h.c.dhAgentPublic_({ id: 'AG-2611-0001' }).agent;
+  assert.equal(pub.videoViewings, true);
+  assert.deepEqual([...pub.languages], ['English', 'Tamil'], 'only listed languages, in a fixed order');
+  assert.equal(pub.registeredAgency, false, 'an agency name typed at sign-up is not enough');
+  const agencies = h.sheets.DwellHunt_Agencies;
+  agencies.rows.push(['LANKA HOMES  realty', 'REA-123', 'pending', '', '']);
+  assert.equal(h.c.dhAgentPublic_({ id: 'AG-2611-0001' }).agent.registeredAgency, false, 'pending is not registered');
+  agencies.rows[1][2] = 'Registered';
+  assert.equal(h.c.dhAgentPublic_({ id: 'AG-2611-0001' }).agent.registeredAgency, true);
+  assert.equal(h.c.dhAgentsPublic_().agents[0].registeredAgency, true);
+  h.c.dhAgentProfileSave_({ session, bio: 'x', areas: [] });
+  pub = h.c.dhAgentPublic_({ id: 'AG-2611-0001' }).agent;
+  assert.equal(pub.videoViewings, false, 'leaving the box unticked turns video viewings off');
+});
+
 test('posts and stories go live at once, the admin gets a Remove button, and stories expire after 24 hours', () => {
   const h = approvedAgent();
   const { session } = signIn(h);
@@ -259,4 +280,27 @@ test('a Contact enquiry from a public profile is emailed to that agent', () => {
   h.c.dhAgentForwardLead_({ name: 'Buyer', email: 'b@example.test', phone: '', propertyId: 'AG-2611-0001', message: 'Do you have villas?', preferredDate: '' }, { priority: 'WARM' }, 'lead9');
   assert.equal(h.mail.length, before + 1);
   assert.match(h.mail.at(-1).subject, /from your DwellHunt profile/); assert.match(h.mail.at(-1).body, /Do you have villas\?/);
+});
+
+test('an old five-column profiles sheet gets the two new headings and keeps its rows; unexpected headings are left alone', () => {
+  const h = approvedAgent();
+  const run = (head: string[]) => {
+    const rows: any[][] = [[...head], ['AG-2611-0001', 'Old bio', 'Colombo 05', '', 'x', '', '']];
+    const s = { ...fakeSheet(), rows, getLastRow: () => rows.length, getRange: (r: number, c: number, nr = 1, nc = 1) => ({
+      getDisplayValues: () => rows.slice(r - 1, r - 1 + nr).map(x => Array.from({ length: nc }, (_, i) => String(x[c - 1 + i] ?? ''))),
+      setValues: (v: any[][]) => v.forEach((x, i) => x.forEach((y, j) => { rows[r - 1 + i][c - 1 + j] = y; })) }) };
+    const other = h.c.sheet;
+    h.c.SpreadsheetApp = { openById: () => ({ getSheetByName: () => s }) }; h.c.cfg = () => 'id';
+    h.c.sheet = (name: string, cols: string[]) => {
+      if (name !== 'DwellHunt_Agent_Profiles') return other(name, cols);
+      if (JSON.stringify(s.getRange(1, 1, 1, cols.length).getDisplayValues()[0]) !== JSON.stringify(cols)) throw Error('SCHEMA_' + name);
+      return s;
+    };
+    try { return { rows, profile: h.c.dhProfileOf_('AG-2611-0001') }; } finally { h.c.sheet = other; }
+  };
+  const old = ['Agent ID', 'Bio', 'Areas', 'Logo URL', 'Updated At'];
+  const done = run(old);
+  assert.deepEqual([...done.rows[0]], [...old, 'Video Viewings', 'Languages']);
+  assert.equal(done.profile.bio, 'Old bio'); assert.equal(done.profile.videoViewings, false);
+  assert.throws(() => run([...old, 'Something else']), /SCHEMA_/);
 });

@@ -4,12 +4,40 @@
  * and the stories strip; agent email and phone are never public, and "Contact" goes through the DwellHunt lead form.
  * Gateway actions: agent_profile_save, agent_post, agent_post_delete (session), agents_public, agent_public (read-only). */
 var DH_PROFILE_SHEET = 'DwellHunt_Agent_Profiles';
-var DH_PROFILE_COLUMNS = ['Agent ID', 'Bio', 'Areas', 'Logo URL', 'Updated At'];
+var DH_PROFILE_COLUMNS = ['Agent ID', 'Bio', 'Areas', 'Logo URL', 'Updated At', 'Video Viewings', 'Languages'];
+var DH_PROFILE_OLD_COLUMNS = 5;
+/** Languages an agent can tick on the profile form; anything else is dropped. */
+var DH_AGENT_LANGUAGES = ['English', 'Sinhala', 'Tamil', 'Hindi', 'Mandarin', 'Arabic', 'Russian', 'German', 'French', 'Japanese'];
+/** Agencies DwellHunt has registered itself (filled in by the DwellHunt team). An agent shows "Registered agency"
+ * only when their agency name matches a row here whose Status is "registered". */
+var DH_AGENCY_SHEET = 'DwellHunt_Agencies';
+var DH_AGENCY_COLUMNS = ['Agency', 'Registration No', 'Status', 'Added At', 'Notes'];
 var DH_POST_SHEET = 'DwellHunt_Agent_Posts';
 var DH_POST_COLUMNS = ['Date', 'Post ID', 'Agent ID', 'Kind', 'Caption', 'Photo URL', 'Listing Ref', 'Status', 'Expires At', 'Review Key', 'Telegram Sent', 'Removed At'];
 var DH_POSTS_PER_DAY = 20, DH_STORY_HOURS = 24;
 
-function dhProfileSheet_() { return sheet(DH_PROFILE_SHEET, DH_PROFILE_COLUMNS); }
+/** Profiles sheet. A sheet made before Video Viewings and Languages existed fails the schema check once; its two new
+ * headings are then added (only when the old headings match and the new cells are empty) and the check runs again. */
+function dhProfileSheet_() {
+  try { return sheet(DH_PROFILE_SHEET, DH_PROFILE_COLUMNS); } catch (e) {
+    if (String(e && e.message) !== 'SCHEMA_' + DH_PROFILE_SHEET) throw e;
+    const s = SpreadsheetApp.openById(cfg('SPREADSHEET_ID')).getSheetByName(DH_PROFILE_SHEET);
+    const head = s.getRange(1, 1, 1, DH_PROFILE_COLUMNS.length).getDisplayValues()[0];
+    const oldOk = DH_PROFILE_COLUMNS.slice(0, DH_PROFILE_OLD_COLUMNS).every((c, k) => head[k] === c);
+    if (!oldOk || !head.slice(DH_PROFILE_OLD_COLUMNS).every(v => v === '')) throw e;
+    s.getRange(1, DH_PROFILE_OLD_COLUMNS + 1, 1, DH_PROFILE_COLUMNS.length - DH_PROFILE_OLD_COLUMNS).setValues([DH_PROFILE_COLUMNS.slice(DH_PROFILE_OLD_COLUMNS)]);
+    return sheet(DH_PROFILE_SHEET, DH_PROFILE_COLUMNS);
+  }
+}
+const dhAgencyKey_ = name => String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** Names of the agencies DwellHunt has registered, as match keys. */
+function dhRegisteredAgencies_() {
+  // A missing or re-headed agencies sheet only hides the badge; it must never break the public agent pages.
+  try {
+    return dhAgentRows_(sheet(DH_AGENCY_SHEET, DH_AGENCY_COLUMNS), DH_AGENCY_COLUMNS)
+      .filter(r => String(r[2]).trim().toLowerCase() === 'registered').map(r => dhAgencyKey_(r[0])).filter(Boolean);
+  } catch (e) { log('', 'AGENCIES_SHEET_UNREADABLE'); return []; }
+}
 function dhPostSheet_() { return sheet(DH_POST_SHEET, DH_POST_COLUMNS); }
 function dhPostCol_(name) { return DH_POST_COLUMNS.indexOf(name); }
 /** Plain text only: no tags, no web links (links in posts are a spam magnet). */
@@ -19,7 +47,9 @@ function dhPublicText_(value, max) {
 }
 function dhProfileOf_(agentId) {
   const r = dhAgentRows_(dhProfileSheet_(), DH_PROFILE_COLUMNS).find(x => x[0] === agentId);
-  return r ? { bio: r[1], areas: r[2] ? r[2].split('|').filter(Boolean) : [], logo: dhOwnerSafeUrl_(r[3]) ? r[3] : '' } : { bio: '', areas: [], logo: '' };
+  return r ? { bio: r[1], areas: r[2] ? r[2].split('|').filter(Boolean) : [], logo: dhOwnerSafeUrl_(r[3]) ? r[3] : '',
+    videoViewings: String(r[5]) === 'yes', languages: r[6] ? String(r[6]).split('|').filter(x => DH_AGENT_LANGUAGES.indexOf(x) >= 0) : [] }
+    : { bio: '', areas: [], logo: '', videoViewings: false, languages: [] };
 }
 
 function dhAgentProfileSave_(p) {
@@ -29,7 +59,9 @@ function dhAgentProfileSave_(p) {
   const logo = p.logo === '' || p.logo == null ? '' : String(p.logo);
   if (logo && !dhOwnerSafeUrl_(logo)) fail('INVALID_REQUEST', 422, ['logo']);
   const s = dhProfileSheet_(), rows = dhAgentRows_(s, DH_PROFILE_COLUMNS), i = rows.findIndex(r => r[0] === agent.id);
-  const values = [agent.id, bio, areas.join('|'), logo, now()].map(safeCell);
+  const video = p.videoViewings === true ? 'yes' : 'no';
+  const languages = DH_AGENT_LANGUAGES.filter(x => Array.isArray(p.languages) && p.languages.indexOf(x) >= 0);
+  const values = [agent.id, bio, areas.join('|'), logo, now(), video, languages.join('|')].map(safeCell);
   if (i < 0) s.appendRow(values); else s.getRange(i + 2, 1, 1, values.length).setValues([values]);
   return { httpStatus: 200, status: 'saved' };
 }
@@ -106,9 +138,11 @@ function dhPublicPosts_(agentId) {
     .reverse().map(r => ({ id: r[col('Post ID')], agentId: r[col('Agent ID')], kind: r[col('Kind')], caption: r[col('Caption')],
       photo: dhOwnerSafeUrl_(r[col('Photo URL')]) ? r[col('Photo URL')] : '', listingRef: r[col('Listing Ref')], at: r[col('Date')], expiresAt: r[col('Expires At')] }));
 }
-function dhPublicAgent_(r, profile) {
+function dhPublicAgent_(r, profile, registered) {
   const c = dhAgentCol_;
-  return { id: r[c('Agent ID')], name: r[c('Name')], agency: r[c('Agency')], bio: profile.bio, areas: profile.areas, logo: profile.logo, verified: true };
+  return { id: r[c('Agent ID')], name: r[c('Name')], agency: r[c('Agency')], bio: profile.bio, areas: profile.areas, logo: profile.logo, verified: true,
+    videoViewings: profile.videoViewings === true, languages: profile.languages || [],
+    registeredAgency: (registered || []).indexOf(dhAgencyKey_(r[c('Agency')])) >= 0 };
 }
 /** Directory and stories strip: approved agents with their latest stories. */
 function dhAgentsPublic_() {
@@ -116,8 +150,9 @@ function dhAgentsPublic_() {
   const ids = agents.map(r => r[dhAgentCol_('Agent ID')]);
   const posts = dhPublicPosts_('').filter(x => ids.indexOf(x.agentId) >= 0);
   const live = dhOwnerListingsPublic_().listings;
+  const registered = dhRegisteredAgencies_();
   return { httpStatus: 200, agents: agents.map(r => {
-    const a = dhPublicAgent_(r, dhProfileOf_(r[dhAgentCol_('Agent ID')]));
+    const a = dhPublicAgent_(r, dhProfileOf_(r[dhAgentCol_('Agent ID')]), registered);
     a.listingCount = live.filter(l => l.agentId === a.id).length;
     a.stories = posts.filter(x => x.agentId === a.id && x.kind === 'story').slice(0, 10);
     return a;
@@ -128,7 +163,7 @@ function dhAgentPublic_(p) {
   const id = clean(p.id, 20);
   const r = dhAgentRows_(dhAgentSheet_(), DH_AGENT_COLUMNS).find(x => x[dhAgentCol_('Agent ID')] === id && x[dhAgentCol_('Status')] === 'approved');
   if (!r) fail('NOT_FOUND', 404);
-  const a = dhPublicAgent_(r, dhProfileOf_(id)), posts = dhPublicPosts_(id);
+  const a = dhPublicAgent_(r, dhProfileOf_(id), dhRegisteredAgencies_()), posts = dhPublicPosts_(id);
   a.stories = posts.filter(x => x.kind === 'story').slice(0, 10);
   a.posts = posts.filter(x => x.kind === 'post').slice(0, 30);
   a.listings = dhOwnerListingsPublic_().listings.filter(l => l.agentId === id);
