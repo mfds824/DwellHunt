@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
 
 const read = (f: string) => readFileSync(new URL('../apps-script/' + f, import.meta.url), 'utf8');
-const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs', 'OwnerAvailability.gs', 'ViewingRequests.gs', 'ViewingApproval.gs', 'ViewingConfirm.gs', 'ViewingReminders.gs', 'ViewingFeedback.gs'].map(read).join('\n');
+const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs', 'OwnerAvailability.gs', 'ViewingRequests.gs', 'ViewingApproval.gs', 'ViewingConfirm.gs', 'ViewingReminders.gs', 'ViewingFeedback.gs', 'AdminListings.gs'].map(read).join('\n');
 const ADMIN = '8394706632', OWNER = '5550001', AGENT = '6660001', STRANGER = '7770002';
 const BOT_NAMES: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'DwellHuntViewingStagingBot', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'DwellHuntOwnersBot', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'DwellHuntAgentsBot' };
 const TOKEN_BOT: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'admin', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'owner', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'agent' };
@@ -597,4 +597,25 @@ test('/vrdemo sends every remaining step of a confirmed viewing now, then the af
   at(h, Date.UTC(2026, 10, 27, 9, 6)); h.c.dhVrTick_();
   assert.equal(h.mail.length, after);
   assert.match(h.c.DH_ADMIN_HELP_, /\/vrdemo/);
+});
+
+test('/deletelisting asks first, then permanently removes the listing, its Owners-bot connection and its times', () => {
+  const h: any = harness(); h.store.OWNER_AVAILABILITY_LIVE = 'on'; at(h, WED);
+  // The test sheets gain deleteRow (row numbers are 1-based, header is row 1).
+  const withDelete = (s: any) => { s.deleteRow = (n: number) => { s.rows.splice(n - 1, 1); }; return s; };
+  const keep = videoListing(h), gone = videoListing(h);
+  bot(h, 'owner', msg(OWNER, '/times'));
+  Object.values(h.sheets).forEach(withDelete);
+  const refs = () => h.sheets.DwellHunt_Owner_Listings.rows.slice(1).map((r: any[]) => r[h.c.DH_OWNER_COLUMNS.indexOf('Reference')]);
+  assert.equal(h.c.dhAdminCommand_('/deletelisting ' + gone).status, 'admin_delete_asked');
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Delete OL-\d{4}-\d{4} permanently\?[\s\S]*cannot be undone[\s\S]*confirm/);
+  assert.ok(refs().includes(gone), 'nothing deleted without confirm');
+  assert.equal(h.c.dhAdminCommand_('/deletelisting ' + gone + ' confirm').status, 'admin_listing_deleted');
+  assert.deepEqual(refs(), [keep]);
+  const tgRefs = h.sheets.DwellHunt_Owner_Telegram.rows.slice(1).map((r: any[]) => r[h.c.DH_OWNER_TG_COLUMNS.indexOf('Reference')]);
+  assert.ok(!tgRefs.includes(gone) && tgRefs.includes(keep));
+  assert.ok(!h.sheets.DwellHunt_Owner_Availability.rows.slice(1).some((r: any[]) => r[0] === gone));
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Deleted OL-\d{4}-\d{4}[\s\S]*1 Telegram connection/);
+  assert.equal(h.c.dhAdminCommand_('/deletelisting ' + gone).status, 'admin_not_found');
+  assert.match(h.c.DH_ADMIN_HELP_, /\/deletelisting/);
 });
