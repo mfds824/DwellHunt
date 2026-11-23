@@ -58,19 +58,19 @@ Write the way a calm, experienced local agent talks to a client they respect.
 
 ## Look
 
-### Colours
+### Colours (navy and white, from 24 Nov 2026)
 
 | Role | Colour | Hex |
 |---|---|---|
-| Main brand colour (buttons, headings, logo) | Deep green | `#064e3b` |
-| Accent (links, highlights, success) | Emerald | `#047857` |
-| Text | Ink green-black | `#17372c` |
-| Secondary text | Muted green-grey | `#50665a` |
-| Lines and borders | Soft sage | `#d8e1da` |
-| Backgrounds | Off-white | `#f7f8f5` |
+| Main brand colour (buttons, headings, logo) | Deep navy | `#0b2a4a` |
+| Accent (links, highlights, selected items) | Bright blue | `#1d6fd8` |
+| Text | Navy ink | `#0f1e33` |
+| Secondary text | Slate blue-grey | `#4a5b70` |
+| Lines and borders | Soft blue-grey | `#d6e0ec` |
+| Backgrounds | Blue-white | `#f5f8fc` |
 | Cards | White | `#ffffff` |
 
-Rules: deep green carries the brand; emerald is for small highlights only. Keep plenty of off-white space. No bright reds or neon colours, except red for real errors.
+Rules: navy carries the brand and white keeps it clean; bright blue is for small highlights only. Keep plenty of white space. No greens (the old palette), bright reds or neon colours, except red for real errors. On the website, `brand-blue.css` holds the shared colour scale.
 
 ### Fonts
 
@@ -80,7 +80,7 @@ Rules: deep green carries the brand; emerald is for small highlights only. Keep 
 
 ### Logo
 
-- A **white house outline on a deep-green rounded square**, with **DwellHunt** in bold beside it ("Dwell" in deep green, "Hunt" in emerald on light backgrounds).
+- A **white house outline on a navy rounded square**, with **DwellHunt** in bold beside it ("Dwell" in navy, "Hunt" in bright blue on light backgrounds).
 - Keep clear space around it of at least the height of the house icon.
 - Don't stretch it, recolour it, add shadows or place it on busy photos.
 - **Powered by Ophiola:** a small badge next to the logo on the website and in the footer, never larger than the logo text.
@@ -109,4 +109,4 @@ Before anything goes out (a post, an email, a page, a bot message), check:
 2. Does it avoid hype, pressure and guarantees?
 3. Does it protect private details (no owner contacts, no exact addresses)?
 4. Where money comes up, does it repeat the no-advance-before-visiting rule?
-5. Does it look calm and polished: deep green, off-white, Playfair headings, Plus Jakarta text?
+5. Does it look calm and polished: navy, white, Playfair headings, Plus Jakarta text?

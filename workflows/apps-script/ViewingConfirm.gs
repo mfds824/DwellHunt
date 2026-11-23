@@ -66,7 +66,7 @@ function dhVrConfirmEmail_(r, listing, uri) {
       'Request: ' + id, '', 'DwellHunt'].join('\n');
     const html = '<p>Hi ' + esc(dhVrFirstName_(r)) + ',</p><p>Your video viewing of <b>' + esc(listing.title) + '</b> is confirmed.</p>' +
       '<p><b>When:</b> ' + esc(when) + ' (30 minutes)</p>' +
-      '<p><a href="' + esc(uri) + '" style="display:inline-block;background:#064e3b;color:#fff;padding:10px 18px;border-radius:999px;text-decoration:none;font-weight:bold">Join the video call</a>' +
+      '<p><a href="' + esc(uri) + '" style="display:inline-block;background:#0b2a4a;color:#fff;padding:10px 18px;border-radius:999px;text-decoration:none;font-weight:bold">Join the video call</a>' +
       ' &nbsp; <a href="' + esc(calendar) + '">Add to calendar</a></p>' +
       '<p>The link opens in your browser or the Google Meet app. You do not need a Google account, and you will not need to be let in. Join a few minutes early; the owner will walk you through the home.</p>' +
       '<p>Please remember:</p><ul><li>Do not record the call.</li><li>Never pay an advance or deposit before you or someone you trust has visited in person and a lawyer has checked the deed. DwellHunt never asks for one.</li></ul>' +
