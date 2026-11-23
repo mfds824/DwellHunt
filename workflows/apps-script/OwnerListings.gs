@@ -77,6 +77,16 @@ function dhOwnerPublicListing_(input, owner, privateLocation) {
   return out;
 }
 
+/** Next free number for this month. Counts up from the highest number used, not from the number of rows, so numbers of
+ * permanently deleted listings are never given out again (the log still names recently deleted ones). */
+function dhOwnerNextNumber_(prefix, references) {
+  let seen = references;
+  try {
+    const l = sheet('DH_Viewing_Log', ['timestamp', 'booking_id', 'code']);
+    if (l.getLastRow() > 1) seen = seen.concat(l.getRange(2, 2, l.getLastRow() - 1, 1).getDisplayValues().map(r => String(r[0])));
+  } catch (e) { /* the listing rows alone are enough */ }
+  return seen.reduce((max, r) => r.indexOf(prefix) === 0 && /^\d{4}$/.test(r.slice(prefix.length)) ? Math.max(max, Number(r.slice(prefix.length))) : max, 0) + 1;
+}
 /** agent (optional) is a verified, signed-in agent from Agents.gs; their listings join the same review queue. */
 function dhOwnerListing_(p, agent) {
   const owner = p.owner || {}, sel = p.selection || {}, conf = p.confirmations || {}, loc = p.privateLocation || {};
@@ -108,7 +118,7 @@ function dhOwnerListing_(p, agent) {
   if (mine.filter(r => Date.parse(r[col('Date')]) > Date.now() - 86400000).length >= (agent ? 20 : 3)) fail('RATE_LIMITED', 429);
 
   const at = now(), month = Utilities.formatDate(new Date(), 'Asia/Colombo', 'yyMM');
-  const sequence = rows.filter(r => r[col('Reference')].indexOf('OL-' + month + '-') === 0).length + 1;
+  const sequence = dhOwnerNextNumber_('OL-' + month + '-', rows.map(r => r[col('Reference')]));
   const reference = 'OL-' + month + '-' + ('000' + sequence).slice(-4);
   const key = Utilities.getUuid().replace(/-/g, '').slice(0, 12);
   const record = {
@@ -199,13 +209,28 @@ function dhOwnerDateText_(iso) { try { return Utilities.formatDate(new Date(iso)
 /** Review buttons on the admin alert: p publish, c ask for changes, r reject, n renew, x close (rented/sold), s status,
  * h hide after a report, u restore a hidden listing, k keep a reported listing live (no change). */
 function dhOwnerAction_(q) {
-  const parts = String(q.data || '').split('|'), reference = parts[1], key = parts[2], op = parts[3];
+  const parts = String(q.data || '').split('|'), key = parts[2], op = parts[3];
+  const asked = parts[1];
   const chat = String(dhLeadChat_()), fromChat = q.message && q.message.chat ? String(q.message.chat.id) : '';
   if (fromChat !== chat || (Number(chat) > 0 && String(q.from && q.from.id) !== chat)) fail('UNAUTHORIZED_AGENT', 403);
   const s = dhOwnerSheet_(), col = dhOwnerCol_, rows = dhOwnerRows_(s);
-  const index = rows.findIndex(r => r[col('Reference')] === reference);
-  if (index < 0 || !rows[index][col('Review Key')] || !equal(key, rows[index][col('Review Key')])) fail('UNAUTHORIZED_AGENT', 403);
-  const current = rows[index][col('Status')];
+  const index = rows.findIndex(r => r[col('Reference')] === asked);
+  if (index < 0 || !rows[index][col('Review Key')] || !equal(key, rows[index][col('Review Key')])) {
+    // A listing that was given a number already in use (after a permanent deletion) sits below the older one. Its own
+    // review key proves which row the button belongs to; it gets a fresh number, then the button works as usual.
+    const dup = index < 0 ? -1 : rows.findIndex((r, i) => i > index && r[col('Reference')] === asked && r[col('Review Key')] &&
+      equal(key, r[col('Review Key')]) && ['pending review', 'changes requested'].indexOf(r[col('Status')]) >= 0);
+    if (dup < 0) fail('UNAUTHORIZED_AGENT', 403);
+    const prefix = asked.slice(0, 8), fresh = prefix + ('000' + dhOwnerNextNumber_(prefix, rows.map(r => r[col('Reference')]))).slice(-4);
+    s.getRange(dup + 2, col('Reference') + 1).setValue(fresh);
+    s.getRange(dup + 2, col('Notes') + 1).setValue((rows[dup][col('Notes')] ? rows[dup][col('Notes')] + '\n' : '') + now() + ' renumbered from ' + asked);
+    log(fresh, 'LISTING_RENUMBERED');
+    dhAdminSend_('🔢 The listing <b>' + dhLeadHtml_(rows[dup][col('Title')]) + '</b> shared the number ' + dhLeadHtml_(asked) + ' with an older one. Its number is now <b>' + dhLeadHtml_(fresh) + '</b>.');
+    return dhOwnerActionRun_(q, fresh, key, op, fromChat, rows[dup][col('Status')]);
+  }
+  return dhOwnerActionRun_(q, asked, key, op, fromChat, rows[index][col('Status')]);
+}
+function dhOwnerActionRun_(q, reference, key, op, fromChat, current) {
   if (op === 's') { ack(q, 'Status: ' + current); return { ignored: true }; }
   if (op === 'k') {
     try { tg('editMessageReplyMarkup', { chat_id: fromChat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [[{ text: '👍 Kept live', callback_data: 'O|' + reference + '|' + key + '|s' }]] } }); }
