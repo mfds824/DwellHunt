@@ -40,9 +40,14 @@ function dhOwnerPublicListing_(input, owner, privateLocation) {
   const hidden = [owner.name, owner.email, owner.phone, owner.phone.replace(/^\+94/, '0'), privateLocation.unit,
     p.location && p.location.address ? '' : privateLocation.street, p.location && p.location.building ? '' : privateLocation.building]
     .map(v => String(v || '').trim()).filter(v => v.length >= 3);
+  const words = [owner.name, privateLocation.unit].map(v => String(v || '').trim().toLowerCase());
   const scrub = (value, max) => {
     let t = clean(String(value == null ? '' : value).replace(/\r\n/g, '\n'), max).replace(/[<>]/g, '');
-    hidden.forEach(h => { t = t.replace(new RegExp(h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '[private detail omitted]'); });
+    hidden.forEach(h => {
+      const pattern = h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      // Names and units match as whole words, so an owner called Ann does not hide part of "Annex".
+      t = t.replace(words.indexOf(h.toLowerCase()) >= 0 ? new RegExp('(?<![\\p{L}\\p{N}])' + pattern + '(?![\\p{L}\\p{N}])', 'giu') : new RegExp(pattern, 'gi'), '[private detail omitted]');
+    });
     return t;
   };
   const multiline = (value, max) => scrub(String(value == null ? '' : value).replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' '), max);

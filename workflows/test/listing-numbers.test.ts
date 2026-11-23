@@ -47,3 +47,16 @@ test('approving a listing with a duplicate number renumbers only that listing, a
   assert.deepEqual(emails, [['OL-2611-0006', 'agent_published']]);
   assert.match(sent[0], /0006/); assert.match(rows[2][at('Notes')], /renumbered from OL-2611-0004/);
 });
+
+test('the privacy filter hides a name or unit as a whole word only, and still hides contact details anywhere', () => {
+  const c: any = { Utilities: {} };
+  runInNewContext(source, c);
+  const title = (t: string, name: string, unit = '') => c.dhOwnerPublicListing_({ title: t, location: {}, photos: [] }, { name, email: 'a@x.test', phone: '+94771234567' },
+    { unit, street: '12 Lake Rd', building: '' }).title;
+  assert.equal(title('Annex in Kandy', 'Ann'), 'Annex in Kandy');
+  assert.equal(title('Studio Apartment', 'Studio A'), 'Studio Apartment');
+  assert.equal(title('Flat of Ann, Kandy', 'ann'), 'Flat of [private detail omitted], Kandy');
+  assert.equal(title('Unit 12-B flat', 'Kamal', '12-B'), 'Unit [private detail omitted] flat');
+  assert.equal(title('Tower 112-BX', 'Kamal', '12-B'), 'Tower 112-BX');
+  assert.equal(title('Call 0771234567 or a@x.test at 12 Lake Rd', 'J. (Jo) Silva'), 'Call [private detail omitted] or [private detail omitted] at [private detail omitted]');
+});
