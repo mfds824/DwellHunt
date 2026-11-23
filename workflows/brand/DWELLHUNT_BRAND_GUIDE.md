@@ -58,7 +58,7 @@ Write the way a calm, experienced local agent talks to a client they respect.
 
 ## Look
 
-### Colours (navy and white, from 24 Nov 2026)
+### Colours (navy with soft champagne, from 24 Nov 2026)
 
 | Role | Colour | Hex |
 |---|---|---|
@@ -67,10 +67,11 @@ Write the way a calm, experienced local agent talks to a client they respect.
 | Text | Navy ink | `#0f1e33` |
 | Secondary text | Slate blue-grey | `#4a5b70` |
 | Lines and borders | Soft blue-grey | `#d6e0ec` |
-| Backgrounds | Blue-white | `#f5f8fc` |
-| Cards | White | `#ffffff` |
+| Page background | Soft champagne (pale gold) | `#f6efe0` |
+| Cards and form fields | White | `#ffffff` |
+| Gold details (badges, dividers, small accents) | Gold | `#c9a24d` |
 
-Rules: navy carries the brand and white keeps it clean; bright blue is for small highlights only. Keep plenty of white space. No greens (the old palette), bright reds or neon colours, except red for real errors. On the website, `brand-blue.css` holds the shared colour scale.
+Rules: navy carries the brand; pages sit on soft champagne with white cards, so text is always on white or pale gold. Bright blue and gold are for small highlights only, never behind small text. Keep plenty of space. No greens (the old palette), bright reds or neon colours, except red for real errors. On the website, `brand-blue.css` holds the shared colour scale.
 
 ### Fonts
 
@@ -109,4 +110,4 @@ Before anything goes out (a post, an email, a page, a bot message), check:
 2. Does it avoid hype, pressure and guarantees?
 3. Does it protect private details (no owner contacts, no exact addresses)?
 4. Where money comes up, does it repeat the no-advance-before-visiting rule?
-5. Does it look calm and polished: navy, white, Playfair headings, Plus Jakarta text?
+5. Does it look calm and polished: navy, champagne with white cards, Playfair headings, Plus Jakarta text?
