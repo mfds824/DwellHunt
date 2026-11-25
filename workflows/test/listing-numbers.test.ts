@@ -60,3 +60,11 @@ test('the privacy filter hides a name or unit as a whole word only, and still hi
   assert.equal(title('Tower 112-BX', 'Kamal', '12-B'), 'Tower 112-BX');
   assert.equal(title('Call 0771234567 or a@x.test at 12 Lake Rd', 'J. (Jo) Silva'), 'Call [private detail omitted] or [private detail omitted] at [private detail omitted]');
 });
+
+test('a listing keeps only a known view', () => {
+  const c: any = { Utilities: {} };
+  runInNewContext(source, c);
+  const pub = (view: unknown) => c.dhOwnerPublicListing_({ title: 'Flat', location: {}, photos: [], view }, { name: 'A', email: 'a@x.test', phone: '+94771234567' }, {}).view;
+  assert.equal(pub('sea'), 'sea'); assert.equal(pub('golf'), 'golf');
+  assert.equal(pub('<b>ocean</b>'), undefined); assert.equal(pub(undefined), undefined);
+});

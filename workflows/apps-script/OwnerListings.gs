@@ -80,6 +80,7 @@ function dhOwnerPublicListing_(input, owner, privateLocation) {
     'annexPosition', 'separateEntrance', 'kitchenType', 'ownerOnPremises', 'saleScope']
     .forEach(k => { if (p[k] !== undefined) out[k] = scrub(p[k], 40); });
   ['negotiable', 'balcony', 'garden', 'pool', 'maintenanceIncluded'].forEach(k => { if (p[k] !== undefined) out[k] = bool(p[k]); });
+  if (['sea', 'lake', 'city', 'golf', 'garden', 'pool', 'mountain', 'paddy'].indexOf(p.view) >= 0) out.view = p.view;
   // A private owner may offer video viewings that they host themselves (only ever true; absent means in person only).
   if (p.videoViewing === true) out.videoViewing = true;
   ['sharedFacilities', 'tenantTypes', 'includedUtilities'].forEach(k => { if (p[k] !== undefined) out[k] = list(p[k], 12); });
