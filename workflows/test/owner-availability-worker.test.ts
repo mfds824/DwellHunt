@@ -21,17 +21,20 @@ function stub(reply: unknown) {
 
 test("availabilityRequest accepts only a listing, week, 64-character key, known action and well-formed slots", () => {
   const ok = { reference: "OL-2611-0001", week: "2026-11-30", key: KEY, op: "save", slots: ["0-0800", "6-1930"], extra: "dropped" };
-  assert.deepEqual(availabilityRequest(ok), { reference: "OL-2611-0001", week: "2026-11-30", key: KEY, op: "save", slots: ["0-0800", "6-1930"] });
+  assert.deepEqual(availabilityRequest(ok), { reference: "OL-2611-0001", week: "2026-11-30", key: KEY, op: "save", slots: ["0-0800", "6-1930"], visitSlots: [] });
+  assert.deepEqual(availabilityRequest({ ...ok, visitSlots: ["0-0800", "6-1900"] })?.visitSlots, ["0-0800", "6-1900"], "in-person visits on the hour");
   assert.deepEqual(availabilityRequest({ ...ok, op: "get" }), { reference: "OL-2611-0001", week: "2026-11-30", key: KEY, op: "get" });
   for (const bad of [{ ...ok, key: "short" }, { ...ok, reference: "AG-2611-0001" }, { ...ok, op: "delete" }, { ...ok, week: "next" },
-    { ...ok, slots: ["7-0900"] }, { ...ok, slots: ["0-2000"] }, { ...ok, slots: ["0-0745"] }, { ...ok, slots: "0-0900" }])
+    { ...ok, slots: ["7-0900"] }, { ...ok, slots: ["0-2000"] }, { ...ok, slots: ["0-0745"] }, { ...ok, slots: "0-0900" },
+    { ...ok, visitSlots: ["0-0830"] }, { ...ok, visitSlots: ["0-2000"] }, { ...ok, visitSlots: "0-0900" }])
     assert.equal(availabilityRequest(bad), null, JSON.stringify(bad));
 });
 
 test("availabilitySafe passes only the page's fields", () => {
   assert.deepEqual(availabilitySafe({ ok: true, httpStatus: 200, status: "saved", title: "Flat", week: "2026-11-30", slots: ["0-0900", "bad", 5],
-    paused: false, lastWeek: 3, editable: true, key: "secret", chat: "123" }),
-    { ok: true, httpStatus: 200, status: "saved", title: "Flat", week: "2026-11-30", slots: ["0-0900"], paused: false, lastWeek: 3, editable: true });
+    visitSlots: ["1-1000", "1-1030", "x"], video: true, paused: false, lastWeek: 3, editable: true, key: "secret", chat: "123" }),
+    { ok: true, httpStatus: 200, status: "saved", title: "Flat", week: "2026-11-30", slots: ["0-0900"], visitSlots: ["1-1000"], video: true,
+      paused: false, lastWeek: 3, editable: true });
   assert.deepEqual(availabilitySafe({ ok: false, httpStatus: 403, code: "LINK_INVALID", title: "x" }), { ok: false, httpStatus: 403, code: "LINK_INVALID" });
 });
 
@@ -73,12 +76,13 @@ test("the cron calls the availability schedule only when OWNER_AVAILABILITY_SCHE
 test("free times: GET only, a listing reference, and only well-formed UTC half-hours reach the page", async () => {
   const original = globalThis.fetch;
   try {
-    const calls = stub({ ok: true, httpStatus: 200, slots: ["2026-11-26T03:30:00Z", "2026-11-26T03:45:00Z", "nonsense", 7], secret: "x" });
+    const calls = stub({ ok: true, httpStatus: 200, slots: ["2026-11-26T03:30:00Z", "2026-11-26T03:45:00Z", "nonsense", 7],
+      visitSlots: ["2026-11-27T08:30:00Z", "bad"], secret: "x" });
     const get = (ref: string) => worker.fetch(new Request("https://api.example.test/api/dwellhunt/owner-slots?ref=" + ref, { headers: { Origin: env.WEBSITE_ORIGIN } }), env);
     assert.equal((await get("bad")).status, 404);
     assert.equal(calls.length, 0);
     const res = await get("OL-2611-0001");
-    assert.deepEqual(await res.json(), { ok: true, slots: ["2026-11-26T03:30:00Z"] });
+    assert.deepEqual(await res.json(), { ok: true, slots: ["2026-11-26T03:30:00Z"], visitSlots: ["2026-11-27T08:30:00Z"] });
     assert.equal(res.headers.get("Cache-Control"), "public, max-age=60");
     assert.deepEqual([calls[0].action, calls[0].payload], ["owner_slots_public", { reference: "OL-2611-0001" }]);
   } finally { globalThis.fetch = original; }
@@ -119,7 +123,7 @@ test("the manage route takes only a request id, a 64-character key and get/cance
     assert.equal(calls.length, 0);
     const res = await worker.fetch(post2({ id: "VR-2611-0001", key: KEY, op: "get", extra: 1 }), env);
     assert.deepEqual(await res.json(), { ok: true, httpStatus: 200, status: "approved", title: "Flat", reference: "OL-2611-0001", slot: "2026-11-27T08:30:00Z",
-      zone: "Asia/Dubai", meet: "https://meet.google.com/abc-defg-hij", canCancel: true, canFeedback: false, feedbackDone: false });
+      zone: "Asia/Dubai", meet: "https://meet.google.com/abc-defg-hij", canCancel: true, canFeedback: false, feedbackDone: false, kind: "video", address: "" });
     assert.deepEqual([calls[0].action, calls[0].payload], ["viewing_manage", { id: "VR-2611-0001", key: KEY, op: "get" }]);
   } finally { globalThis.fetch = original; }
 });
@@ -132,4 +136,19 @@ test("feedback through the manage route: only the four known boxes, a short note
   assert.equal(manageRequest({ ...base, ticks: ["shown", "hacked"] }), null);
   assert.equal(manageRequest({ ...base, ticks: ["shown", "clear", "interested", "visit", "shown"] }), null);
   assert.equal(manageRequest({ ...base, ticks: [], comment: 5 }), null);
+});
+
+test("a visit's manage page gets the kind and the owner's address; a video viewing never gets an address", async () => {
+  const original = globalThis.fetch;
+  try {
+    const post2 = (body: unknown) => new Request("https://api.example.test/api/dwellhunt/viewing-manage", {
+      method: "POST", headers: { Origin: "https://mfds824.github.io", "Content-Type": "text/plain" }, body: JSON.stringify(body) });
+    stub({ ok: true, httpStatus: 200, status: "approved", title: "Flat", reference: "OL-2611-0001", slot: "2026-11-27T08:30:00Z", zone: "Asia/Colombo",
+      kind: "visit", address: "No 12, Lake Road", meet: "https://evil.example.test" });
+    const visit: any = await (await worker.fetch(post2({ id: "VR-2611-0001", key: KEY, op: "get" }), env)).json();
+    assert.deepEqual([visit.kind, visit.address, visit.meet], ["visit", "No 12, Lake Road", ""]);
+    stub({ ok: true, httpStatus: 200, status: "approved", kind: "video", address: "should not pass" });
+    const video: any = await (await worker.fetch(post2({ id: "VR-2611-0001", key: KEY, op: "get" }), env)).json();
+    assert.deepEqual([video.kind, video.address], ["video", ""]);
+  } finally { globalThis.fetch = original; }
 });

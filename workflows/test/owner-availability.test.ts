@@ -118,26 +118,28 @@ test('availability stays off in Production until OWNER_AVAILABILITY_LIVE is on',
   assert.equal(h.sheets.DwellHunt_Owner_Availability, undefined, 'nothing written');
 });
 
-test('Sunday from 18:00 each video-viewing owner gets one link for next week; Monday 12:30 one reminder if they did nothing', () => {
+test('Sunday from 18:00 each connected owner gets one link for next week; Monday 12:30 one reminder if they did nothing', () => {
   const h = harness(); h.store.OWNER_AVAILABILITY_LIVE = 'on';
   const ref = videoListing(h);
-  videoListing(h, false); // a listing without video viewings gets nothing
+  const inPersonOnly = videoListing(h, false); // a listing without video viewings gets the link for in-person visits
   at(h, SUN_1700);
   assert.equal(h.c.dhAvailTick_().processed, 0, 'not before 18:00');
   at(h, SUN_1805);
   const before = h.messages(OWNER, 'owner').length;
-  assert.equal(h.c.dhAvailTick_().processed, 1);
+  assert.equal(h.c.dhAvailTick_().processed, 2);
   assert.equal(h.c.dhAvailTick_().processed, 0, 'only once');
-  assert.equal(h.messages(OWNER, 'owner').length, before + 1);
-  const invite = lastOwner(h);
-  assert.match(invite.text, /Video viewing times for next week[\s\S]*Mon 30 Nov to Sun 6 Dec[\s\S]*you approve every request/);
+  assert.equal(h.messages(OWNER, 'owner').length, before + 2);
+  const invites = h.messages(OWNER, 'owner').slice(-2);
+  const invite = invites.find((m: any) => link(m)[1] === ref)!, visitsOnly = invites.find((m: any) => link(m)[1] === inPersonOnly)!;
+  assert.match(invite.text, /Viewing times for next week[\s\S]*Mon 30 Nov to Sun 6 Dec[\s\S]*1-hour in-person visits and 30-minute video calls[\s\S]*you approve every request/);
+  assert.match(visitsOnly.text, /Choose 1-hour in-person visits\./);
   const [, r, w] = link(invite);
   assert.deepEqual([r, w], [ref, '2026-11-30']);
   assert.match(invite.reply_markup.inline_keyboard[0][0].web_app.url, /^https:\/\/site\.example\.test\/owner-availability\.html\?r=/, 'opens as a Telegram Mini App');
   assert.deepEqual(buttons(invite), ['🗓 Choose my times', '⏸ Pause this week'], 'no "same as last week" without last week');
   at(h, MON_1235);
-  assert.equal(h.c.dhAvailTick_().processed, 1);
-  assert.match(lastOwner(h).text, /Reminder: choose your video viewing times[\s\S]*Until you choose, buyers cannot book/);
+  assert.equal(h.c.dhAvailTick_().processed, 2);
+  assert.match(lastOwner(h).text, /Reminder: choose your viewing times[\s\S]*Until you choose, buyers cannot book/);
   assert.equal(h.c.dhAvailTick_().processed, 0, 'one reminder only');
 });
 
@@ -198,8 +200,9 @@ test('"Same as last week" and "Pause this week" buttons work only in the owner\'
 test('the admin /times command checks the listing and can send next week\'s link', () => {
   const h = harness(); h.store.OWNER_AVAILABILITY_LIVE = 'on'; at(h, WED);
   const noVideo = videoListing(h, false);
-  h.c.dhAdminCommand_('/times ' + noVideo);
-  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /cannot take video viewing times/);
+  assert.equal(h.c.dhAdminCommand_('/times ' + noVideo).status, 'admin_availability_sent', 'in-person visits need no video viewings');
+  h.c.dhAdminCommand_('/times OL-2611-0099');
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /cannot take viewing times/);
   const ref = videoListing(h);
   assert.equal(h.c.dhAdminCommand_('/times ' + ref + ' next').status, 'admin_availability_sent');
   assert.equal(link(lastOwner(h))[2], '2026-11-30');
@@ -558,7 +561,7 @@ test('a pilot list in OWNER_AVAILABILITY_LIVE opens video viewings for those lis
   assert.equal(link(lastOwner(h))[1], pilot);
   assert.equal(h.c.dhAvailListing_(other), null);
   h.c.dhAdminCommand_('/times ' + other);
-  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /cannot take video viewing times/);
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /cannot take viewing times/);
   assert.deepEqual([...h.c.dhVrSlotsPublic_({ reference: other }).slots], []);
   h.store.OWNER_AVAILABILITY_LIVE = 'off';
   assert.equal(h.c.dhAvailTick_().status, 'availability_off');
@@ -618,4 +621,124 @@ test('/deletelisting asks first, then permanently removes the listing, its Owner
   assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Deleted OL-\d{4}-\d{4}[\s\S]*1 Telegram connection/);
   assert.equal(h.c.dhAdminCommand_('/deletelisting ' + gone).status, 'admin_not_found');
   assert.match(h.c.DH_ADMIN_HELP_, /\/deletelisting/);
+});
+
+// --- In-person visits (1 hour), on the same weekly link as video calls ---
+function withVisits(h: any) {
+  const ref = withTimes(h);
+  bot(h, 'owner', msg(OWNER, '/times'));
+  const [, , week, key] = link(lastOwner(h));
+  const saved = h.c.dhAvailPage_({ reference: ref, week, key, op: 'save', slots: ['2-1200', '3-0900', '4-1400'],
+    visitSlots: ['3-0900', '4-1400', '5-1000', '5-1030', '4-2000'] });
+  return { ref, week, key, saved };
+}
+const FRI_1400 = '2026-11-27T08:30:00Z', THU_0900 = '2026-11-26T03:30:00Z', SAT_1000 = '2026-11-28T04:30:00Z';
+const visitRequest = (ref: string, extra: Record<string, any> = {}) => request(ref, { kind: 'visit', slot: FRI_1400, ...extra });
+const rowOf = (h: any, id: string) => {
+  const rows = h.sheets.DwellHunt_Viewing_Requests.rows, cols = h.c.DH_VR_COLUMNS, r = rows.find((x: any[]) => x[0] === id);
+  return (k: string) => r[cols.indexOf(k)];
+};
+
+test('owners save 1-hour in-person visits on the same link; listings without video calls save visits only', () => {
+  const h = harness();
+  const { ref, week, key, saved } = withVisits(h);
+  assert.deepEqual([...saved.visitSlots], ['3-0900', '4-1400', '5-1000'], 'on the hour, 08:00 to 19:00 starts');
+  assert.equal(saved.video, true);
+  assert.match(lastOwner(h).text, /Saved: 3 video times \(Wed 1, Thu 1, Fri 1\) and 3 in-person visits \(Thu 1, Fri 1, Sat 1\)/);
+  const got = h.c.dhAvailPage_({ reference: ref, week, key, op: 'get' });
+  assert.deepEqual([[...got.slots], [...got.visitSlots]], [['2-1200', '3-0900', '4-1400'], ['3-0900', '4-1400', '5-1000']]);
+  // A listing without video calls: video times are ignored, visits are kept.
+  const plain = videoListing(h, false);
+  bot(h, 'owner', msg(OWNER, '/times'));
+  const m = h.messages(OWNER, 'owner').filter((x: any) => x.reply_markup && x.reply_markup.inline_keyboard && x.reply_markup.inline_keyboard[0][0].web_app && link(x)[1] === plain).at(-1);
+  const [, , w2, k2] = link(m);
+  const s2 = h.c.dhAvailPage_({ reference: plain, week: w2, key: k2, op: 'save', slots: ['3-0900'], visitSlots: ['5-1000'] });
+  assert.deepEqual([[...s2.slots], [...s2.visitSlots], s2.video], [[], ['5-1000'], false]);
+  const free = h.c.dhVrSlotsPublic_({ reference: plain });
+  assert.deepEqual([[...free.slots], [...free.visitSlots]], [[], [SAT_1000]]);
+  assert.throws(() => h.c.dhViewingRequest_(request(plain, { slot: SAT_1000 })), /LISTING_NOT_AVAILABLE/, 'no video request on a visits-only listing');
+});
+
+test('a visit request is checked, saved and emailed; the owner is asked about a 1-hour visit', () => {
+  const h = harness();
+  const { ref } = withVisits(h);
+  assert.deepEqual([...h.c.dhVrSlotsPublic_({ reference: ref }).visitSlots], [THU_0900, FRI_1400, SAT_1000]);
+  assert.throws(() => h.c.dhViewingRequest_(visitRequest(ref, { slot: '2026-11-27T09:00:00Z' })), /SLOT_TAKEN/, 'only saved visit times');
+  const r = h.c.dhViewingRequest_(visitRequest(ref));
+  assert.equal(r.status, 'requested');
+  assert.equal(rowOf(h, r.booking_id)('Kind'), 'visit');
+  assert.match(h.mail.at(-1).subject, /Visit request received/);
+  assert.match(h.mail.at(-1).body, /\(1 hour\)[\s\S]*address and directions/);
+  assert.doesNotMatch(h.mail.at(-1).body, /record the call/);
+  assert.match(lastOwner(h).text, /In-person visit request<\/b> \(1 hour\)[\s\S]*asks you for the address/);
+  assert.doesNotMatch(lastOwner(h).text, /Nuwan@|971/, 'no buyer contact details');
+  assert.throws(() => h.c.dhViewingRequest_(visitRequest(ref, { slot: SAT_1000 })), /ALREADY_REQUESTED/);
+  assert.equal(h.c.dhViewingRequest_(request(ref, { slot: FRI_1400 })).status, 'requested', 'a video request for the same home is separate');
+});
+
+test('accepting a visit confirms it without a video link, blocks overlapping video times, and asks the owner for the address', () => {
+  const h: any = harness();
+  const { ref } = withVisits(h);
+  const visit = h.c.dhViewingRequest_(visitRequest(ref)).booking_id;
+  const video = h.c.dhViewingRequest_(request(ref, { slot: FRI_1400, email: 'other@example.test' })).booking_id;
+  h.meetCalls = 0;
+  assert.equal(bot(h, 'owner', press(OWNER, `R|${visit}|a`)).status, 'vr_accepted');
+  assert.equal(h.meetCalls, 0, 'no Meet link for a visit');
+  const get = rowOf(h, visit);
+  assert.equal(get('Status'), 'approved');
+  assert.ok(get('Confirmed At'));
+  assert.equal(rowOf(h, video)('Status'), 'declined', 'the overlapping video request is turned down kindly');
+  const free = h.c.dhVrSlotsPublic_({ reference: ref });
+  assert.ok(!free.slots.includes(FRI_1400), 'the video time inside the visit is taken');
+  assert.ok(!free.visitSlots.includes(FRI_1400));
+  assert.ok(h.mail.some((m: any) => /Confirmed: visit to/.test(m.subject) && /sending the address/.test(m.body)));
+  const prompt = lastOwner(h);
+  assert.ok(prompt.text.includes('Please reply to this message with the address and directions for Nuwan (' + visit + ')'));
+  assert.equal(prompt.reply_markup.force_reply, true);
+  // The owner replies; numbers and emails are removed before it reaches the buyer.
+  const reply = { message: { message_id: 3, text: 'No 12, Lake Road, Colombo 05, opposite the temple. Park at the gate. Call 077 123 4567 or nimal@mail.test',
+    chat: { id: Number(OWNER), type: 'private' }, from: { id: Number(OWNER), first_name: 'Nimal', is_bot: false }, reply_to_message: { text: prompt.text } } };
+  assert.equal(bot(h, 'owner', reply).status, 'vr_address_sent');
+  const mail = h.mail.at(-1);
+  assert.match(mail.subject, /Address for your visit/);
+  assert.ok(mail.body.includes('No 12, Lake Road, Colombo 05, opposite the temple. Park at the gate. Call [number removed] or [email removed]'));
+  assert.doesNotMatch(mail.body, /123 4567|nimal@mail/);
+  assert.match(lastOwner(h).text, /Sent to Nuwan/);
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Visit address sent/);
+  // A normal message (not a reply) still goes to the team.
+  assert.equal(bot(h, 'owner', msg(OWNER, 'Hello team')).status, 'owner_message_forwarded');
+  const page = h.c.dhVrManage_({ id: visit, key: get('Manage Key'), op: 'get' });
+  assert.equal(page.kind, 'visit');
+  assert.match(page.address, /Lake Road/);
+  assert.equal(page.meet, '');
+});
+
+test('visit reminders carry the address, the owner gets in-person safety tips, and feedback comes 70 minutes after the start', () => {
+  const h = harness();
+  const { ref } = withVisits(h);
+  const id = h.c.dhViewingRequest_(visitRequest(ref)).booking_id;
+  bot(h, 'owner', press(OWNER, `R|${id}|a`));
+  // Thursday 08:00 Dubai (04:00 UTC): the buyer's "tomorrow" email, still without an address.
+  at(h, Date.UTC(2026, 10, 26, 4, 5)); h.c.dhVrTick_();
+  assert.match(h.mail.at(-1).subject, /Tomorrow: visit to/);
+  assert.match(h.mail.at(-1).body, /has not sent the address yet/);
+  // Friday 08:00 Sri Lanka: the owner's tips; with no address yet the owner is asked again and the team is warned.
+  at(h, Date.UTC(2026, 10, 27, 2, 35)); h.c.dhVrTick_();
+  const tips = h.messages(OWNER, 'owner').slice(-2);
+  assert.match(tips[0].text, /In-person visit today at 14:00[\s\S]*Have someone at home with you/);
+  assert.deepEqual(tips[0].reply_markup.inline_keyboard.flat().map((b: any) => b.text), ["❌ I can't make it"]);
+  assert.equal(tips[1].reply_markup.force_reply, true);
+  assert.match(h.messages(ADMIN, 'admin').at(-1).text, /No visit address yet/);
+  // Ten minutes before: nothing to join for a visit.
+  const before = h.messages(OWNER, 'owner').length;
+  at(h, Date.UTC(2026, 10, 27, 8, 20)); h.c.dhVrTick_();
+  assert.equal(h.messages(OWNER, 'owner').length, before, 'no "join now" for a visit');
+  // 35 minutes after the start is too early for a visit; 70 minutes is right.
+  at(h, Date.UTC(2026, 10, 27, 9, 10)); h.c.dhVrTick_();
+  assert.equal(h.messages(OWNER, 'owner').length, before);
+  at(h, Date.UTC(2026, 10, 27, 9, 45)); h.c.dhVrTick_();
+  const ask = lastOwner(h);
+  assert.match(ask.text, /How did the visit with Nuwan go/);
+  assert.ok(ask.reply_markup.inline_keyboard.flat().some((b: any) => /Buyer didn't come/.test(b.text)));
+  assert.match(h.mail.at(-1).subject, /How was your visit to/);
 });

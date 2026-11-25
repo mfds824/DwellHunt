@@ -249,6 +249,11 @@ function dhTelegramMessage_(m) {
     return { status: 'owner_listings_shown' };
   }
   if (/^\/times\b/.test(text) && DH_TG_BOT_ === 'owner') return dhAvailOwnerCommand_(chat, mine);
+  // A reply to "Please reply with the address" for an accepted in-person visit (ViewingConfirm.gs).
+  if (DH_TG_BOT_ === 'owner' && text && m.reply_to_message && typeof dhVrAddressReply_ === 'function') {
+    const sent = dhVrAddressReply_(chat, m.reply_to_message, text);
+    if (sent) { dhOwnerTgTouch_(chat); return sent; }
+  }
   if (!text) { dhTgSendVerified_(chat, 'Please send text messages here. For photos or documents, use WhatsApp: ' + DH_WHATSAPP_URL); return { status: 'owner_non_text' }; }
   const refs = mine.map(l => l.reference);
   dhAdminSend_('💬 <b>Owner message</b> · ' + h(refs.join(', ')) + '\n' + h(mine[0].title) + '\n\n' + h(text) + '\n\nReply: /reply ' + h(refs[0]) + ' your message');

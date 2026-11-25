@@ -9,7 +9,10 @@
  * approved for someone else. Several buyers may ask for the same time; the owner chooses (Stage 3). */
 var DH_VR_SHEET = 'DwellHunt_Viewing_Requests';
 var DH_VR_COLUMNS = ['Request ID', 'Created At', 'Reference', 'Slot UTC', 'Slot Sri Lanka', 'Name', 'Email', 'WhatsApp', 'Time Zone',
-  'Answers', 'Message', 'Status', 'Score', 'Manage Key', 'Updated At', 'Answer By', 'Decision', 'Meet Link', 'Confirmed At', 'Buyer Reminded', 'Owner Reminded', 'Join Sent', 'Feedback Asked', 'Owner Rating', 'Feedback', 'Feedback At'];
+  'Answers', 'Message', 'Status', 'Score', 'Manage Key', 'Updated At', 'Answer By', 'Decision', 'Meet Link', 'Confirmed At', 'Buyer Reminded', 'Owner Reminded', 'Join Sent', 'Feedback Asked', 'Owner Rating', 'Feedback', 'Feedback At',
+  'Kind', 'Address', 'Address At'];
+/* Kind: '' or 'video' = a 30-minute video call; 'visit' = a 1-hour in-person visit. Address / Address At: the address and
+ * directions the owner sent for an accepted visit (phone numbers and emails removed), forwarded to the buyer. */
 var DH_VR_OPEN = ['requested', 'approved'];
 var DH_VR_LEAD_HOURS = 12; // the owner has up to 12 hours to answer, so nothing sooner is offered
 var DH_VR_ANSWERS = {
@@ -19,7 +22,11 @@ var DH_VR_ANSWERS = {
   budget: ['yes', 'close', 'no'],                       // does the price fit
 };
 
-function dhVrSheet_() { return sheet(DH_VR_SHEET, DH_VR_COLUMNS); }
+function dhVrSheet_() { dhAddNewColumns_(DH_VR_SHEET, DH_VR_COLUMNS, DH_VR_COLUMNS.length - 3); return sheet(DH_VR_SHEET, DH_VR_COLUMNS); }
+function dhVrKind_(r) { return r[DH_VR_COLUMNS.indexOf('Kind')] === 'visit' ? 'visit' : 'video'; }
+function dhVrMinutes_(kind) { return kind === 'visit' ? 60 : 30; }
+/** "in-person visit" or "video viewing", for messages. */
+function dhVrWhat_(kind) { return kind === 'visit' ? 'in-person visit' : 'video viewing'; }
 function dhVrCol_(name) { return DH_VR_COLUMNS.indexOf(name); }
 function dhVrRows_(s) {
   return s.getLastRow() > 1 ? s.getRange(2, 1, s.getLastRow() - 1, DH_VR_COLUMNS.length).getDisplayValues().map(r => r.map(v => String(v).replace(/^'/, ''))) : [];
@@ -35,23 +42,29 @@ function dhVrSlText_(iso) {
     ('0' + t.getUTCHours()).slice(-2) + ':' + ('0' + t.getUTCMinutes()).slice(-2) + ' Sri Lanka time';
 }
 
-/** The free start times for a listing, soonest first. [] when the listing cannot take video viewings. */
-function dhVrFreeSlots_(reference) {
-  if (!dhAvailLive_() || !dhAvailListing_(reference)) return [];
-  const col = dhAvailCol_, first = dhAvailThisMonday_(), weeks = [first, dhAvailAddDays_(first, 7)];
-  const taken = {};
-  dhVrRows_(dhVrSheet_()).forEach(r => { if (r[dhVrCol_('Reference')] === reference && r[dhVrCol_('Status')] === 'approved') taken[r[dhVrCol_('Slot UTC')]] = true; });
+/** The free start times for a listing, soonest first. kind 'video' (30 minutes, only if the listing offers video viewings)
+ * or 'visit' (1 hour). A time is taken when it overlaps an accepted viewing of either kind. */
+function dhVrFreeSlots_(reference, kind) {
+  kind = kind === 'visit' ? 'visit' : 'video';
+  const listing = dhAvailLive_() ? dhAvailListing_(reference) : null;
+  if (!listing || (kind === 'video' && !listing.video)) return [];
+  const col = dhAvailCol_, vc = dhVrCol_, first = dhAvailThisMonday_(), weeks = [first, dhAvailAddDays_(first, 7)], length = dhVrMinutes_(kind) * 60000;
+  const busy = dhVrRows_(dhVrSheet_()).filter(r => r[vc('Reference')] === reference && r[vc('Status')] === 'approved')
+    .map(r => { const start = Date.parse(r[vc('Slot UTC')]); return [start, start + dhVrMinutes_(dhVrKind_(r)) * 60000]; });
   const earliest = Date.now() + DH_VR_LEAD_HOURS * 3600000, out = [];
   dhAvailRows_(dhAvailSheet_()).forEach(r => {
     if (r[col('Reference')] !== reference || weeks.indexOf(r[col('Week Start')]) < 0 || r[col('Status')] !== 'saved') return;
-    dhAvailParse_(r[col('Slots')]).forEach(s => { const iso = dhVrSlotIso_(r[col('Week Start')], s); if (Date.parse(iso) >= earliest && !taken[iso]) out.push(iso); });
+    (kind === 'visit' ? dhAvailVisits_(r) : dhAvailParse_(r[col('Slots')])).forEach(s => {
+      const iso = dhVrSlotIso_(r[col('Week Start')], s), start = Date.parse(iso);
+      if (start >= earliest && !busy.some(b => start < b[1] && start + length > b[0])) out.push(iso);
+    });
   });
   return out.sort();
 }
 function dhVrSlotsPublic_(p) {
   const reference = String((p && p.reference) || '');
   if (!/^OL-\d{4}-\d{4}$/.test(reference)) fail('INVALID_REQUEST', 422);
-  return { httpStatus: 200, ok: true, slots: dhVrFreeSlots_(reference) };
+  return { httpStatus: 200, ok: true, slots: dhVrFreeSlots_(reference, 'video'), visitSlots: dhVrFreeSlots_(reference, 'visit') };
 }
 
 function dhVrClean_(p) {
@@ -70,7 +83,7 @@ function dhVrClean_(p) {
   if (DH_VR_ANSWERS.occupants.indexOf(a.occupants) >= 0) answers.occupants = a.occupants;
   if (p.rules !== true) fields.rules = 'required';
   if (p.consent !== true) fields.consent = 'required';
-  return { fields, reference, slot, name, email, whatsapp: '+' + digits, zone, answers, message: clean(p.message, 600) };
+  return { fields, reference, slot, name, email, whatsapp: '+' + digits, zone, answers, message: clean(p.message, 600), kind: p.kind === 'visit' ? 'visit' : 'video' };
 }
 
 /** Gateway action "viewing_request". */
@@ -79,20 +92,20 @@ function dhViewingRequest_(p) {
   if (Object.keys(v.fields).length) fail('INVALID_REQUEST', 422, v.fields);
   if (!dhAvailLive_()) fail('NOT_OPEN', 409);
   const listing = dhAvailListing_(v.reference);
-  if (!listing) fail('LISTING_NOT_AVAILABLE', 409);
+  if (!listing || (v.kind === 'video' && !listing.video)) fail('LISTING_NOT_AVAILABLE', 409);
   const sale = (dhOwnerListingRow_(v.reference).pub || {}).purpose === 'buy';
   if (sale ? !v.answers.payment : !v.answers.occupants) fail('INVALID_REQUEST', 422, sale ? { payment: 'required' } : { occupants: 'required' });
   if (sale) delete v.answers.occupants; else delete v.answers.payment;
-  if (dhVrFreeSlots_(v.reference).indexOf(v.slot) < 0) fail('SLOT_TAKEN', 409);
+  if (dhVrFreeSlots_(v.reference, v.kind).indexOf(v.slot) < 0) fail('SLOT_TAKEN', 409);
   const s = dhVrSheet_(), col = dhVrCol_, rows = dhVrRows_(s);
   const mine = rows.filter(r => r[col('Email')] === v.email && DH_VR_OPEN.indexOf(r[col('Status')]) >= 0);
-  if (mine.some(r => r[col('Reference')] === v.reference)) fail('ALREADY_REQUESTED', 409);
+  if (mine.some(r => r[col('Reference')] === v.reference && dhVrKind_(r) === v.kind)) fail('ALREADY_REQUESTED', 409);
   if (mine.length >= 3) fail('TOO_MANY_REQUESTS', 429);
   const n = rows.filter(r => r[col('Request ID')].indexOf('VR-' + Utilities.formatDate(new Date(), 'Asia/Colombo', 'yyMM')) === 0).length + 1;
   const id = 'VR-' + Utilities.formatDate(new Date(), 'Asia/Colombo', 'yyMM') + '-' + ('000' + n).slice(-4);
   const score = dhVrScore_(v.answers, v.message), answerBy = dhVrAnswerBy_(v.slot);
   s.appendRow([id, now(), v.reference, "'" + v.slot, dhVrSlText_(v.slot), v.name, v.email, "'" + v.whatsapp, v.zone, JSON.stringify(v.answers),
-    v.message, 'requested', score.score, (v.key = token()), now(), answerBy, '', '', '', '', '', '', '', '', '', ''].map(safeCell));
+    v.message, 'requested', score.score, (v.key = token()), now(), answerBy, '', '', '', '', '', '', '', '', '', '', v.kind, '', ''].map(safeCell));
   dhVrBuyerEmail_(v, id, listing);
   dhVrAdminAlert_(v, id, listing, score);
   dhVrOwnerAsk_(id);
@@ -110,7 +123,7 @@ function dhVrAnswerLines_(answers) {
 }
 function dhVrAdminAlert_(v, id, listing, score) {
   const h = dhLeadHtml_;
-  dhAdminSend_(['🎥 <b>Video viewing request</b> · ' + h(id), '🏠 ' + h(listing.title) + ' (' + h(listing.reference) + ')',
+  dhAdminSend_([(v.kind === 'visit' ? '🏠 <b>In-person visit request</b> · ' : '🎥 <b>Video viewing request</b> · ') + h(id), '🏠 ' + h(listing.title) + ' (' + h(listing.reference) + ')',
     '🕑 ' + h(dhVrSlText_(v.slot)) + (v.zone !== 'Asia/Colombo' ? ' · buyer in ' + h(v.zone) : ''), '',
     '👤 ' + h(v.name), '✉️ ' + h(v.email), '📱 ' + h(v.whatsapp) + dhLeadWhatsApp_(v.whatsapp), '',
     '⭐ ' + h(score.label) + ' · ' + score.score + '/100',
@@ -122,6 +135,7 @@ function dhVrBuyerEmail_(v, id, listing) {
   if (DH_VIEWING_CONTEXT_ !== 'production' && dhIsDevelopment_() && v.email !== cfg('DEV_TEST_EMAIL', '').toLowerCase()) { log(id, 'DEV_VR_EMAIL_SKIPPED'); return 'skipped'; }
   try {
     const when = dhVrBuyerTime_(v.slot, v.zone), manage = dhVrManageUrl_(id, v.key);
+    if (v.kind === 'visit') return dhVrVisitRequestEmail_(v, id, listing, when, manage);
     const text = ['Hi ' + v.name + ',', '',
       'Thank you for asking for a video viewing of ' + listing.title + ' (' + listing.reference + ').', '',
       'Requested time: ' + when + '.', 'Your request: ' + id, '',
@@ -138,4 +152,17 @@ function dhVrBuyerEmail_(v, id, listing) {
     MailApp.sendEmail({ to: v.email, subject: 'Video viewing request received: ' + listing.title, body: text, htmlBody: html, name: 'DwellHunt' });
     return now();
   } catch (e) { log(id, 'VR_EMAIL_FAILED'); return 'failed'; }
+}
+
+/** "Request received" for an in-person visit. */
+function dhVrVisitRequestEmail_(v, id, listing, when, manage) {
+  const text = ['Hi ' + v.name + ',', '',
+    'Thank you for asking to visit ' + listing.title + ' (' + listing.reference + ') in person.', '',
+    'Requested time: ' + when + ' (1 hour).', 'Your request: ' + id, '',
+    'The owner will answer within 12 hours. If they accept, we will email you the address and directions from the owner. If that time does not work for them, we will suggest other times.', '',
+    'Please remember:', '- Bring someone with you if you can.', '- Never pay an advance, deposit or "holding fee" at the visit, and not before a lawyer has checked the deed. DwellHunt never asks for one.', '',
+    'Change of plans? Cancel or choose another time here: ' + manage, '',
+    'If you did not send this request, you can ignore this email.', '', 'DwellHunt'].join('\n');
+  MailApp.sendEmail({ to: v.email, subject: 'Visit request received: ' + listing.title, body: text, name: 'DwellHunt' });
+  return now();
 }

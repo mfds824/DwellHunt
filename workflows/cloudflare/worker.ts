@@ -372,6 +372,8 @@ async function runMaintenanceDirect(scheduledTime: number, env: Env) {
 // proof: 64 hex characters, one per listing and week, so no human check is needed.
 const OWNER_AVAILABILITY = "dwellhunt-owner-availability";
 const AVAILABILITY_SLOT = /^[0-6]-(0[89]|1[0-9])(00|30)$/;
+// In-person visits: 1 hour, on the hour, 08:00 to 19:00 starts.
+const VISIT_SLOT = /^[0-6]-(0[89]|1[0-9])00$/;
 export function availabilityRequest(x: unknown) {
   const p = x && typeof x === "object" && !Array.isArray(x) ? x as Record<string, unknown> : {};
   const op = String(p.op ?? "");
@@ -381,6 +383,9 @@ export function availabilityRequest(x: unknown) {
   if (op === "save") {
     if (!Array.isArray(p.slots) || p.slots.length > 7 * 24 || !p.slots.every(s => typeof s === "string" && AVAILABILITY_SLOT.test(s))) return null;
     out.slots = p.slots;
+    const visits = p.visitSlots === undefined ? [] : p.visitSlots;
+    if (!Array.isArray(visits) || visits.length > 7 * 12 || !visits.every(s => typeof s === "string" && VISIT_SLOT.test(s))) return null;
+    out.visitSlots = visits;
   }
   return out;
 }
@@ -391,7 +396,8 @@ export function availabilitySafe(x: unknown) {
   if (r.ok !== true || safe.ok !== true) return safe;
   return { ...safe, title: cut(r.title, 160), week: /^\d{4}-\d{2}-\d{2}$/.test(String(r.week ?? "")) ? r.week : "",
     slots: Array.isArray(r.slots) ? r.slots.filter(s => typeof s === "string" && AVAILABILITY_SLOT.test(s)).slice(0, 7 * 24) : [],
-    paused: r.paused === true, lastWeek: Number.isInteger(r.lastWeek) ? r.lastWeek : 0, editable: r.editable === true };
+    visitSlots: Array.isArray(r.visitSlots) ? r.visitSlots.filter(s => typeof s === "string" && VISIT_SLOT.test(s)).slice(0, 7 * 12) : [],
+    video: r.video === true, paused: r.paused === true, lastWeek: Number.isInteger(r.lastWeek) ? r.lastWeek : 0, editable: r.editable === true };
 }
 async function handleOwnerAvailability(request: Request, env: Env, cors: HeadersInit): Promise<Response> {
   const contentType = request.headers.get("Content-Type")?.toLowerCase() ?? "";
@@ -431,7 +437,9 @@ export function manageSafe(x: unknown) {
   return { ...safe, title: cut(r.title, 160), reference: /^OL-\d{4}-\d{4}$/.test(String(r.reference ?? "")) ? r.reference : "",
     slot: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00Z$/.test(String(r.slot ?? "")) ? r.slot : "", zone: cut(r.zone, 60),
     meet: /^https:\/\/meet\.google\.com\/[a-z0-9-]+$/.test(String(r.meet ?? "")) ? r.meet : "", canCancel: r.canCancel === true,
-    canFeedback: r.canFeedback === true, feedbackDone: r.feedbackDone === true };
+    canFeedback: r.canFeedback === true, feedbackDone: r.feedbackDone === true,
+    // In-person visits: the kind, and the address and directions the owner sent (already cleaned of phone numbers and emails).
+    kind: r.kind === "visit" ? "visit" : "video", address: r.kind === "visit" ? cut(r.address, 600) : "" };
 }
 async function handleViewingManage(request: Request, env: Env, cors: HeadersInit): Promise<Response> {
   const raw = await request.text();
@@ -603,9 +611,9 @@ export default {
       if (!usesAppsScriptDirect(env, taskId)) return json({ ok: true, slots: [] }, 200, cors);
       try {
         const result = await callAppsScript(GATEWAY_ACTIONS[taskId], { reference }, env);
-        const slots = result.ok === true && Array.isArray(result.slots)
-          ? result.slots.filter(v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:(00|30):00Z$/.test(v)).slice(0, 400) : [];
-        return json({ ok: true, slots }, 200, { ...cors, "Cache-Control": "public, max-age=60" });
+        const times = (list: unknown) => result.ok === true && Array.isArray(list)
+          ? list.filter(v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:(00|30):00Z$/.test(v)).slice(0, 400) : [];
+        return json({ ok: true, slots: times(result.slots), visitSlots: times(result.visitSlots) }, 200, { ...cors, "Cache-Control": "public, max-age=60" });
       } catch (error) {
         console.error("Apps Script gateway failed", { action: GATEWAY_ACTIONS[taskId], reason: failureCode(error) });
         return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);

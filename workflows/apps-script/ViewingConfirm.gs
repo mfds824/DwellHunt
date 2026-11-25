@@ -20,9 +20,9 @@ function dhVrMeet_(id) {
   } catch (e) { log(id, 'VR_MEET_FAILED'); return ''; }
 }
 /** A Google Calendar "add event" link (no account access needed). */
-function dhVrCalendarUrl_(title, slot, details) {
+function dhVrCalendarUrl_(title, slot, details, minutes) {
   const stamp = iso => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-  const end = new Date(Date.parse(slot) + DH_VR_CALL_MINUTES * 60000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const end = new Date(Date.parse(slot) + (minutes || DH_VR_CALL_MINUTES) * 60000).toISOString().replace(/\.\d{3}Z$/, 'Z');
   return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(title) + '&dates=' + stamp(slot) + '/' + stamp(end) +
     '&details=' + encodeURIComponent(details);
 }
@@ -32,6 +32,7 @@ function dhVrConfirm_(id) {
   const found = dhVrFind_(id), col = dhVrCol_;
   if (!found || found.r[col('Status')] !== 'approved') return false;
   if (found.r[col('Confirmed At')]) return true;
+  if (dhVrKind_(found.r) === 'visit') return false; // visits are confirmed when the owner accepts (dhVrVisitAccepted_)
   const r = found.r, listing = dhAvailListing_(r[col('Reference')]);
   if (!listing) { log(id, 'VR_CONFIRM_NO_LISTING'); return false; }
   const uri = r[col('Meet Link')] || dhVrMeet_(id);
@@ -94,4 +95,81 @@ function dhVrConfirmCommand_(text) {
   const ok = dhVrConfirm_(id);
   if (!ok) dhAdminSend_('⚠️ Still could not make a video call link for ' + h(id) + '. Check the Meet API in Apps Script.');
   return { status: ok ? 'admin_vr_confirmed' : 'admin_vr_failed' };
+}
+
+/* In-person visits. When the owner accepts, the visit is confirmed at once (no video link): the buyer is emailed that the
+ * address follows, and the owner is asked on the Owners bot to reply with the address and directions. DwellHunt removes
+ * phone numbers and email addresses from the reply and emails it to the buyer; it is repeated in the day-before reminder. */
+var DH_VR_ADDRESS_PROMPT = 'Please reply to this message with the address and directions for ';
+function dhVrVisitAccepted_(found, listing, chat) {
+  const col = dhVrCol_, r = found.r, h = dhLeadHtml_, id = r[col('Request ID')], name = dhVrFirstName_(r), slot = r[col('Slot UTC')];
+  dhVrSet_(found, { 'Confirmed At': now(), 'Updated At': now() });
+  dhVrVisitAcceptedEmail_(found.r, listing);
+  const calendar = dhVrCalendarUrl_('DwellHunt visit: ' + listing.title, slot, 'In-person visit with ' + name + '. Request ' + id, 60);
+  dhTgSendVerified_(chat, ['🏠 <b>In-person visit confirmed</b>', '🏠 ' + h(listing.title) + ' (' + h(listing.reference) + ')',
+    '🕑 <b>' + h(dhVrSlText_(slot)) + '</b> (1 hour) with ' + h(name), '',
+    'DwellHunt will send you tips and a reminder on the morning of the visit.'].join('\n'),
+    { inline_keyboard: [[{ text: '📅 Add to Google Calendar', url: calendar }]] }, 'owner');
+  dhVrAskAddress_(r, listing, chat);
+  dhAdminSend_('🏠 <b>Owner accepted an in-person visit</b> · ' + h(id) + ' · ' + h(listing.reference) + '\n' + h(dhVrSlText_(slot)) + ' · ' + h(r[col('Name')]) +
+    '\nThe owner was asked for the address; it goes to the buyer as soon as they reply.');
+}
+/** Asks the owner for the address with Telegram's reply box. The request number in the text links the reply to the visit. */
+function dhVrAskAddress_(r, listing, chat) {
+  const col = dhVrCol_, id = r[col('Request ID')];
+  return dhTgSendVerified_(chat, '📍 ' + DH_VR_ADDRESS_PROMPT + dhVrFirstName_(r) + ' (' + id + ').\n\nFor example: the house number and road, a landmark, ' +
+    'where to park, and which gate or floor. Do not add phone numbers; DwellHunt removes them so contacts stay private.',
+    { force_reply: true, input_field_placeholder: 'Address and directions' }, 'owner');
+}
+/** Phone numbers and email addresses are removed, so the owner's and buyer's contacts stay private. */
+function dhVrCleanAddress_(text) {
+  return clean(String(text || ''), 600).replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[email removed]')
+    .replace(/(?:\+?\d[\d\s().-]{7,}\d)/g, m => m.replace(/\D/g, '').length >= 9 ? '[number removed]' : m).trim();
+}
+/** An Owners bot message that replies to an address prompt. Returns a result, or null when it is not an address reply. */
+function dhVrAddressReply_(chat, replyTo, text) {
+  const m = /\((VR-\d{4}-\d{4})\)/.exec(String((replyTo && replyTo.text) || ''));
+  if (!m || String((replyTo && replyTo.text) || '').indexOf(DH_VR_ADDRESS_PROMPT.trim()) < 0) return null;
+  const found = dhVrFind_(m[1]), col = dhVrCol_, h = dhLeadHtml_;
+  const listing = found ? dhAvailListing_(found.r[col('Reference')]) : null;
+  if (!found || !listing || listing.contact.chat !== chat) return null;
+  if (found.r[col('Status')] !== 'approved' || dhVrKind_(found.r) !== 'visit' || Date.parse(found.r[col('Slot UTC')]) + 3600000 < Date.now()) {
+    dhTgSendVerified_(chat, 'That visit is no longer booked, so the address was not sent.'); return { status: 'vr_address_closed' };
+  }
+  const address = dhVrCleanAddress_(text);
+  if (address.length < 8) { dhTgSendVerified_(chat, 'Please reply with the full address and directions.'); return { status: 'vr_address_short' }; }
+  const again = !!found.r[col('Address At')];
+  dhVrSet_(found, { Address: address, 'Address At': now(), 'Updated At': now() });
+  dhVrAddressEmail_(found.r, listing, again);
+  dhTgSendVerified_(chat, '✅ Sent to ' + h(dhVrFirstName_(found.r)) + '. To change it, reply to the address message again.');
+  dhAdminSend_('📍 <b>Visit address sent</b> · ' + h(m[1]) + ' · ' + h(listing.reference) + '\n' + h(address));
+  return { status: again ? 'vr_address_updated' : 'vr_address_sent' };
+}
+function dhVrVisitAcceptedEmail_(r, listing) {
+  if (dhVrDevSkip_(r)) return 'skipped';
+  const col = dhVrCol_, id = r[col('Request ID')];
+  try {
+    const when = dhVrBuyerTime_(r[col('Slot UTC')], r[col('Time Zone')]);
+    const calendar = dhVrCalendarUrl_('DwellHunt visit: ' + listing.title, r[col('Slot UTC')], 'In-person visit. Request ' + id, 60);
+    MailApp.sendEmail({ to: r[col('Email')], subject: 'Confirmed: visit to ' + listing.title, name: 'DwellHunt', body: ['Hi ' + dhVrFirstName_(r) + ',', '',
+      'Good news: the owner accepted your in-person visit to ' + listing.title + '.', '',
+      'When: ' + when + ' (1 hour)', 'Add it to your calendar: ' + calendar, '',
+      'The owner is sending the address and directions through DwellHunt. We will email them to you as soon as they arrive.', '',
+      'Please remember:', '- Bring someone with you if you can.', '- Never pay an advance, deposit or "holding fee" at the visit, and not before a lawyer has checked the deed. DwellHunt never asks for one.', '',
+      'Need to cancel or change the time? ' + dhVrManageUrl_(id, r[col('Manage Key')]), '', 'Request: ' + id, '', 'DwellHunt'].join('\n') });
+    return now();
+  } catch (e) { log(id, 'VR_EMAIL_FAILED'); return 'failed'; }
+}
+function dhVrAddressEmail_(r, listing, again) {
+  if (dhVrDevSkip_(r)) return 'skipped';
+  const col = dhVrCol_, id = r[col('Request ID')];
+  try {
+    MailApp.sendEmail({ to: r[col('Email')], subject: (again ? 'Updated directions: ' : 'Address for your visit: ') + listing.title, name: 'DwellHunt', body: ['Hi ' + dhVrFirstName_(r) + ',', '',
+      (again ? 'The owner updated the directions for your visit to ' : 'Here is the address for your visit to ') + listing.title + ':', '',
+      r[col('Address')], '',
+      'When: ' + dhVrBuyerTime_(r[col('Slot UTC')], r[col('Time Zone')]) + ' (1 hour)', '',
+      'Bring someone with you if you can, and never pay anything at the visit. If anything feels wrong, leave and message DwellHunt on WhatsApp.', '',
+      'Need to cancel or change the time? ' + dhVrManageUrl_(id, r[col('Manage Key')]), '', 'DwellHunt'].join('\n') });
+    return now();
+  } catch (e) { log(id, 'VR_EMAIL_FAILED'); return 'failed'; }
 }

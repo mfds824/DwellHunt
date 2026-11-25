@@ -66,7 +66,9 @@ function dhVrReminders_() {
         dhVrOwnerReminder_(r); dhVrSet_(found(), { 'Owner Reminded': now() }); sent++;
       }
       if (!r[col('Join Sent')] && t >= slot - 12 * 60000 && t < slot + 15 * 60000) {
-        dhVrJoinNow_(r); dhVrSet_(found(), { 'Join Sent': now() }); sent++;
+        // Visits have no call to join; the step is only marked done.
+        if (dhVrKind_(r) === 'video') { dhVrJoinNow_(r); sent++; }
+        dhVrSet_(found(), { 'Join Sent': now() });
       }
     } catch (e) { log(id, 'VR_REMINDER_FAILED'); }
   });
@@ -75,6 +77,16 @@ function dhVrReminders_() {
 function dhVrBuyerReminder_(r) {
   if (dhVrDevSkip_(r)) return 'skipped';
   const col = dhVrCol_, id = r[col('Request ID')], listing = dhOwnerListingRow_(r[col('Reference')]) || { title: r[col('Reference')] };
+  if (dhVrKind_(r) === 'visit') {
+    MailApp.sendEmail({ to: r[col('Email')], subject: 'Tomorrow: visit to ' + listing.title, name: 'DwellHunt', body: ['Hi ' + dhVrFirstName_(r) + ',', '',
+      'A reminder: your in-person visit to ' + listing.title + ' is tomorrow.', '',
+      'When: ' + dhVrBuyerTime_(r[col('Slot UTC')], r[col('Time Zone')]) + ' (1 hour)',
+      r[col('Address')] ? 'Address and directions from the owner:\n' + r[col('Address')] : 'The owner has not sent the address yet. We will email it to you as soon as they do.', '',
+      'Tips: bring someone with you if you can, and check the water, the road, parking, noise and the view.', '',
+      'Can\'t make it? Cancel or choose another time here, no need to reply: ' + dhVrManageUrl_(id, r[col('Manage Key')]), '',
+      'Never pay an advance, deposit or "holding fee" at the visit, and not before a lawyer has checked the deed.', '', 'DwellHunt'].join('\n') });
+    return now();
+  }
   const uri = r[col('Meet Link')], manage = dhVrManageUrl_(id, r[col('Manage Key')]);
   const text = ['Hi ' + dhVrFirstName_(r) + ',', '',
     'A reminder: your video viewing of ' + listing.title + ' is tomorrow.', '',
@@ -94,10 +106,29 @@ var DH_VR_OWNER_TIPS = ['<b>Before the call</b>',
   '🚫 Never show the safe, the alarm panel, CCTV screens or keys.',
   '🤐 Do not say when the house is usually empty.',
   '👥 Have someone at home with you, and end the call if anything feels wrong.'];
+var DH_VR_VISIT_TIPS = ['<b>Before the visit</b>',
+  '🧹 Open the curtains, switch the lights on and tidy the main rooms.',
+  '📄 Have the bills and paperwork you would like to show ready, but do not hand over originals.', '',
+  '<b>Stay safe</b>',
+  '👥 Have someone at home with you, and stay with the buyer the whole time.',
+  '🔒 Put away valuables, documents, keys and family photos.',
+  '🚫 Never show the safe, the alarm panel or CCTV screens.',
+  '🤐 Do not say when the house is usually empty, and end the visit if anything feels wrong.'];
 function dhVrOwnerReminder_(r) {
   const col = dhVrCol_, h = dhLeadHtml_, id = r[col('Request ID')], listing = dhAvailListing_(r[col('Reference')]);
   if (!listing) return false;
   const time = dhVrSlText_(r[col('Slot UTC')]).replace(/^.*, /, '').replace(' Sri Lanka time', '');
+  if (dhVrKind_(r) === 'visit') {
+    const ok = dhTgSendVerified_(listing.contact.chat, ['🏠 <b>In-person visit today at ' + h(time) + '</b> with ' + h(dhVrFirstName_(r)) + ' (1 hour)',
+      '🏠 ' + h(listing.title) + ' (' + h(listing.reference) + ')', ''].concat(DH_VR_VISIT_TIPS).join('\n'),
+      { inline_keyboard: [[{ text: '❌ I can\'t make it', callback_data: 'R|' + id + '|x' }]] }, 'owner');
+    // No address yet: ask again, and tell the team.
+    if (!r[col('Address At')]) {
+      dhVrAskAddress_(r, listing, listing.contact.chat);
+      dhAdminSend_('⚠️ <b>No visit address yet</b> · ' + h(id) + ' · ' + h(listing.reference) + ' today at ' + h(time) + '. The owner was asked again.');
+    }
+    return ok;
+  }
   return dhTgSendVerified_(listing.contact.chat, ['📹 <b>Video viewing today at ' + h(time) + '</b> with ' + h(dhVrFirstName_(r)),
     '🏠 ' + h(listing.title) + ' (' + h(listing.reference) + ')', ''].concat(DH_VR_OWNER_TIPS).join('\n'),
     { inline_keyboard: [[{ text: '🎥 Open video call', url: r[col('Meet Link')] }], [{ text: '❌ I can\'t make it', callback_data: 'R|' + id + '|x' }]] }, 'owner');
@@ -119,8 +150,9 @@ function dhVrOwnerCancel_(q, found, listing, op, chat) {
   const col = dhVrCol_, r = found.r, h = dhLeadHtml_, id = r[col('Request ID')], name = dhVrFirstName_(r), when = dhVrSlText_(r[col('Slot UTC')]);
   if (op === 'k') { ack(q, 'Kept. See you at the viewing.'); return { ignored: true }; }
   if (r[col('Status')] !== 'approved' || Date.parse(r[col('Slot UTC')]) <= Date.now()) { ack(q, 'This viewing is closed.'); return { ignored: true }; }
+  const what = dhVrWhat_(dhVrKind_(r));
   if (op === 'x') {
-    dhTgSendVerified_(chat, 'Cancel the video viewing on <b>' + h(when) + '</b> with ' + h(name) + '? DwellHunt will tell them and offer your other times.',
+    dhTgSendVerified_(chat, 'Cancel the ' + what + ' on <b>' + h(when) + '</b> with ' + h(name) + '? DwellHunt will tell them and offer your other times.',
       { inline_keyboard: [[{ text: '❌ Yes, cancel it', callback_data: 'R|' + id + '|X' }, { text: '✅ No, keep it', callback_data: 'R|' + id + '|k' }]] });
     ack(q, 'Please confirm.');
     return { status: 'vr_cancel_asked' };
@@ -128,7 +160,7 @@ function dhVrOwnerCancel_(q, found, listing, op, chat) {
   dhVrSet_(found, { Status: 'cancelled', Decision: 'owner cancelled ' + now(), 'Updated At': now() });
   dhVrOtherTimesEmail_(found.r, 'owner-cancelled');
   dhTgSendVerified_(chat, 'Cancelled. DwellHunt has told ' + h(name) + ' and offered your other times.');
-  dhAdminSend_('❌ <b>Owner cancelled a confirmed video viewing</b> · ' + h(id) + ' · ' + h(listing.reference) + '\n' + h(when) + ' · ' + h(r[col('Name')]));
+  dhAdminSend_('❌ <b>Owner cancelled a confirmed ' + what + '</b> · ' + h(id) + ' · ' + h(listing.reference) + '\n' + h(when) + ' · ' + h(r[col('Name')]));
   ack(q, 'Cancelled.');
   return { status: 'vr_owner_cancelled' };
 }
@@ -143,6 +175,7 @@ function dhVrManage_(p) {
   const open = () => DH_VR_OPEN.indexOf(r[col('Status')]) >= 0 && Date.parse(r[col('Slot UTC')]) > Date.now();
   const state = () => ({ httpStatus: 200, ok: true, status: r[col('Status')], title: listing.title, reference: r[col('Reference')], slot: r[col('Slot UTC')],
     zone: r[col('Time Zone')], meet: r[col('Status')] === 'approved' && r[col('Confirmed At')] ? r[col('Meet Link')] : '', canCancel: open(),
+    kind: dhVrKind_(r), address: r[col('Status')] === 'approved' ? r[col('Address')] : '',
     // Stage 6: feedback once the viewing has started (ViewingFeedback.gs).
     canFeedback: ['approved', 'completed', 'no-show'].indexOf(r[col('Status')]) >= 0 && dhVrStarted_(r) && !r[col('Feedback At')],
     feedbackDone: !!r[col('Feedback At')] });
@@ -150,15 +183,15 @@ function dhVrManage_(p) {
   if (!dhAvailLive_()) fail('NOT_OPEN', 409);
   if (op === 'feedback') { dhVrFeedback_(found, p); return state(); }
   if (!open()) fail('CANNOT_CANCEL', 409);
-  const was = r[col('Status')], h = dhLeadHtml_, when = dhVrSlText_(r[col('Slot UTC')]), name = dhVrFirstName_(r);
+  const was = r[col('Status')], h = dhLeadHtml_, when = dhVrSlText_(r[col('Slot UTC')]), name = dhVrFirstName_(r), what = dhVrWhat_(dhVrKind_(r));
   dhVrSet_(found, { Status: 'cancelled', Decision: 'buyer cancelled ' + now(), 'Updated At': now() });
   dhOwnerNotify_(r[col('Reference')], was === 'approved'
-    ? '❌ <b>' + h(name) + ' cancelled the video viewing</b> on ' + h(when) + '. That time is open again for other buyers.'
+    ? '❌ <b>' + h(name) + ' cancelled the ' + what + '</b> on ' + h(when) + '. That time is open again for other buyers.'
     : 'ℹ️ ' + h(name) + ' withdrew the request for ' + h(when) + '. Nothing to do.');
-  dhAdminSend_('❌ <b>Buyer cancelled a video viewing</b> · ' + h(id) + ' · ' + h(r[col('Reference')]) + ' (' + h(was) + ')\n' + h(when) + ' · ' + h(r[col('Name')]));
+  dhAdminSend_('❌ <b>Buyer cancelled ' + (what === 'video viewing' ? 'a video viewing' : 'an in-person visit') + '</b> · ' + h(id) + ' · ' + h(r[col('Reference')]) + ' (' + h(was) + ')\n' + h(when) + ' · ' + h(r[col('Name')]));
   if (!dhVrDevSkip_(r)) {
-    try { MailApp.sendEmail({ to: r[col('Email')], subject: 'Cancelled: video viewing of ' + listing.title, name: 'DwellHunt',
-      body: 'Hi ' + name + ',\n\nYour video viewing of ' + listing.title + ' on ' + dhVrBuyerTime_(r[col('Slot UTC')], r[col('Time Zone')]) + ' is cancelled. The owner has been told.\n\nYou can book another time on the listing: ' +
+    try { MailApp.sendEmail({ to: r[col('Email')], subject: 'Cancelled: ' + what + ' of ' + listing.title, name: 'DwellHunt',
+      body: 'Hi ' + name + ',\n\nYour ' + what + ' of ' + listing.title + ' on ' + dhVrBuyerTime_(r[col('Slot UTC')], r[col('Time Zone')]) + ' is cancelled. The owner has been told.\n\nYou can book another time on the listing: ' +
         cfg('WEBSITE_URL', 'https://mfds824.github.io/DwellHunt/').replace(/\/?$/, '/') + '#owner-listing=' + r[col('Reference')] + '\n\nDwellHunt' }); }
     catch (e) { log(id, 'VR_EMAIL_FAILED'); }
   }

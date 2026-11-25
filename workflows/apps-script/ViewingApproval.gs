@@ -50,10 +50,15 @@ function dhVrSet_(found, values) {
 }
 function dhVrAnswers_(r) { try { return JSON.parse(r[dhVrCol_('Answers')] || '{}'); } catch (e) { return {}; } }
 function dhVrFirstName_(r) { return String(r[dhVrCol_('Name')] || '').trim().split(/\s+/)[0] || 'The buyer'; }
-/** Open requests for the same listing and time, strongest first. */
+/** Two viewings of a listing overlap in time (a visit is 1 hour, a video call 30 minutes). */
+function dhVrOverlap_(a, b) {
+  const col = dhVrCol_, as = Date.parse(a[col('Slot UTC')]), bs = Date.parse(b[col('Slot UTC')]);
+  return a[col('Reference')] === b[col('Reference')] && as < bs + dhVrMinutes_(dhVrKind_(b)) * 60000 && bs < as + dhVrMinutes_(dhVrKind_(a)) * 60000;
+}
+/** Open requests for the same listing, kind and time, strongest first. */
 function dhVrSameTime_(rows, r) {
   const col = dhVrCol_;
-  return rows.filter(x => x[col('Reference')] === r[col('Reference')] && x[col('Slot UTC')] === r[col('Slot UTC')] && x[col('Status')] === 'requested')
+  return rows.filter(x => x[col('Reference')] === r[col('Reference')] && x[col('Slot UTC')] === r[col('Slot UTC')] && dhVrKind_(x) === dhVrKind_(r) && x[col('Status')] === 'requested')
     .sort((a, b) => Number(b[col('Score')]) - Number(a[col('Score')]) || String(a[col('Created At')]).localeCompare(String(b[col('Created At')])));
 }
 
@@ -64,8 +69,8 @@ function dhVrOwnerAsk_(id) {
   const r = found.r, listing = dhAvailListing_(r[col('Reference')]);
   if (!listing) { log(id, 'VR_OWNER_NOT_CONNECTED'); return false; }
   const answers = dhVrAnswers_(r), score = dhVrScore_(answers, r[col('Message')]);
-  const same = dhVrSameTime_(found.rows, r), rank = same.findIndex(x => x[col('Request ID')] === id) + 1;
-  const text = ['🎥 <b>Video viewing request</b>', '🏠 ' + h(listing.title) + ' (' + h(listing.reference) + ')',
+  const same = dhVrSameTime_(found.rows, r), rank = same.findIndex(x => x[col('Request ID')] === id) + 1, visit = dhVrKind_(r) === 'visit';
+  const text = [visit ? '🏠 <b>In-person visit request</b> (1 hour)' : '🎥 <b>Video viewing request</b>', '🏠 ' + h(listing.title) + ' (' + h(listing.reference) + ')',
     '🕑 <b>' + h(dhVrSlText_(r[col('Slot UTC')])) + '</b>', '',
     '👤 ' + h(dhVrFirstName_(r)) + ', ' + h(dhVrPlace_(r[col('Time Zone')])),
     '⭐ <b>' + h(score.label) + '</b> (DwellHunt check: ' + score.score + '/100)',
@@ -73,7 +78,8 @@ function dhVrOwnerAsk_(id) {
     r[col('Message')] ? '💬 "' + h(r[col('Message')]) + '"' : null, '',
     same.length > 1 ? '👥 ' + same.length + ' people asked for this time. This one is #' + rank + ' by DwellHunt\'s check. Accepting one turns the others down kindly.' : null,
     'Please answer by <b>' + h(dhVrSlText_(r[col('Answer By')])) + '</b>. If you don\'t, the time opens again and the buyer is offered other times.',
-    '🔒 The buyer\'s phone and email stay private. DwellHunt sends you both the video call link.'].filter(x => x !== null).join('\n');
+    visit ? '🔒 The buyer\'s phone and email stay private. If you accept, DwellHunt asks you for the address and directions to send them.'
+      : '🔒 The buyer\'s phone and email stay private. DwellHunt sends you both the video call link.'].filter(x => x !== null).join('\n');
   const b = (t, op) => ({ text: t, callback_data: 'R|' + id + '|' + op });
   return dhTgSendVerified_(listing.contact.chat, text, { inline_keyboard: [[b('✅ Accept', 'a'), b('❌ Can\'t do this time', 'd')]] }, 'owner');
 }
@@ -86,7 +92,7 @@ function dhVrOwnerAction_(q) {
   const listing = found ? dhAvailListing_(found.r[dhVrCol_('Reference')]) : null;
   if (!listing || listing.contact.bot !== DH_TG_BOT_ || fromChat !== listing.contact.chat || String(q.from && q.from.id) !== fromChat) fail('UNAUTHORIZED_AGENT', 403);
   if (['a', 'd', 'x', 'X', 'k', 'g', 'm', 'u', 'n'].indexOf(op) < 0) fail('INVALID_AGENT_ACTION', 400);
-  if (!dhAvailLive_()) { ack(q, 'Video viewings are not open yet.'); return { ignored: true }; }
+  if (!dhAvailLive_()) { ack(q, 'Viewings are not open yet.'); return { ignored: true }; }
   // Stage 5 (ViewingReminders.gs): "I can't make it" on a confirmed viewing.
   if (op === 'x' || op === 'X' || op === 'k') return dhVrOwnerCancel_(q, found, listing, op, fromChat);
   // Stage 6 (ViewingFeedback.gs): how the viewing went.
@@ -94,13 +100,16 @@ function dhVrOwnerAction_(q) {
   const col = dhVrCol_, r = found.r, h = dhLeadHtml_, name = dhVrFirstName_(r), when = dhVrSlText_(r[col('Slot UTC')]);
   const done = label => { try { tg('editMessageReplyMarkup', { chat_id: fromChat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [[{ text: label, callback_data: 'R|' + id + '|s' }]] } }); } catch (e) { log(id, 'VR_BUTTON_UPDATE_FAILED'); } };
   if (r[col('Status')] !== 'requested') { ack(q, r[col('Status')] === 'approved' ? 'You already accepted this one.' : 'This request is closed.'); return { ignored: true }; }
+  const what = dhVrWhat_(dhVrKind_(r));
   if (op === 'a') {
-    if (found.rows.some(x => x[col('Reference')] === r[col('Reference')] && x[col('Slot UTC')] === r[col('Slot UTC')] && x[col('Status')] === 'approved')) {
+    if (found.rows.some(x => x[col('Status')] === 'approved' && dhVrOverlap_(x, r))) {
       ack(q, 'You already accepted someone for this time.'); return { ignored: true };
     }
     dhVrSet_(found, { Status: 'approved', Decision: 'owner accepted ' + now(), 'Updated At': now() });
-    dhVrSameTime_(found.rows, r).forEach(x => dhVrClose_(x[col('Request ID')], 'taken'));
+    // Any other open request at an overlapping time (either kind) is turned down kindly.
+    found.rows.filter(x => x[col('Status')] === 'requested' && x[col('Request ID')] !== id && dhVrOverlap_(x, r)).forEach(x => dhVrClose_(x[col('Request ID')], 'taken'));
     done('✅ You accepted ' + name);
+    if (dhVrKind_(r) === 'visit') { dhVrVisitAccepted_(found, listing, fromChat); ack(q, 'Accepted.'); return { status: 'vr_accepted' }; }
     dhTgSendVerified_(fromChat, '✅ Accepted: <b>' + h(when) + '</b> with ' + h(name) + '. DwellHunt will send you both the video call link, and you will get tips and a reminder on the day.');
     dhAdminSend_('✅ <b>Owner accepted a video viewing</b> · ' + h(id) + ' · ' + h(listing.reference) + '\n' + h(when) + ' · ' + h(r[col('Name')]));
     // Stage 4 (ViewingConfirm.gs): the video call link to both sides. If Meet fails, the buyer hears it was accepted and the link follows.
@@ -114,7 +123,7 @@ function dhVrOwnerAction_(q) {
   dhVrClose_(id, 'declined');
   done('❌ You turned this time down');
   dhTgSendVerified_(fromChat, 'Thanks for letting us know. DwellHunt will offer ' + h(name) + ' your other times.');
-  dhAdminSend_('❌ <b>Owner turned down a video viewing</b> · ' + h(id) + ' · ' + h(listing.reference) + '\n' + h(when));
+  dhAdminSend_('❌ <b>Owner turned down ' + (what === 'video viewing' ? 'a video viewing' : 'an in-person visit') + '</b> · ' + h(id) + ' · ' + h(listing.reference) + '\n' + h(when));
   ack(q, 'Done.');
   return { status: 'vr_declined' };
 }
@@ -132,16 +141,17 @@ function dhVrOtherTimesEmail_(r, reason) {
   if (DH_VIEWING_CONTEXT_ !== 'production' && dhIsDevelopment_() && email !== cfg('DEV_TEST_EMAIL', '').toLowerCase()) { log(id, 'DEV_VR_EMAIL_SKIPPED'); return 'skipped'; }
   try {
     const listing = dhOwnerListingRow_(reference) || { title: reference }, site = cfg('WEBSITE_URL', 'https://mfds824.github.io/DwellHunt/').replace(/\/?$/, '/');
-    const others = dhVrFreeSlots_(reference).filter(x => x !== r[col('Slot UTC')]).slice(0, 3);
-    const why = reason === 'owner-cancelled' ? 'Sorry, the owner can no longer make that time, so the viewing is cancelled.'
+    const kind = dhVrKind_(r), what = dhVrWhat_(kind);
+    const others = dhVrFreeSlots_(reference, kind).filter(x => x !== r[col('Slot UTC')]).slice(0, 3);
+    const why = reason === 'owner-cancelled' ? 'Sorry, the owner can no longer make that time, so the ' + (kind === 'visit' ? 'visit' : 'viewing') + ' is cancelled.'
       : reason === 'taken' ? 'That time has just been booked by someone else.' : reason === 'expired' ? 'The owner could not confirm that time in time.' : 'The owner cannot do that time.';
     const link = site + '#owner-listing=' + reference;
     const text = ['Hi ' + dhVrFirstName_(r) + ',', '',
-      'Thank you for asking for a video viewing of ' + listing.title + ' at ' + dhVrBuyerTime_(r[col('Slot UTC')], zone) + '. ' + why, '',
+      'Thank you for asking for ' + (kind === 'visit' ? 'an in-person visit' : 'a video viewing') + ' of ' + listing.title + ' at ' + dhVrBuyerTime_(r[col('Slot UTC')], zone) + '. ' + why, '',
       others.length ? 'The owner is free at these times:\n' + others.map(x => '- ' + dhVrBuyerTime_(x, zone)).join('\n') + '\n\nBook one here: ' + link
         : 'The owner has no other times this week yet. You can check again here, or send an enquiry: ' + link, '',
       'Your request ' + id + ' is closed, so you can ask again for any time.', '', 'DwellHunt'].join('\n');
-    MailApp.sendEmail({ to: email, subject: 'Other times for your video viewing: ' + listing.title, body: text, name: 'DwellHunt' });
+    MailApp.sendEmail({ to: email, subject: 'Other times for your ' + what + ': ' + listing.title, body: text, name: 'DwellHunt' });
     return now();
   } catch (e) { log(id, 'VR_EMAIL_FAILED'); return 'failed'; }
 }
@@ -171,8 +181,9 @@ function dhVrTick_() {
       if (!dhVrClose_(id, 'expired')) return;
       processed++;
       const when = dhVrSlText_(r[col('Slot UTC')]);
-      dhOwnerNotify_(r[col('Reference')], '⌛ The video viewing request from ' + h(dhVrFirstName_(r)) + ' for ' + h(when) + ' was not answered in time, so we offered them your other times.');
-      dhAdminSend_('⌛ <b>Video viewing request expired</b> · ' + h(id) + ' · ' + h(r[col('Reference')]) + '\n' + h(when));
+      const what = dhVrWhat_(dhVrKind_(r));
+      dhOwnerNotify_(r[col('Reference')], '⌛ The ' + what + ' request from ' + h(dhVrFirstName_(r)) + ' for ' + h(when) + ' was not answered in time, so we offered them your other times.');
+      dhAdminSend_('⌛ <b>' + h(what.charAt(0).toUpperCase() + what.slice(1)) + ' request expired</b> · ' + h(id) + ' · ' + h(r[col('Reference')]) + '\n' + h(when));
     } catch (e) { errors++; log(id, 'VR_EXPIRE_FAILED'); }
   });
   // Accepted viewings still waiting for their video call link.
