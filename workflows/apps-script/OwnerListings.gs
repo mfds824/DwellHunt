@@ -9,8 +9,8 @@ var DH_OWNER_COLUMNS = ['Date', 'Reference', 'Status', 'Owner Name', 'Email', 'P
   'Title', 'Price', 'Currency', 'Price Period', 'District', 'City', 'Street', 'Building', 'Unit', 'Photo Count', 'Public Listing',
   'Draft ID', 'Review Key', 'Telegram Sent', 'Owner Email Sent', 'Decided At', 'Published At', 'Expires At', 'Reminders Sent', 'Notes',
   'Listed By', 'Agent ID', 'Self Published'];
-/* Self Published: '' = DwellHunt checked it (every owner listing, and agent listings sent for review), 'yes' = a verified agent
- * published it straight away without a check, 'check requested' = that agent has since asked DwellHunt to check it. */
+/* Self Published: '' = DwellHunt verified it (a Verified property) (every owner listing, and agent listings sent for review), 'yes' = a verified agent
+ * published it straight away without a check, 'check requested' = that agent has since asked DwellHunt to verify it. */
 var DH_OWNER_CATEGORIES = ['house', 'annex', 'room', 'apartment', 'villa', 'commercial', 'land'];
 var DH_OWNER_CATEGORY_LABELS = { house: 'House', annex: 'Annex', room: 'Room / boarding', apartment: 'Apartment', villa: 'Villa', commercial: 'Commercial space', land: 'Land' };
 
@@ -119,7 +119,7 @@ function dhOwnerListing_(p, agent) {
   if (!pub.photos.length) invalid.push('publicListing.photos');
   if (pub.purpose !== sel.listingPurpose || pub.category !== sel.propertyCategory) invalid.push('publicListing.selection');
   if (invalid.length) fail('INVALID_REQUEST', 422, invalid);
-  // A verified agent may publish straight away; it is then shown as not checked by DwellHunt.
+  // A verified agent may publish straight away; it is shown as a plain listing, without the Verified property mark.
   const live = !!agent && p.publishNow === true;
 
   const s = dhOwnerSheet_(), col = dhOwnerCol_, rows = dhOwnerRows_(s);
@@ -162,7 +162,7 @@ function dhOwnerButtons_(reference, key, status, self) {
     self = r ? r[dhOwnerCol_('Self Published')] : '';
   }
   if (status === 'published' && self)
-    return { inline_keyboard: [[b(self === 'check requested' ? '🔎 Live · check requested' : '🟡 Live · not checked', 's')], [b('✅ Checked – mark it', 'v')],
+    return { inline_keyboard: [[b(self === 'check requested' ? '🔎 Live · verification requested' : '🟡 Live · published by the agent', 's')], [b('✅ Verified property – mark it', 'v')],
       [b('🚫 Hide', 'h'), b('🏁 Mark rented / sold', 'x')]] };
   const label = { published: '✅ Published', rejected: '❌ Rejected', expired: '⌛ Expired', withdrawn: '🏁 Closed', hidden: '🚫 Hidden by DwellHunt' }[status] || status;
   const rows = [[b(label, 's')]];
@@ -187,7 +187,7 @@ function dhOwnerReviewAlert_(reference, key, o, priv, pub, agent, live) {
       'Prefers: ' + ({ whatsapp: 'WhatsApp', phone: 'Phone call', email: 'Email' })[o.preferredContact], '',
       '📷 ' + pub.photos.length + ' photo' + (pub.photos.length === 1 ? '' : 's') + ' · <a href="' + h(pub.photos[0].url) + '">cover photo</a>',
       pub.videoViewing ? '🎥 Offers video viewings (the owner hosts the call)' : '', '',
-      live ? '👉 Published straight away by a verified agent and shown as not checked by DwellHunt. Hide it if it breaks the rules; once you have confirmed it, press Checked.'
+      live ? '👉 Published straight away by a verified agent, without the Verified property mark. Hide it if it breaks the rules; once you have confirmed it, press Verified property.'
         : agent ? '👉 Verified agent. Before publishing, confirm they are authorised to advertise this property (owner’s consent or listing agreement).'
         : '👉 Verify before publishing: call or WhatsApp the owner, and ask for one proof of ownership (utility bill, deed page or rates notice) by WhatsApp.',
     ];
@@ -205,9 +205,9 @@ function dhOwnerEmail_(o, reference, kind, pub, extra, link) {
     agent_received: ['We received your listing ' + reference, 'Thank you for sending “' + pub.title + '” to DwellHunt. Your reference number is ' + reference + '.\n\nOur team will review it, usually within 1 working day, and may contact you to confirm you are authorised to advertise it. You can follow its status on your agent dashboard: ' + site + '/#agents\n\nOnce approved, it goes live for 1 month. Buyer enquiries are emailed to you.'],
     agent_published: ['Your listing ' + reference + ' is now live', 'Good news: “' + pub.title + '” is approved and now live on DwellHunt until ' + (extra || '') + '.\n\nView it here: ' + site + '/#owner-listing=' + encodeURIComponent(reference) + '\n\nBuyers can send an enquiry from the listing. Each one is checked by DwellHunt and emailed to you. You can follow all your listings on your agent dashboard: ' + site + '/#agents'],
     agent_live: ['Your listing ' + reference + ' is now live', 'Your listing “' + pub.title + '” is now live on DwellHunt until ' + (extra || '') + '.\n\nView it here: ' + site + '/#owner-listing=' + encodeURIComponent(reference) +
-      '\n\nIt shows your DwellHunt Verified agent badge. DwellHunt has not checked this listing itself, so it is marked “Not checked by DwellHunt”. To get the “DwellHunt checked” mark, press “Request a DwellHunt check” in your dashboard: ' + site + '/#agents' +
+      '\n\nIt shows your DwellHunt Verified agent badge. To make it a “Verified property”, press “Request verification” in your dashboard: ' + site + '/#agents' +
       '\n\nBuyer enquiries are emailed to you. DwellHunt may hide a listing that breaks the rules.'],
-    agent_checked: ['DwellHunt checked your listing ' + reference, 'Good news: DwellHunt checked “' + pub.title + '”, and it now shows the “DwellHunt checked” mark.\n\nView it here: ' + site + '/#owner-listing=' + encodeURIComponent(reference)],
+    agent_checked: ['Your listing ' + reference + ' is now a Verified property', 'Good news: DwellHunt verified “' + pub.title + '”, and it now shows the “Verified property” mark.\n\nView it here: ' + site + '/#owner-listing=' + encodeURIComponent(reference)],
     published: ['Your listing ' + reference + ' is now live', 'Good news: “' + pub.title + '” is verified and now live on DwellHunt until ' + (extra || '') + '.\n\nView it here: ' + site + '/#owner-listing=' + encodeURIComponent(reference) + '\n\nEnquiries and viewing requests come to DwellHunt first. We check them and pass genuine ones to you.'],
     changes: ['Your listing ' + reference + ' needs a few changes', 'Thank you for listing “' + pub.title + '”. Before it can go live, a few details need updating. Our team will contact you shortly to explain what is needed.'],
     rejected: ['About your listing ' + reference, 'Thank you for listing “' + pub.title + '” with DwellHunt. Unfortunately we are unable to publish this listing. If you think this is a mistake, please reply to this email or message us on WhatsApp.'],
@@ -269,7 +269,7 @@ function dhOwnerActionRun_(q, reference, key, op, fromChat, current) {
   if (result.ignored) { ack(q, 'Already ' + result.status + '.'); return { ignored: true }; }
   try { tg('editMessageReplyMarkup', { chat_id: fromChat, message_id: q.message.message_id, reply_markup: dhOwnerButtons_(reference, key, result.status, result.self) }); }
   catch (e) { log(reference, 'OWNER_BUTTON_UPDATE_FAILED'); }
-  ack(q, op === 'v' ? 'Marked as checked' : 'Saved: ' + result.status);
+  ack(q, op === 'v' ? 'Marked as a Verified property' : 'Saved: ' + result.status);
   return { status: 'owner_' + result.status.replace(/ /g, '_') };
 }
 
@@ -288,7 +288,7 @@ function dhOwnerApply_(reference, op, by) {
   if (!allowed) fail('INVALID_AGENT_ACTION', 400);
   if (allowed.indexOf(current) < 0) return { ignored: true, status: current, pub };
   let self = r[col('Self Published')] || '';
-  if (op === 'v' && !self) return { ignored: true, status: 'checked', pub };
+  if (op === 'v' && !self) return { ignored: true, status: 'a Verified property', pub };
   const set = (column, value) => s.getRange(row, col(column) + 1).setValue(value);
   const at = now();
   let status = current, email = '', expires = '', link = '';
@@ -305,7 +305,7 @@ function dhOwnerApply_(reference, op, by) {
   else if (op === 'h') { status = 'hidden'; set('Status', status); set('Decided At', at); }
   else if (op === 'u') { status = 'published'; set('Status', status); set('Decided At', at); }
   else if (op === 'v') { self = ''; set('Self Published', ''); set('Decided At', at); email = dhOwnerEmail_(o, reference, 'agent_checked', pub); }
-  set('Notes', (r[col('Notes')] ? r[col('Notes')] + '\n' : '') + at + ' ' + (op === 'v' ? 'checked by DwellHunt' : status) + (by === 'owner' ? ' (by owner on Telegram)' : '') +
+  set('Notes', (r[col('Notes')] ? r[col('Notes')] + '\n' : '') + at + ' ' + (op === 'v' ? 'verified property' : status) + (by === 'owner' ? ' (by owner on Telegram)' : '') +
     (email && email !== 'skipped' && email !== 'failed' ? ' (owner emailed)' : email === 'failed' ? ' (owner email FAILED)' : ''));
   // Keep a connected owner informed of the team's decisions; owner-initiated changes are confirmed by the caller.
   if (by === 'admin' && op === 'n') dhOwnerNotify_(reference, '🔁 Your listing <b>' + dhLeadHtml_(pub.title || reference) + '</b> was renewed. It stays live until ' + dhLeadHtml_(dhOwnerDateText_(expires)) + '.');
@@ -330,7 +330,7 @@ function dhOwnerListingsPublic_() {
     try { pub = JSON.parse(r[col('Public Listing')]); } catch (e) { pub = null; }
     // agentId links an agent's listing to their public profile (it is an opaque ID, not contact details).
     return pub && { ...pub, reference: r[col('Reference')], publishedAt: r[col('Published At')], expiresAt: r[col('Expires At')],
-      // checked: DwellHunt checked this listing itself. An agent's self-published listing is not checked.
+      // checked: DwellHunt verified this listing itself (a Verified property). An agent's self-published listing is shown as a plain listing.
       checked: !r[col('Self Published')], verified: !r[col('Self Published')],
       ...(r[col('Agent ID')] ? { agentId: r[col('Agent ID')] } : {}) };
   }).filter(Boolean);

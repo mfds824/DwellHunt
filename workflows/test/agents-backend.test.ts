@@ -308,22 +308,22 @@ test('an old five-column profiles sheet gets the two new headings and keeps its 
 const ownerCallback = (data: string) => callback(data);
 const buttonsOf = (m: any) => m.data.reply_markup.inline_keyboard.flat().map((b: any) => [b.text, b.callback_data]);
 
-test('a verified agent can publish straight away: live at once, marked not checked, admin can mark it checked', () => {
+test('a verified agent can publish straight away: live at once as a plain listing, admin can mark it checked', () => {
   const h = approvedAgent();
   const { session } = signIn(h);
   const r = h.c.dhAgentListing_({ ...listing(session), publishNow: true, draftId: 'live-1' });
   assert.equal(r.status, 'published');
   let feed = h.c.dhOwnerListingsPublic_().listings;
   assert.equal(feed.length, 1); assert.equal(feed[0].checked, false); assert.equal(feed[0].verified, false); assert.equal(feed[0].agentId, 'AG-2611-0001');
-  assert.match(h.mail.at(-1).subject, /is now live/); assert.match(h.mail.at(-1).body, /Not checked by DwellHunt[\s\S]*Request a DwellHunt check/);
+  assert.match(h.mail.at(-1).subject, /is now live/); assert.match(h.mail.at(-1).body, /DwellHunt Verified agent badge[\s\S]*Request verification/);
   const alert = h.telegram.find(m => m.data && /LIVE, NOT CHECKED/.test(m.data.text || ''));
-  const check = buttonsOf(alert).find(([t]: any) => /Checked/.test(t))[1];
+  const check = buttonsOf(alert).find(([t]: any) => /Verified property/.test(t))[1];
   assert.ok(buttonsOf(alert).some(([t]: any) => /Hide/.test(t)));
   assert.equal(h.c.dhAgentMe_({ session }).listings[0].check, 'not checked');
   h.c.agentAction({ callback_query: ownerCallback(check) });
   feed = h.c.dhOwnerListingsPublic_().listings;
   assert.equal(feed[0].checked, true);
-  assert.match(h.mail.at(-1).subject, /DwellHunt checked your listing/);
+  assert.match(h.mail.at(-1).subject, /is now a Verified property/);
   assert.equal(h.c.dhAgentMe_({ session }).listings[0].check, 'checked');
   assert.equal(h.c.agentAction({ callback_query: ownerCallback(check) }).ignored, true, 'checking twice changes nothing');
 });
@@ -338,7 +338,7 @@ test('sending for review still waits for approval, owners cannot self-publish, a
   const ref = h.c.dhAgentListing_({ ...listing(session), publishNow: true, draftId: 'live-2' }).reference;
   const sent = h.telegram.length;
   assert.equal(h.c.dhAgentListingCheck_({ session, reference: ref }).status, 'check_requested');
-  assert.match(h.telegram[sent].data.text, /CHECK REQUESTED/);
+  assert.match(h.telegram[sent].data.text, /VERIFICATION REQUESTED/);
   assert.equal(h.c.dhAgentListingCheck_({ session, reference: ref }).duplicate, true);
   assert.equal(h.telegram.length, sent + 1, 'only one alert');
   assert.equal(h.c.dhAgentMe_({ session }).listings.find((l: any) => l.reference === ref).check, 'requested');

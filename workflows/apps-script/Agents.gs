@@ -277,7 +277,7 @@ function dhAgentHideUnchecked_(id) {
   if (n) log(id, 'AGENT_LISTINGS_HIDDEN');
   return n;
 }
-/** "Request a DwellHunt check" on a listing the agent published straight away: the admin gets the review buttons. */
+/** "Request verification" on a listing the agent published straight away: the admin gets the review buttons. */
 function dhAgentListingCheck_(p) {
   const agent = dhAgentSession_(p.session).agent, s = dhOwnerSheet_(), col = dhOwnerCol_, rows = dhOwnerRows_(s);
   const ref = clean(p.reference, 20), i = rows.findIndex(r => r[col('Reference')] === ref && r[col('Agent ID')] === agent.id);
@@ -287,11 +287,11 @@ function dhAgentListingCheck_(p) {
   if (self === 'check requested') return { httpStatus: 200, status: 'check_requested', duplicate: true };
   s.getRange(i + 2, col('Self Published') + 1).setValue('check requested');
   const h = dhLeadHtml_;
-  dhOwnerAdminNote_(ref, r[col('Review Key')], ['🔎 <b>CHECK REQUESTED</b> · ' + h(ref), h(agent.agency) + ' · agent ' + h(agent.id), '',
+  dhOwnerAdminNote_(ref, r[col('Review Key')], ['🔎 <b>VERIFICATION REQUESTED</b> · ' + h(ref), h(agent.agency) + ' · agent ' + h(agent.id), '',
     '<b>' + h(r[col('Title')]) + '</b>', '📍 ' + h([r[col('City')], r[col('District')]].filter(Boolean).join(', ')) +
     (r[col('Street')] || r[col('Building')] ? '\n🔒 Private address: ' + h([r[col('Street')], r[col('Building')], r[col('Unit')]].filter(Boolean).join(', ')) : ''),
     '👤 ' + h(agent.name) + ' · 📱 ' + h(agent.phone) + ' · ✉️ ' + h(agent.email), '',
-    '👉 Live now. Confirm the agent is authorised to advertise it, then press Checked.'].join('\n'), 'published');
+    '👉 Live now. Confirm the agent is authorised to advertise it, then press Verified property.'].join('\n'), 'published');
   return { httpStatus: 200, status: 'check_requested' };
 }
 
