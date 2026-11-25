@@ -137,3 +137,23 @@ test("posting and profile edits need a session but no human check", async () => 
     assert.equal(calls[0].body.action, "agent_profile_save");
   } finally { globalThis.fetch = original; }
 });
+
+test("asking for a listing check needs a session and no human check; post cards keep public listing fields only", async () => {
+  const original = globalThis.fetch;
+  try {
+    let calls = stub({ ok: true, httpStatus: 200, status: "check_requested" });
+    assert.equal((await worker.fetch(post("listings/check", { reference: "OL-2611-0002" }), env)).status, 401);
+    assert.equal(calls.length, 0);
+    const ok = await worker.fetch(post("listings/check", { session: SESSION, reference: "OL-2611-0002" }), env);
+    assert.equal(ok.status, 200); assert.equal(calls[0].body.action, "agent_listing_check");
+    assert.ok(!calls.some(c => c.url.includes("siteverify")));
+    calls = stub({ ok: true, httpStatus: 200, agent: { id: "AG-2611-0001", agency: "A", posts: [{ id: "PS-1", kind: "post", topic: "listed", caption: "Hi",
+      listing: { reference: "OL-2611-0002", title: "Villa", price: 5, photo: "https://evil.example.test/x.jpg", street: "1 Private Road", live: true, checked: "yes" } },
+      { id: "PS-2", kind: "post", topic: "spam", listing: { reference: "../x" } }] } });
+    const body = await (await worker.fetch(get("public/one?id=AG-2611-0001"), env)).json() as any;
+    const [a, b] = body.agent.posts;
+    assert.equal(a.topic, "listed"); assert.equal(a.listing.title, "Villa"); assert.equal(a.listing.photo, "");
+    assert.equal("street" in a.listing, false); assert.equal(a.listing.live, true); assert.equal(a.listing.checked, false);
+    assert.equal(b.topic, ""); assert.equal(b.listing, undefined);
+  } finally { globalThis.fetch = original; }
+});

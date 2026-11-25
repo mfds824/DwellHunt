@@ -25,6 +25,7 @@ const ROUTES: Record<string, string> = {
   "/api/dwellhunt/agents/me": "dwellhunt-agent-me",
   "/api/dwellhunt/agents/signout": "dwellhunt-agent-signout",
   "/api/dwellhunt/agents/listings": "dwellhunt-agent-listing",
+  "/api/dwellhunt/agents/listings/check": "dwellhunt-agent-listing-check",
   "/api/dwellhunt/agents/profile": "dwellhunt-agent-profile",
   "/api/dwellhunt/agents/posts": "dwellhunt-agent-post",
   "/api/dwellhunt/agents/posts/delete": "dwellhunt-agent-post-delete",
@@ -62,6 +63,7 @@ const AGENT_TASKS: Record<string, string> = {
   "dwellhunt-agent-me": "agent_me", "dwellhunt-agent-signout": "agent_signout", "dwellhunt-agent-listing": "agent_listing",
   "dwellhunt-agent-profile": "agent_profile_save", "dwellhunt-agent-post": "agent_post", "dwellhunt-agent-post-delete": "agent_post_delete",
   "dwellhunt-agent-telegram": "agent_telegram", "dwellhunt-agent-login": "agent_login", "dwellhunt-agent-password": "agent_password",
+  "dwellhunt-agent-listing-check": "agent_listing_check",
 };
 // Agent passwords: the browser stretches the password (PBKDF2, password-strength.js) so the plain password never reaches
 // DwellHunt. The Worker keys that with its own secret, and Apps Script stores only a salted hash of the result.
@@ -85,8 +87,18 @@ export async function botWebhookSecret(base: string | undefined, bot: string) {
 // Read-only public agent pages (GET). Only public profile fields leave the gateway.
 const AGENT_PUBLIC_TASKS: Record<string, string> = { "dwellhunt-agents-public": "agents_public", "dwellhunt-agent-public": "agent_public" };
 const cut = (v: unknown, n: number) => String(v ?? "").slice(0, n);
+const cloudinary = (v: unknown) => /^https:\/\/res\.cloudinary\.com\//.test(String(v ?? "")) ? cut(v, 400) : "";
+const num = (v: unknown) => Number.isFinite(Number(v)) && v !== null && v !== "" ? Number(v) : null;
+const POST_TOPICS = ["listed", "price", "viewing", "closed", "tip"];
+// A post's listing card: public listing fields only.
+const safePostListing = (x: unknown) => { const l = x && typeof x === "object" ? x as Record<string, unknown> : null;
+  if (!l || !/^OL-\d{4}-\d{4}$/.test(String(l.reference ?? ""))) return undefined;
+  return { reference: cut(l.reference, 20), title: cut(l.title, 120), purpose: l.purpose === "buy" ? "buy" : "rent", price: num(l.price), currency: cut(l.currency, 3),
+    pricePeriod: cut(l.pricePeriod, 10), bedrooms: num(l.bedrooms), bathrooms: num(l.bathrooms), floorArea: num(l.floorArea), floorUnit: cut(l.floorUnit, 10),
+    place: cut(l.place, 120), photo: cloudinary(l.photo), live: l.live === true, checked: l.checked === true }; };
 const safePost = (x: unknown) => { const p = x && typeof x === "object" ? x as Record<string, unknown> : {};
   return { id: cut(p.id, 20), agentId: cut(p.agentId, 20), kind: p.kind === "story" ? "story" : "post", caption: cut(p.caption, 500),
+    topic: POST_TOPICS.includes(String(p.topic)) ? String(p.topic) : "", listing: safePostListing(p.listing),
     photo: /^https:\/\/res\.cloudinary\.com\//.test(String(p.photo ?? "")) ? cut(p.photo, 400) : "", listingRef: cut(p.listingRef, 20), at: cut(p.at, 40), expiresAt: cut(p.expiresAt, 40) }; };
 export function publicAgentSafe(x: unknown) {
   const a = x && typeof x === "object" ? x as Record<string, unknown> : {};
@@ -105,7 +117,7 @@ const AGENT_TURNSTILE_ACTIONS: Record<string, string> = {
   "dwellhunt-agent-signup": "agent_signup", "dwellhunt-agent-code": "agent_signin", "dwellhunt-agent-login": "agent_signin", "dwellhunt-agent-listing": "owner_listing",
 };
 const AGENT_SESSION_TASKS = new Set(["dwellhunt-agent-me", "dwellhunt-agent-signout", "dwellhunt-agent-listing",
-  "dwellhunt-agent-profile", "dwellhunt-agent-post", "dwellhunt-agent-post-delete", "dwellhunt-agent-telegram", "dwellhunt-agent-password"]);
+  "dwellhunt-agent-profile", "dwellhunt-agent-post", "dwellhunt-agent-post-delete", "dwellhunt-agent-telegram", "dwellhunt-agent-password", "dwellhunt-agent-listing-check"]);
 /** Only these fields of an agent reply reach the browser. */
 export function agentSafeResponse(value: unknown) {
   const safe = safeResponse(value);
@@ -125,7 +137,7 @@ export function agentSafeResponse(value: unknown) {
     return { ...safePost(p), expired: p.expired === true }; });
   if (Array.isArray(r.listings)) safe.listings = r.listings.slice(0, 100).map(item => {
     const l = item && typeof item === "object" ? item as Record<string, unknown> : {};
-    return Object.fromEntries(["reference", "title", "status", "purpose", "category", "price", "currency", "pricePeriod", "city", "sentAt", "publishedAt", "expiresAt"]
+    return Object.fromEntries(["reference", "title", "status", "purpose", "category", "price", "currency", "pricePeriod", "city", "sentAt", "publishedAt", "expiresAt", "check"]
       .map(k => [k, String(l[k] ?? "").slice(0, 200)]));
   });
   return safe;
@@ -641,7 +653,7 @@ export default {
     if (AGENT_SESSION_TASKS.has(taskId) && !(typeof data.session === "string" && /^[a-f0-9]{64}$/.test(data.session)))
       return json({ ok: false, code: "SIGNED_OUT" }, 401, cors);
     if (taskId !== "dwellhunt-viewing-agent-approval" && !(taskId in BOT_TASKS) && !["dwellhunt-agent-verify", "dwellhunt-agent-me", "dwellhunt-agent-signout",
-      "dwellhunt-agent-profile", "dwellhunt-agent-post", "dwellhunt-agent-post-delete", "dwellhunt-agent-telegram", "dwellhunt-agent-password"].includes(taskId)) {
+      "dwellhunt-agent-profile", "dwellhunt-agent-post", "dwellhunt-agent-post-delete", "dwellhunt-agent-telegram", "dwellhunt-agent-password", "dwellhunt-agent-listing-check"].includes(taskId)) {
       const turnstileToken = data.turnstile_token ?? data.turnstileToken ?? data["cf-turnstile-response"];
       if (taskId === "dwellhunt-viewing-booking" || taskId === "dwellhunt-viewing-buyer-actions") {
         // Apps Script is the sole Siteverify verifier for bookings and management actions. Forward the fresh token

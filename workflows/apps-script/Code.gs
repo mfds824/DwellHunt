@@ -41,7 +41,7 @@ function dhHandlePost_(e) {
     if (!p || typeof p !== 'object' || Array.isArray(p)) fail('INVALID_JSON', 400);
     if (!equal(p.gatewaySecret, cfg('GATEWAY_SECRET'))) fail('UNAUTHORIZED', 401);
     if(p.environment && !['development','production'].includes(p.environment))fail('INVALID_ENVIRONMENT',400);
-    if(p.environment==='production' && !['intake','telegram','telegram_bot','agent_telegram','customer_action','reminders','followup','viewing_health','lead','lead_digest','meet_readiness','owner_listing','owner_listings_public','agent_signup','agent_code','agent_verify','agent_login','agent_password','agent_me','agent_signout','agent_listing','agent_profile_save','agent_post','agent_post_delete','agents_public','agent_public','listing_report','whatsapp_inbound','owner_availability','owner_availability_tick','owner_slots_public','viewing_request','viewing_requests_tick','viewing_manage'].includes(p.action))fail('INVALID_ACTION',400);
+    if(p.environment==='production' && !['intake','telegram','telegram_bot','agent_telegram','customer_action','reminders','followup','viewing_health','lead','lead_digest','meet_readiness','owner_listing','owner_listings_public','agent_signup','agent_code','agent_verify','agent_login','agent_password','agent_me','agent_signout','agent_listing','agent_listing_check','agent_profile_save','agent_post','agent_post_delete','agents_public','agent_public','listing_report','whatsapp_inbound','owner_availability','owner_availability_tick','owner_slots_public','viewing_request','viewing_requests_tick','viewing_manage'].includes(p.action))fail('INVALID_ACTION',400);
     DH_VIEWING_CONTEXT_=p.environment==='production'?'production':'';
     lock = LockService.getScriptLock();
     if (['owner_listings_public', 'agent_me', 'agents_public', 'agent_public', 'owner_slots_public'].indexOf(p.action) < 0 && !lock.tryLock(1500)) fail('BUSY_RETRY', 503); // read-only actions skip the lock
@@ -74,6 +74,7 @@ function dhHandlePost_(e) {
     else if (p.action === 'agent_me') r = dhAgentMe_(p.payload || {});
     else if (p.action === 'agent_signout') r = dhAgentSignOut_(p.payload || {});
     else if (p.action === 'agent_listing') r = dhAgentListing_(p.payload || {});
+    else if (p.action === 'agent_listing_check') r = dhAgentListingCheck_(p.payload || {});
     else if (p.action === 'agent_profile_save') r = dhAgentProfileSave_(p.payload || {});
     else if (p.action === 'agent_post') r = dhAgentPost_(p.payload || {});
     else if (p.action === 'agent_post_delete') r = dhAgentPostDelete_(p.payload || {});

@@ -304,3 +304,77 @@ test('an old five-column profiles sheet gets the two new headings and keeps its 
   assert.equal(done.profile.bio, 'Old bio'); assert.equal(done.profile.videoViewings, false);
   assert.throws(() => run([...old, 'Something else']), /SCHEMA_/);
 });
+
+const ownerCallback = (data: string) => callback(data);
+const buttonsOf = (m: any) => m.data.reply_markup.inline_keyboard.flat().map((b: any) => [b.text, b.callback_data]);
+
+test('a verified agent can publish straight away: live at once, marked not checked, admin can mark it checked', () => {
+  const h = approvedAgent();
+  const { session } = signIn(h);
+  const r = h.c.dhAgentListing_({ ...listing(session), publishNow: true, draftId: 'live-1' });
+  assert.equal(r.status, 'published');
+  let feed = h.c.dhOwnerListingsPublic_().listings;
+  assert.equal(feed.length, 1); assert.equal(feed[0].checked, false); assert.equal(feed[0].verified, false); assert.equal(feed[0].agentId, 'AG-2611-0001');
+  assert.match(h.mail.at(-1).subject, /is now live/); assert.match(h.mail.at(-1).body, /Not checked by DwellHunt[\s\S]*Request a DwellHunt check/);
+  const alert = h.telegram.find(m => m.data && /LIVE, NOT CHECKED/.test(m.data.text || ''));
+  const check = buttonsOf(alert).find(([t]: any) => /Checked/.test(t))[1];
+  assert.ok(buttonsOf(alert).some(([t]: any) => /Hide/.test(t)));
+  assert.equal(h.c.dhAgentMe_({ session }).listings[0].check, 'not checked');
+  h.c.agentAction({ callback_query: ownerCallback(check) });
+  feed = h.c.dhOwnerListingsPublic_().listings;
+  assert.equal(feed[0].checked, true);
+  assert.match(h.mail.at(-1).subject, /DwellHunt checked your listing/);
+  assert.equal(h.c.dhAgentMe_({ session }).listings[0].check, 'checked');
+  assert.equal(h.c.agentAction({ callback_query: ownerCallback(check) }).ignored, true, 'checking twice changes nothing');
+});
+
+test('sending for review still waits for approval, owners cannot self-publish, and an agent can ask for a check once', () => {
+  const h = approvedAgent();
+  const { session } = signIn(h);
+  assert.equal(h.c.dhAgentListing_({ ...listing(session), draftId: 'rev-1' }).status, 'received');
+  assert.equal(h.c.dhOwnerListingsPublic_().listings.length, 0);
+  const owner = { ...listing(''), session: undefined, publishNow: true, draftId: 'own-1', owner: { name: 'Owner', email: 'o@example.test', phone: '+94771111111', preferredContact: 'email' } };
+  assert.equal(h.c.dhOwnerListing_(owner).status, 'received', 'publishNow is ignored without a verified agent');
+  const ref = h.c.dhAgentListing_({ ...listing(session), publishNow: true, draftId: 'live-2' }).reference;
+  const sent = h.telegram.length;
+  assert.equal(h.c.dhAgentListingCheck_({ session, reference: ref }).status, 'check_requested');
+  assert.match(h.telegram[sent].data.text, /CHECK REQUESTED/);
+  assert.equal(h.c.dhAgentListingCheck_({ session, reference: ref }).duplicate, true);
+  assert.equal(h.telegram.length, sent + 1, 'only one alert');
+  assert.equal(h.c.dhAgentMe_({ session }).listings.find((l: any) => l.reference === ref).check, 'requested');
+  assert.throws(() => h.c.dhAgentListingCheck_({ session, reference: 'OL-2611-0001' }), /INVALID_REQUEST/, 'a listing in review cannot ask');
+  assert.throws(() => h.c.dhAgentListingCheck_({ session, reference: 'OL-2611-0002' }), /NOT_FOUND/, "another lister's listing");
+});
+
+test('suspending an agent hides only their unchecked live listings', () => {
+  const h = approvedAgent();
+  const { session } = signIn(h);
+  const live = h.c.dhAgentListing_({ ...listing(session), publishNow: true, draftId: 'a' }).reference;
+  const reviewed = h.c.dhAgentListing_({ ...listing(session), draftId: 'b' }).reference;
+  const approve = buttonsOf(h.telegram.filter(m => m.data && /NEW AGENT LISTING/.test(m.data.text || '')).at(-1))[0][1];
+  h.c.agentAction({ callback_query: ownerCallback(approve) });
+  assert.equal(h.c.dhOwnerListingsPublic_().listings.length, 2);
+  const agentButtons = h.telegram[0].data.reply_markup.inline_keyboard.flat().map((b: any) => b.callback_data);
+  const suspend = agentButtons[0].replace(/\|a$/, '|x');
+  h.c.dhAgentAction_(callback(suspend));
+  const left = h.c.dhOwnerListingsPublic_().listings.map((l: any) => l.reference);
+  assert.deepEqual(left, [reviewed]); assert.ok(!left.includes(live));
+});
+
+test('property posts need one of the agent\'s own live listings and show its details; tips stay free text', () => {
+  const h = approvedAgent();
+  const { session } = signIn(h);
+  const ref = h.c.dhAgentListing_({ ...listing(session), publishNow: true, draftId: 'p' }).reference;
+  assert.throws(() => h.c.dhAgentPost_({ session, topic: 'listed', caption: 'New!' }), /INVALID_REQUEST/);
+  assert.throws(() => h.c.dhAgentPost_({ session, topic: 'price', listingRef: 'OL-2611-0099' }), /INVALID_REQUEST/);
+  h.c.dhAgentPost_({ session, topic: 'listed', listingRef: ref, caption: 'Bright corner unit' });
+  h.c.dhAgentPost_({ session, topic: 'tip', caption: 'Rents in Colombo 07 are steady.' });
+  assert.throws(() => h.c.dhAgentPost_({ session, topic: 'tip' }), /INVALID_REQUEST/);
+  const posts = h.c.dhAgentPublic_({ id: 'AG-2611-0001' }).agent.posts;
+  assert.equal(posts.length, 2);
+  const p = posts.find((x: any) => x.topic === 'listed');
+  assert.equal(p.listing.reference, ref); assert.equal(p.listing.price, 250000000); assert.equal(p.listing.live, true); assert.equal(p.listing.checked, false);
+  assert.equal(p.listing.title, 'Modern Villa for Sale in Colombo 07'); assert.match(p.listing.photo, /cloudinary/);
+  assert.ok(!JSON.stringify(p).includes('Private Road'), 'no private address in a post');
+  assert.equal(posts.find((x: any) => x.topic === 'tip').listing, undefined);
+});

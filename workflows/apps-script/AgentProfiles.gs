@@ -13,7 +13,9 @@ var DH_AGENT_LANGUAGES = ['English', 'Sinhala', 'Tamil', 'Hindi', 'Mandarin', 'A
 var DH_AGENCY_SHEET = 'DwellHunt_Agencies';
 var DH_AGENCY_COLUMNS = ['Agency', 'Registration No', 'Status', 'Added At', 'Notes'];
 var DH_POST_SHEET = 'DwellHunt_Agent_Posts';
-var DH_POST_COLUMNS = ['Date', 'Post ID', 'Agent ID', 'Kind', 'Caption', 'Photo URL', 'Listing Ref', 'Status', 'Expires At', 'Review Key', 'Telegram Sent', 'Removed At'];
+var DH_POST_COLUMNS = ['Date', 'Post ID', 'Agent ID', 'Kind', 'Caption', 'Photo URL', 'Listing Ref', 'Status', 'Expires At', 'Review Key', 'Telegram Sent', 'Removed At', 'Topic'];
+/** What a post is about. The four property topics show details from one of the agent's own listings (never typed in). */
+var DH_POST_TOPICS = { listed: 'Just listed', price: 'Price reduced', viewing: 'Viewing slots open', closed: 'Rented / sold', tip: 'Market tip' };
 var DH_POSTS_PER_DAY = 20, DH_STORY_HOURS = 24;
 
 /** Profiles sheet. A sheet made before Video Viewings and Languages existed fails the schema check once; its two new
@@ -38,7 +40,7 @@ function dhRegisteredAgencies_() {
       .filter(r => String(r[2]).trim().toLowerCase() === 'registered').map(r => dhAgencyKey_(r[0])).filter(Boolean);
   } catch (e) { log('', 'AGENCIES_SHEET_UNREADABLE'); return []; }
 }
-function dhPostSheet_() { return sheet(DH_POST_SHEET, DH_POST_COLUMNS); }
+function dhPostSheet_() { dhAddNewColumns_(DH_POST_SHEET, DH_POST_COLUMNS, DH_POST_COLUMNS.length - 1); return sheet(DH_POST_SHEET, DH_POST_COLUMNS); }
 function dhPostCol_(name) { return DH_POST_COLUMNS.indexOf(name); }
 /** Plain text only: no tags, no web links (links in posts are a spam magnet). */
 function dhPublicText_(value, max) {
@@ -70,21 +72,25 @@ function dhAgentPost_(p) {
   const agent = dhAgentSession_(p.session).agent;
   const kind = p.kind === 'story' ? 'story' : 'post';
   const caption = dhPublicText_(p.caption, 500), photo = p.photo ? String(p.photo) : '';
+  const topic = DH_POST_TOPICS[p.topic] ? p.topic : 'tip', property = topic !== 'tip';
   const invalid = [];
-  if (!caption && !photo) invalid.push('caption');
+  if (!property && !caption && !photo) invalid.push('caption');
   if (photo && !dhOwnerSafeUrl_(photo)) invalid.push('photo');
   if (kind === 'story' && !photo) invalid.push('photo');
   let listingRef = clean(p.listingRef, 20);
   if (listingRef) {
     const oc = dhOwnerCol_, own = dhOwnerRows_(dhOwnerSheet_()).find(r => r[oc('Reference')] === listingRef && r[oc('Agent ID')] === agent.id);
-    if (!own) listingRef = '';
+    // A property post needs one of the agent's own listings: live, or (for "Rented / sold") one that has ended.
+    const ok = own && (own[oc('Status')] === 'published' || (topic === 'closed' && ['withdrawn', 'expired'].indexOf(own[oc('Status')]) >= 0));
+    if (!ok) listingRef = '';
   }
+  if (property && !listingRef) invalid.push('listingRef');
   if (invalid.length) fail('INVALID_REQUEST', 422, invalid);
   const s = dhPostSheet_(), col = dhPostCol_, rows = dhAgentRows_(s, DH_POST_COLUMNS);
   if (rows.filter(r => r[col('Agent ID')] === agent.id && Date.parse(r[col('Date')]) > Date.now() - 86400000).length >= DH_POSTS_PER_DAY) fail('RATE_LIMITED', 429);
   const id = 'PS-' + Utilities.getUuid().replace(/-/g, '').slice(0, 10), key = Utilities.getUuid().replace(/-/g, '').slice(0, 12), at = now();
   const expires = kind === 'story' ? new Date(Date.now() + DH_STORY_HOURS * 3600000).toISOString() : '';
-  s.appendRow([at, id, agent.id, kind, caption, photo, listingRef, 'live', expires, key, '', ''].map(safeCell));
+  s.appendRow([at, id, agent.id, kind, caption, photo, listingRef, 'live', expires, key, '', '', topic].map(safeCell));
   const row = s.getLastRow();
   let sent = 'skipped';
   if (!dhTelegramDisabled_()) {
@@ -92,7 +98,7 @@ function dhAgentPost_(p) {
       const h = dhLeadHtml_;
       tg('sendMessage', { chat_id: dhLeadChat_(), parse_mode: 'HTML', disable_web_page_preview: true,
         text: ['📣 <b>NEW AGENT ' + (kind === 'story' ? 'STORY' : 'POST') + '</b> · ' + h(agent.agency) + ' (' + h(agent.id) + ')', '',
-          h(caption || '(photo only)'), photo ? '📷 <a href="' + h(photo) + '">photo</a>' : '', listingRef ? '🏠 ' + h(listingRef) : '', '',
+          'Topic: ' + h(DH_POST_TOPICS[topic]), h(caption || '(no message)'), photo ? '📷 <a href="' + h(photo) + '">photo</a>' : '', listingRef ? '🏠 ' + h(listingRef) : '', '',
           'It is live now. Remove it if it breaks the rules.'].filter(x => x !== '').join('\n'),
         reply_markup: { inline_keyboard: [[{ text: '🗑 Remove', callback_data: 'P|' + id + '|' + key + '|x' }]] } });
       sent = now();
@@ -130,13 +136,30 @@ function dhPostAction_(q) {
   return { status: 'post_removed' };
 }
 
-/** Live posts and unexpired stories, newest first, with the agent's public details only. */
+/** Live posts and unexpired stories, newest first, with the agent's public details only. A post about a listing carries that
+ * listing's public summary; posts about listings DwellHunt hid or rejected are left out. */
 function dhPublicPosts_(agentId) {
-  const col = dhPostCol_, nowMs = Date.now();
+  const col = dhPostCol_, nowMs = Date.now(), oc = dhOwnerCol_, byRef = {};
+  dhOwnerRows_(dhOwnerSheet_()).forEach(r => { byRef[r[oc('Reference')]] = r; });
   return dhAgentRows_(dhPostSheet_(), DH_POST_COLUMNS).filter(r => r[col('Status')] === 'live' && (!agentId || r[col('Agent ID')] === agentId) &&
       (r[col('Kind')] !== 'story' || Date.parse(r[col('Expires At')]) > nowMs))
-    .reverse().map(r => ({ id: r[col('Post ID')], agentId: r[col('Agent ID')], kind: r[col('Kind')], caption: r[col('Caption')],
-      photo: dhOwnerSafeUrl_(r[col('Photo URL')]) ? r[col('Photo URL')] : '', listingRef: r[col('Listing Ref')], at: r[col('Date')], expiresAt: r[col('Expires At')] }));
+    .reverse().map(r => {
+      const ref = r[col('Listing Ref')], l = ref && byRef[ref] && byRef[ref][oc('Agent ID')] === r[col('Agent ID')] ? byRef[ref] : null;
+      if (l && ['published', 'withdrawn', 'expired'].indexOf(l[oc('Status')]) < 0) return null;
+      let listing;
+      if (l) {
+        let pub = {};
+        try { pub = JSON.parse(l[oc('Public Listing')]) || {}; } catch (e) { pub = {}; }
+        const loc = pub.location || {}, first = (pub.photos || [])[0];
+        listing = { reference: ref, title: pub.title || l[oc('Title')], purpose: pub.purpose, price: pub.price, currency: pub.currency,
+          pricePeriod: dhOwnerPricePeriod_(pub), bedrooms: pub.bedrooms, bathrooms: pub.bathrooms, floorArea: pub.floorArea, floorUnit: pub.floorUnit,
+          place: [loc.building, loc.city || loc.district].filter(Boolean).join(', '), photo: first && dhOwnerSafeUrl_(first.url) ? first.url : '',
+          live: l[oc('Status')] === 'published' && Date.parse(l[oc('Expires At')]) > nowMs, checked: !l[oc('Self Published')] };
+      }
+      return { id: r[col('Post ID')], agentId: r[col('Agent ID')], kind: r[col('Kind')], topic: DH_POST_TOPICS[r[col('Topic')]] ? r[col('Topic')] : '',
+        caption: r[col('Caption')], photo: dhOwnerSafeUrl_(r[col('Photo URL')]) ? r[col('Photo URL')] : '', listingRef: l ? ref : '',
+        listing, at: r[col('Date')], expiresAt: r[col('Expires At')] };
+    }).filter(Boolean);
 }
 function dhPublicAgent_(r, profile, registered) {
   const c = dhAgentCol_;
@@ -173,6 +196,6 @@ function dhAgentPublic_(p) {
 function dhAgentMyPosts_(agentId) {
   const col = dhPostCol_, nowMs = Date.now();
   return dhAgentRows_(dhPostSheet_(), DH_POST_COLUMNS).filter(r => r[col('Agent ID')] === agentId && r[col('Status')] === 'live')
-    .reverse().slice(0, 50).map(r => ({ id: r[col('Post ID')], kind: r[col('Kind')], caption: r[col('Caption')], photo: r[col('Photo URL')],
+    .reverse().slice(0, 50).map(r => ({ id: r[col('Post ID')], kind: r[col('Kind')], topic: r[col('Topic')], caption: r[col('Caption')], photo: r[col('Photo URL')],
       at: r[col('Date')], expired: r[col('Kind')] === 'story' && Date.parse(r[col('Expires At')]) <= nowMs }));
 }

@@ -8,19 +8,25 @@ var DH_OWNER_SHEET = 'DwellHunt_Owner_Listings';
 var DH_OWNER_COLUMNS = ['Date', 'Reference', 'Status', 'Owner Name', 'Email', 'Phone', 'Preferred Contact', 'Purpose', 'Category',
   'Title', 'Price', 'Currency', 'Price Period', 'District', 'City', 'Street', 'Building', 'Unit', 'Photo Count', 'Public Listing',
   'Draft ID', 'Review Key', 'Telegram Sent', 'Owner Email Sent', 'Decided At', 'Published At', 'Expires At', 'Reminders Sent', 'Notes',
-  'Listed By', 'Agent ID'];
+  'Listed By', 'Agent ID', 'Self Published'];
+/* Self Published: '' = DwellHunt checked it (every owner listing, and agent listings sent for review), 'yes' = a verified agent
+ * published it straight away without a check, 'check requested' = that agent has since asked DwellHunt to check it. */
 var DH_OWNER_CATEGORIES = ['house', 'annex', 'room', 'apartment', 'villa', 'commercial', 'land'];
 var DH_OWNER_CATEGORY_LABELS = { house: 'House', annex: 'Annex', room: 'Room / boarding', apartment: 'Apartment', villa: 'Villa', commercial: 'Commercial space', land: 'Land' };
 
-/** Opens DwellHunt_Owner_Listings, adding the agent columns to a sheet created before agents existed. */
-function dhOwnerSheet_() {
-  const older = DH_OWNER_COLUMNS.slice(0, -2);
+/** Adds headings that were added to a sheet's column list later (only when the old headings match and nothing is beyond them). */
+function dhAddNewColumns_(name, cols, oldest) {
   try {
-    const existing = SpreadsheetApp.openById(cfg('SPREADSHEET_ID')).getSheetByName(DH_OWNER_SHEET);
-    if (existing && existing.getLastColumn() === older.length &&
-        JSON.stringify(existing.getRange(1, 1, 1, older.length).getDisplayValues()[0]) === JSON.stringify(older))
-      existing.getRange(1, older.length + 1, 1, 2).setValues([DH_OWNER_COLUMNS.slice(-2)]);
-  } catch (e) { /* the header check in sheet() below still reports a real mismatch */ }
+    const existing = SpreadsheetApp.openById(cfg('SPREADSHEET_ID')).getSheetByName(name);
+    if (!existing) return;
+    const n = existing.getLastColumn();
+    if (n >= oldest && n < cols.length && JSON.stringify(existing.getRange(1, 1, 1, n).getDisplayValues()[0]) === JSON.stringify(cols.slice(0, n)))
+      existing.getRange(1, n + 1, 1, cols.length - n).setValues([cols.slice(n)]);
+  } catch (e) { /* the header check in sheet() still reports a real mismatch */ }
+}
+/** Opens DwellHunt_Owner_Listings, adding the agent and self-publish columns to an older sheet. */
+function dhOwnerSheet_() {
+  dhAddNewColumns_(DH_OWNER_SHEET, DH_OWNER_COLUMNS, DH_OWNER_COLUMNS.length - 3);
   return sheet(DH_OWNER_SHEET, DH_OWNER_COLUMNS);
 }
 function dhOwnerCol_(name) { return DH_OWNER_COLUMNS.indexOf(name); }
@@ -113,6 +119,8 @@ function dhOwnerListing_(p, agent) {
   if (!pub.photos.length) invalid.push('publicListing.photos');
   if (pub.purpose !== sel.listingPurpose || pub.category !== sel.propertyCategory) invalid.push('publicListing.selection');
   if (invalid.length) fail('INVALID_REQUEST', 422, invalid);
+  // A verified agent may publish straight away; it is then shown as not checked by DwellHunt.
+  const live = !!agent && p.publishNow === true;
 
   const s = dhOwnerSheet_(), col = dhOwnerCol_, rows = dhOwnerRows_(s);
   const draftId = clean(p.draftId, 60);
@@ -126,26 +134,36 @@ function dhOwnerListing_(p, agent) {
   const sequence = dhOwnerNextNumber_('OL-' + month + '-', rows.map(r => r[col('Reference')]));
   const reference = 'OL-' + month + '-' + ('000' + sequence).slice(-4);
   const key = Utilities.getUuid().replace(/-/g, '').slice(0, 12);
+  const expires = live ? dhOwnerAddMonth_(Date.now()).toISOString() : '';
   const record = {
-    'Date': at, 'Reference': reference, 'Status': 'pending review', 'Owner Name': o.name, 'Email': o.email, 'Phone': "'" + o.phone,
+    'Date': at, 'Reference': reference, 'Status': live ? 'published' : 'pending review', 'Owner Name': o.name, 'Email': o.email, 'Phone': "'" + o.phone,
     'Preferred Contact': o.preferredContact, 'Purpose': pub.purpose, 'Category': pub.category, 'Title': pub.title, 'Price': pub.price,
     'Currency': pub.currency, 'Price Period': dhOwnerPricePeriod_(pub), 'District': priv.district, 'City': priv.city, 'Street': priv.street,
     'Building': priv.building, 'Unit': priv.unit ? "'" + priv.unit : '', 'Photo Count': pub.photos.length, 'Public Listing': JSON.stringify(pub),
-    'Draft ID': draftId, 'Review Key': key, 'Telegram Sent': '', 'Owner Email Sent': '', 'Decided At': '', 'Published At': '',
-    'Expires At': '', 'Reminders Sent': '', 'Notes': '', 'Listed By': agent ? 'agent' : 'owner', 'Agent ID': agent ? agent.id : '',
+    'Draft ID': draftId, 'Review Key': key, 'Telegram Sent': '', 'Owner Email Sent': '', 'Decided At': live ? at : '', 'Published At': live ? at : '',
+    'Expires At': expires, 'Reminders Sent': '', 'Notes': live ? at + ' published by the agent (not checked)' : '', 'Listed By': agent ? 'agent' : 'owner', 'Agent ID': agent ? agent.id : '',
+    'Self Published': live ? 'yes' : '',
   };
   s.appendRow(DH_OWNER_COLUMNS.map(k => safeCell(record[k])));
   const row = s.getLastRow();
   const mark = (column, value) => { try { s.getRange(row, col(column) + 1).setValue(value); } catch (e) { log(reference, 'OWNER_MARK_FAILED'); } };
-  mark('Telegram Sent', dhOwnerReviewAlert_(reference, key, o, priv, pub, agent));
-  mark('Owner Email Sent', dhOwnerEmail_(o, reference, agent ? 'agent_received' : 'received', pub));
-  return { httpStatus: 200, status: 'received', duplicate: false, reference };
+  mark('Telegram Sent', dhOwnerReviewAlert_(reference, key, o, priv, pub, agent, live));
+  mark('Owner Email Sent', dhOwnerEmail_(o, reference, live ? 'agent_live' : agent ? 'agent_received' : 'received', pub, live ? dhOwnerDateText_(expires) : undefined));
+  return live ? { httpStatus: 200, status: 'published', duplicate: false, reference } : { httpStatus: 200, status: 'received', duplicate: false, reference };
 }
 
-function dhOwnerButtons_(reference, key, status) {
+/** self: the listing's Self Published value; looked up when not given. */
+function dhOwnerButtons_(reference, key, status, self) {
   const b = (text, op) => ({ text, callback_data: 'O|' + reference + '|' + key + '|' + op });
   if (status === 'pending review' || status === 'changes requested')
     return { inline_keyboard: [[b('✅ Verified – publish', 'p')], [b('✏️ Ask for changes', 'c'), b('❌ Reject', 'r')]] };
+  if (status === 'published' && self === undefined) {
+    const r = dhOwnerRows_(dhOwnerSheet_()).find(x => x[dhOwnerCol_('Reference')] === reference);
+    self = r ? r[dhOwnerCol_('Self Published')] : '';
+  }
+  if (status === 'published' && self)
+    return { inline_keyboard: [[b(self === 'check requested' ? '🔎 Live · check requested' : '🟡 Live · not checked', 's')], [b('✅ Checked – mark it', 'v')],
+      [b('🚫 Hide', 'h'), b('🏁 Mark rented / sold', 'x')]] };
   const label = { published: '✅ Published', rejected: '❌ Rejected', expired: '⌛ Expired', withdrawn: '🏁 Closed', hidden: '🚫 Hidden by DwellHunt' }[status] || status;
   const rows = [[b(label, 's')]];
   if (status === 'published') rows.push([b('🔁 Renew 1 month', 'n'), b('🏁 Mark rented / sold', 'x')]);
@@ -154,14 +172,14 @@ function dhOwnerButtons_(reference, key, status) {
   return { inline_keyboard: rows };
 }
 
-function dhOwnerReviewAlert_(reference, key, o, priv, pub, agent) {
+function dhOwnerReviewAlert_(reference, key, o, priv, pub, agent, live) {
   if (dhTelegramDisabled_()) { log(reference, 'DEV_OWNER_TELEGRAM_SKIPPED'); return 'skipped'; }
   try {
     const h = dhLeadHtml_;
     const where = [pub.location.city, pub.location.district].filter(Boolean).join(', ');
     const privateWhere = [priv.street, priv.building, priv.unit].filter(Boolean).join(', ');
     const lines = [
-      (agent ? '🧑‍💼 <b>NEW AGENT LISTING</b> · ' + h(reference) + '\n' + h(agent.agency) + ' · agent ' + h(agent.id) : '🏠 <b>NEW OWNER LISTING</b> · ' + h(reference)), '',
+      (agent ? '🧑‍💼 <b>NEW AGENT LISTING' + (live ? ' · LIVE, NOT CHECKED' : '') + '</b> · ' + h(reference) + '\n' + h(agent.agency) + ' · agent ' + h(agent.id) : '🏠 <b>NEW OWNER LISTING</b> · ' + h(reference)), '',
       (pub.purpose === 'buy' ? 'Sale' : pub.rentalType === 'short-stay' ? 'Short stay' : 'Rent') + ' · ' + h(DH_OWNER_CATEGORY_LABELS[pub.category]) + ' · <b>' + h(dhOwnerPriceText_(pub)) + '</b>',
       '<b>' + h(pub.title) + '</b>',
       '📍 ' + h(where) + (privateWhere ? '\n🔒 Private address: ' + h(privateWhere) : ''), '',
@@ -169,11 +187,12 @@ function dhOwnerReviewAlert_(reference, key, o, priv, pub, agent) {
       'Prefers: ' + ({ whatsapp: 'WhatsApp', phone: 'Phone call', email: 'Email' })[o.preferredContact], '',
       '📷 ' + pub.photos.length + ' photo' + (pub.photos.length === 1 ? '' : 's') + ' · <a href="' + h(pub.photos[0].url) + '">cover photo</a>',
       pub.videoViewing ? '🎥 Offers video viewings (the owner hosts the call)' : '', '',
-      agent ? '👉 Verified agent. Before publishing, confirm they are authorised to advertise this property (owner’s consent or listing agreement).'
+      live ? '👉 Published straight away by a verified agent and shown as not checked by DwellHunt. Hide it if it breaks the rules; once you have confirmed it, press Checked.'
+        : agent ? '👉 Verified agent. Before publishing, confirm they are authorised to advertise this property (owner’s consent or listing agreement).'
         : '👉 Verify before publishing: call or WhatsApp the owner, and ask for one proof of ownership (utility bill, deed page or rates notice) by WhatsApp.',
     ];
     tg('sendMessage', { chat_id: dhLeadChat_(), text: lines.join('\n').slice(0, 4000), parse_mode: 'HTML', disable_web_page_preview: true,
-      reply_markup: dhOwnerButtons_(reference, key, 'pending review') });
+      reply_markup: dhOwnerButtons_(reference, key, live ? 'published' : 'pending review', live ? 'yes' : '') });
     return now();
   } catch (e) { log(reference, 'OWNER_TELEGRAM_FAILED'); return 'failed'; }
 }
@@ -185,6 +204,10 @@ function dhOwnerEmail_(o, reference, kind, pub, extra, link) {
     received: ['We received your listing ' + reference, 'Thank you for listing “' + pub.title + '” with DwellHunt. Your reference number is ' + reference + '.\n\nWhat happens next:\n1. Within 1 working day our team will call or WhatsApp you to verify the listing.\n2. We will ask you to share one proof of ownership, such as a utility bill, a deed page or a rates notice, by WhatsApp.\n3. Once verified, your listing goes live for 1 month. We will remind you before it ends.\n\nYour phone number and email are never shown on the website. Enquiries come to DwellHunt first, and we pass genuine ones to you.'],
     agent_received: ['We received your listing ' + reference, 'Thank you for sending “' + pub.title + '” to DwellHunt. Your reference number is ' + reference + '.\n\nOur team will review it, usually within 1 working day, and may contact you to confirm you are authorised to advertise it. You can follow its status on your agent dashboard: ' + site + '/#agents\n\nOnce approved, it goes live for 1 month. Buyer enquiries are emailed to you.'],
     agent_published: ['Your listing ' + reference + ' is now live', 'Good news: “' + pub.title + '” is approved and now live on DwellHunt until ' + (extra || '') + '.\n\nView it here: ' + site + '/#owner-listing=' + encodeURIComponent(reference) + '\n\nBuyers can send an enquiry from the listing. Each one is checked by DwellHunt and emailed to you. You can follow all your listings on your agent dashboard: ' + site + '/#agents'],
+    agent_live: ['Your listing ' + reference + ' is now live', 'Your listing “' + pub.title + '” is now live on DwellHunt until ' + (extra || '') + '.\n\nView it here: ' + site + '/#owner-listing=' + encodeURIComponent(reference) +
+      '\n\nIt shows your DwellHunt Verified agent badge. DwellHunt has not checked this listing itself, so it is marked “Not checked by DwellHunt”. To get the “DwellHunt checked” mark, press “Request a DwellHunt check” in your dashboard: ' + site + '/#agents' +
+      '\n\nBuyer enquiries are emailed to you. DwellHunt may hide a listing that breaks the rules.'],
+    agent_checked: ['DwellHunt checked your listing ' + reference, 'Good news: DwellHunt checked “' + pub.title + '”, and it now shows the “DwellHunt checked” mark.\n\nView it here: ' + site + '/#owner-listing=' + encodeURIComponent(reference)],
     published: ['Your listing ' + reference + ' is now live', 'Good news: “' + pub.title + '” is verified and now live on DwellHunt until ' + (extra || '') + '.\n\nView it here: ' + site + '/#owner-listing=' + encodeURIComponent(reference) + '\n\nEnquiries and viewing requests come to DwellHunt first. We check them and pass genuine ones to you.'],
     changes: ['Your listing ' + reference + ' needs a few changes', 'Thank you for listing “' + pub.title + '”. Before it can go live, a few details need updating. Our team will contact you shortly to explain what is needed.'],
     rejected: ['About your listing ' + reference, 'Thank you for listing “' + pub.title + '” with DwellHunt. Unfortunately we are unable to publish this listing. If you think this is a mistake, please reply to this email or message us on WhatsApp.'],
@@ -192,7 +215,7 @@ function dhOwnerEmail_(o, reference, kind, pub, extra, link) {
     expired: ['Your listing ' + reference + ' has ended', 'Your DwellHunt listing “' + pub.title + '” has ended and is no longer shown. To list it again, reply to this email or message us on WhatsApp.'],
   }[kind];
   // Every email about a live (or just ended) listing says how to get updates on Telegram (OwnerTelegram.gs).
-  const telegram = ['published', 'agent_published', 'reminder', 'expired', 'changes', 'rejected'].indexOf(kind) >= 0 && typeof dhListingTelegramLine_ === 'function'
+  const telegram = ['published', 'agent_published', 'agent_live', 'reminder', 'expired', 'changes', 'rejected'].indexOf(kind) >= 0 && typeof dhListingTelegramLine_ === 'function'
     ? dhListingTelegramLine_(reference, link) : '';
   if (telegram) copy[1] += '\n\n' + telegram;
   try {
@@ -244,9 +267,9 @@ function dhOwnerActionRun_(q, reference, key, op, fromChat, current) {
   }
   const result = dhOwnerApply_(reference, op, 'admin');
   if (result.ignored) { ack(q, 'Already ' + result.status + '.'); return { ignored: true }; }
-  try { tg('editMessageReplyMarkup', { chat_id: fromChat, message_id: q.message.message_id, reply_markup: dhOwnerButtons_(reference, key, result.status) }); }
+  try { tg('editMessageReplyMarkup', { chat_id: fromChat, message_id: q.message.message_id, reply_markup: dhOwnerButtons_(reference, key, result.status, result.self) }); }
   catch (e) { log(reference, 'OWNER_BUTTON_UPDATE_FAILED'); }
-  ack(q, 'Saved: ' + result.status);
+  ack(q, op === 'v' ? 'Marked as checked' : 'Saved: ' + result.status);
   return { status: 'owner_' + result.status.replace(/ /g, '_') };
 }
 
@@ -261,9 +284,11 @@ function dhOwnerApply_(reference, op, by) {
   try { pub = JSON.parse(r[col('Public Listing')]); } catch (e) { pub = { title: r[col('Title')] }; }
   const allowed = (by === 'owner' ? { n: ['published', 'expired'], x: ['published', 'expired'] }
     : { p: ['pending review', 'changes requested'], c: ['pending review'], r: ['pending review', 'changes requested'], n: ['published', 'expired'], x: ['published'],
-        h: ['published'], u: ['hidden'] })[op];
+        h: ['published'], u: ['hidden'], v: ['published'] })[op];
   if (!allowed) fail('INVALID_AGENT_ACTION', 400);
   if (allowed.indexOf(current) < 0) return { ignored: true, status: current, pub };
+  let self = r[col('Self Published')] || '';
+  if (op === 'v' && !self) return { ignored: true, status: 'checked', pub };
   const set = (column, value) => s.getRange(row, col(column) + 1).setValue(value);
   const at = now();
   let status = current, email = '', expires = '', link = '';
@@ -279,7 +304,8 @@ function dhOwnerApply_(reference, op, by) {
   else if (op === 'x') { status = 'withdrawn'; set('Status', status); set('Decided At', at); }
   else if (op === 'h') { status = 'hidden'; set('Status', status); set('Decided At', at); }
   else if (op === 'u') { status = 'published'; set('Status', status); set('Decided At', at); }
-  set('Notes', (r[col('Notes')] ? r[col('Notes')] + '\n' : '') + at + ' ' + status + (by === 'owner' ? ' (by owner on Telegram)' : '') +
+  else if (op === 'v') { self = ''; set('Self Published', ''); set('Decided At', at); email = dhOwnerEmail_(o, reference, 'agent_checked', pub); }
+  set('Notes', (r[col('Notes')] ? r[col('Notes')] + '\n' : '') + at + ' ' + (op === 'v' ? 'checked by DwellHunt' : status) + (by === 'owner' ? ' (by owner on Telegram)' : '') +
     (email && email !== 'skipped' && email !== 'failed' ? ' (owner emailed)' : email === 'failed' ? ' (owner email FAILED)' : ''));
   // Keep a connected owner informed of the team's decisions; owner-initiated changes are confirmed by the caller.
   if (by === 'admin' && op === 'n') dhOwnerNotify_(reference, '🔁 Your listing <b>' + dhLeadHtml_(pub.title || reference) + '</b> was renewed. It stays live until ' + dhLeadHtml_(dhOwnerDateText_(expires)) + '.');
@@ -293,7 +319,7 @@ function dhOwnerApply_(reference, op, by) {
   }
   if (link) dhOwnerAdminNote_(reference, r[col('Review Key')], '🔗 <b>Owner Telegram link</b> · ' + dhLeadHtml_(reference) +
     '\nEmailed to the owner. You can also send it by WhatsApp:\n' + dhLeadHtml_(link) + '\nIt works once and expires in 7 days. /link ' + dhLeadHtml_(reference) + ' makes a new one.', status);
-  return { status, pub, expires };
+  return { status, pub, expires, self };
 }
 
 /** Published, unexpired listings for the website. Only the sanitised public JSON leaves this function. */
@@ -303,7 +329,9 @@ function dhOwnerListingsPublic_() {
     let pub = null;
     try { pub = JSON.parse(r[col('Public Listing')]); } catch (e) { pub = null; }
     // agentId links an agent's listing to their public profile (it is an opaque ID, not contact details).
-    return pub && { ...pub, reference: r[col('Reference')], publishedAt: r[col('Published At')], expiresAt: r[col('Expires At')], verified: true,
+    return pub && { ...pub, reference: r[col('Reference')], publishedAt: r[col('Published At')], expiresAt: r[col('Expires At')],
+      // checked: DwellHunt checked this listing itself. An agent's self-published listing is not checked.
+      checked: !r[col('Self Published')], verified: !r[col('Self Published')],
       ...(r[col('Agent ID')] ? { agentId: r[col('Agent ID')] } : {}) };
   }).filter(Boolean);
   return { httpStatus: 200, listings };

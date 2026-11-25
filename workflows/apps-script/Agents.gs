@@ -112,7 +112,7 @@ function dhAgentAction_(q) {
     dhAgentSite_() + '/#agents\n\nFrom your dashboard you can send listings for review and see when they go live. Buyer enquiries about your listings are emailed to you.' + (line => line ? '\n\n' + line : '')(typeof dhAgentTelegramEmailLine_ === 'function' ? dhAgentTelegramEmailLine_(id) : '') + '\n\nDwellHunt');
   else if (status === 'rejected') mail = dhAgentMail_(id, agent.email, 'About your DwellHunt agent application',
     'Hi ' + agent.name + ',\n\nThank you for applying to DwellHunt. Unfortunately we could not approve your agent account. If you think this is a mistake, reply to this email or message us on WhatsApp.\n\nDwellHunt');
-  if (status === 'suspended') dhAgentRevokeSessions_(id);
+  if (status === 'suspended') { dhAgentRevokeSessions_(id); dhAgentHideUnchecked_(id); }
   set('Notes', (found.r[dhAgentCol_('Notes')] ? found.r[dhAgentCol_('Notes')] + '\n' : '') + at + ' ' + status +
     (mail && mail !== 'skipped' && mail !== 'failed' ? ' (agent emailed)' : mail === 'failed' ? ' (agent email FAILED)' : ''));
   try { tg('editMessageReplyMarkup', { chat_id: fromChat, message_id: q.message.message_id, reply_markup: dhAgentButtons_(id, key, status) }); }
@@ -243,7 +243,8 @@ function dhAgentMe_(p) {
   const listings = dhOwnerRows_(dhOwnerSheet_()).filter(r => r[oc('Agent ID')] === agent.id).reverse().slice(0, 100).map(r => ({
     reference: r[oc('Reference')], title: r[oc('Title')], status: r[oc('Status')], purpose: r[oc('Purpose')], category: r[oc('Category')],
     price: r[oc('Price')], currency: r[oc('Currency')], pricePeriod: r[oc('Price Period')], city: r[oc('City')], sentAt: r[oc('Date')],
-    publishedAt: r[oc('Published At')], expiresAt: r[oc('Expires At')] }));
+    publishedAt: r[oc('Published At')], expiresAt: r[oc('Expires At')],
+    check: r[oc('Status')] !== 'published' ? '' : !r[oc('Self Published')] ? 'checked' : r[oc('Self Published')] === 'check requested' ? 'requested' : 'not checked' }));
   const extra = typeof dhProfileOf_ === 'function' ? { profile: dhProfileOf_(agent.id), posts: dhAgentMyPosts_(agent.id) } : {};
   if (typeof dhAgentTelegramState_ === 'function') extra.telegram = dhAgentTelegramState_(agent.id);
   return { httpStatus: 200, status: 'signed_in', agent: { id: agent.id, name: agent.name, agency: agent.agency, email: agent.email, phone: agent.phone }, listings,
@@ -260,6 +261,38 @@ function dhAgentListing_(p) {
   const payload = { ...p, owner: { name: agent.name, email: agent.email, phone: agent.phone, preferredContact: 'whatsapp' } };
   payload.publicListing = { ...(p.publicListing || {}), contact: { displayName: agent.agency } };
   return dhOwnerListing_(payload, agent);
+}
+
+/** A suspended agent's live listings that DwellHunt never checked are hidden (the admin can restore them). */
+function dhAgentHideUnchecked_(id) {
+  if (typeof dhOwnerSheet_ !== 'function') return 0;
+  const s = dhOwnerSheet_(), col = dhOwnerCol_, at = now();
+  let n = 0;
+  dhOwnerRows_(s).forEach((r, i) => {
+    if (r[col('Agent ID')] !== id || r[col('Status')] !== 'published' || !r[col('Self Published')]) return;
+    s.getRange(i + 2, col('Status') + 1).setValue('hidden');
+    s.getRange(i + 2, col('Notes') + 1).setValue((r[col('Notes')] ? r[col('Notes')] + '\n' : '') + at + ' hidden (agent suspended)');
+    n++;
+  });
+  if (n) log(id, 'AGENT_LISTINGS_HIDDEN');
+  return n;
+}
+/** "Request a DwellHunt check" on a listing the agent published straight away: the admin gets the review buttons. */
+function dhAgentListingCheck_(p) {
+  const agent = dhAgentSession_(p.session).agent, s = dhOwnerSheet_(), col = dhOwnerCol_, rows = dhOwnerRows_(s);
+  const ref = clean(p.reference, 20), i = rows.findIndex(r => r[col('Reference')] === ref && r[col('Agent ID')] === agent.id);
+  if (i < 0) fail('NOT_FOUND', 404);
+  const r = rows[i], self = r[col('Self Published')];
+  if (r[col('Status')] !== 'published' || !self) fail('INVALID_REQUEST', 422, ['reference']);
+  if (self === 'check requested') return { httpStatus: 200, status: 'check_requested', duplicate: true };
+  s.getRange(i + 2, col('Self Published') + 1).setValue('check requested');
+  const h = dhLeadHtml_;
+  dhOwnerAdminNote_(ref, r[col('Review Key')], ['🔎 <b>CHECK REQUESTED</b> · ' + h(ref), h(agent.agency) + ' · agent ' + h(agent.id), '',
+    '<b>' + h(r[col('Title')]) + '</b>', '📍 ' + h([r[col('City')], r[col('District')]].filter(Boolean).join(', ')) +
+    (r[col('Street')] || r[col('Building')] ? '\n🔒 Private address: ' + h([r[col('Street')], r[col('Building')], r[col('Unit')]].filter(Boolean).join(', ')) : ''),
+    '👤 ' + h(agent.name) + ' · 📱 ' + h(agent.phone) + ' · ✉️ ' + h(agent.email), '',
+    '👉 Live now. Confirm the agent is authorised to advertise it, then press Checked.'].join('\n'), 'published');
+  return { httpStatus: 200, status: 'check_requested' };
 }
 
 /** Emails a saved, non-spam buyer enquiry to the agent whose listing it is about. Failures are logged, never lost. */
