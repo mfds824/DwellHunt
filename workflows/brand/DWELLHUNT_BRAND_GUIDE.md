@@ -118,3 +118,4 @@ Before anything goes out (a post, an email, a page, a bot message), check:
 - "Video viewings", "Specialises in" and languages come only from the agent's own answers in the agent portal.
 - "Registered agency" shows only when the agency is marked registered in the DwellHunt_Agencies sheet.
 - Do not use "Quality Lister" or "Responsive Broker" badges.
+- Listings: approved agents may publish straight away as plain listings. Listings DwellHunt reviewed (and all owner listings) show "✓ Verified property". Never label a listing "Not checked by DwellHunt".
