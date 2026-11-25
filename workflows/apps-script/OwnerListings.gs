@@ -34,7 +34,7 @@ function dhOwnerRows_(s) {
   return s.getLastRow() > 1 ? s.getRange(2, 1, s.getLastRow() - 1, DH_OWNER_COLUMNS.length).getDisplayValues().map(r => r.map(v => String(v).replace(/^'/, ''))) : [];
 }
 function dhOwnerSafeUrl_(value) { return typeof value === 'string' && /^https:\/\/res\.cloudinary\.com\/[^\s"'<>]+$/.test(value) && value.length <= 400; }
-function dhOwnerPricePeriod_(pub) { return pub.purpose === 'buy' ? '' : pub.billingPeriod === 'night' ? 'night' : pub.billingPeriod === 'year' ? 'year' : 'month'; }
+function dhOwnerPricePeriod_(pub) { return pub.purpose === 'buy' ? '' : pub.billingPeriod === 'night' ? 'night' : pub.billingPeriod === 'year' ? 'year' : pub.billingPeriod === 'quarter' ? 'quarter' : 'month'; }
 function dhOwnerPriceText_(pub) {
   const period = dhOwnerPricePeriod_(pub);
   return pub.currency + ' ' + Number(pub.price).toLocaleString('en-US') + (period ? ' / ' + period : '');
