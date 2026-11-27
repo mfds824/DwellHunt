@@ -81,8 +81,8 @@ function dhOwnerPublicListing_(input, owner, privateLocation) {
     .forEach(k => { if (p[k] !== undefined) out[k] = scrub(p[k], 40); });
   ['negotiable', 'balcony', 'garden', 'pool', 'maintenanceIncluded'].forEach(k => { if (p[k] !== undefined) out[k] = bool(p[k]); });
   if (['sea', 'lake', 'city', 'golf', 'garden', 'pool', 'mountain', 'paddy'].indexOf(p.view) >= 0) out.view = p.view;
-  // A private owner may offer video viewings that they host themselves (only ever true; absent means in person only).
-  if (p.videoViewing === true) out.videoViewing = true;
+  // Every private owner's listing is viewed by video first (the owner hosts the call); an agent's listing drops this below.
+  out.videoViewing = true;
   ['sharedFacilities', 'tenantTypes', 'includedUtilities'].forEach(k => { if (p[k] !== undefined) out[k] = list(p[k], 12); });
   if (p.additionalCharges !== undefined) out.additionalCharges = multiline(p.additionalCharges, 500);
   if (p.availabilityNote !== undefined) out.availabilityNote = multiline(p.availabilityNote, 500);
@@ -187,7 +187,7 @@ function dhOwnerReviewAlert_(reference, key, o, priv, pub, agent, live) {
       '👤 ' + h(o.name), '📱 ' + h(o.phone) + dhLeadWhatsApp_(o.phone), '✉️ ' + h(o.email),
       'Prefers: ' + ({ whatsapp: 'WhatsApp', phone: 'Phone call', email: 'Email' })[o.preferredContact], '',
       '📷 ' + pub.photos.length + ' photo' + (pub.photos.length === 1 ? '' : 's') + ' · <a href="' + h(pub.photos[0].url) + '">cover photo</a>',
-      pub.videoViewing ? '🎥 Offers video viewings (the owner hosts the call)' : '', '',
+      pub.videoViewing ? '🎥 Video viewings first (the owner hosts the call)' : '', '',
       live ? '👉 Published straight away by a verified agent, without the Verified property mark. Hide it if it breaks the rules; once you have confirmed it, press Verified property.'
         : agent ? '👉 Verified agent. Before publishing, confirm they are authorised to advertise this property (owner’s consent or listing agreement).'
         : '👉 Verify before publishing: call or WhatsApp the owner, and ask for one proof of ownership (utility bill, deed page or rates notice) by WhatsApp.',
@@ -333,7 +333,8 @@ function dhOwnerListingsPublic_() {
     return pub && { ...pub, reference: r[col('Reference')], publishedAt: r[col('Published At')], expiresAt: r[col('Expires At')],
       // checked: DwellHunt verified this listing itself (a Verified property). An agent's self-published listing is shown as a plain listing.
       checked: !r[col('Self Published')], verified: !r[col('Self Published')],
-      ...(r[col('Agent ID')] ? { agentId: r[col('Agent ID')] } : {}) };
+      // Every private owner's listing, including ones published before video viewings were for all, is viewed by video first.
+      ...(r[col('Agent ID')] ? { agentId: r[col('Agent ID')] } : { videoViewing: true }) };
   }).filter(Boolean);
   return { httpStatus: 200, listings };
 }

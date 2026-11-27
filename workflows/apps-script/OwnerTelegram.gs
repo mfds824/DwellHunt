@@ -208,7 +208,7 @@ function dhOwnerWelcome_(name, listings) {
     '📅 Viewing requests come with buttons: ✅ Accept, 🕑 Suggest another time or ❌ Decline.',
     '💬 To reply to DwellHunt, just type a message here.',
     '📋 /mylistings shows your listings, when they end, and buttons to renew or mark them rented or sold.',
-    '🗓 /times lets you choose when you can show your home on a video call, if your listing offers video viewings.',
+    '🗓 /times lets you choose when you can show your home on a video call. Buyers view by video first, then may ask to visit.',
     '❓ /help shows this message again.', '',
     '🔒 Your phone number stays private. Buyers never see it.'].join('\n');
 }

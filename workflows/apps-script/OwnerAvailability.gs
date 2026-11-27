@@ -57,7 +57,7 @@ function dhAvailCleanSlots_(list, times) {
 function dhAvailParse_(v, times) { try { return dhAvailCleanSlots_(JSON.parse(v || '[]'), times); } catch (e) { return []; } }
 function dhAvailVisits_(r) { return dhAvailParse_(r[dhAvailCol_('Visit Slots')], DH_AVAIL_VISIT_TIMES); }
 
-/** Listings that can take viewings: live, a private owner's, owner on the Owners bot. video = it also offers video viewings. */
+/** Listings that can take viewings: live, a private owner's, owner on the Owners bot. Every such listing offers video viewings. */
 function dhAvailListing_(reference) {
   if (DH_VIEWING_CONTEXT_ === 'production') { const pilot = dhAvailPilot_(); if (pilot && pilot.indexOf(reference) < 0) return null; }
   const l = dhOwnerListingRow_(reference), oc = dhOwnerCol_;
@@ -65,7 +65,7 @@ function dhAvailListing_(reference) {
   const row = dhOwnerRows_(dhOwnerSheet_()).find(x => x[oc('Reference')] === reference);
   if (!row || row[oc('Agent ID')]) return null;
   const contact = dhListingContact_(reference);
-  return contact && contact.bot === 'owner' ? { reference, title: l.title, contact, video: l.pub.videoViewing === true } : null;
+  return contact && contact.bot === 'owner' ? { reference, title: l.title, contact, video: true } : null;
 }
 function dhAvailEligible_() {
   const oc = dhOwnerCol_;

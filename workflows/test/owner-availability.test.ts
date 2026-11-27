@@ -121,7 +121,6 @@ test('availability stays off in Production until OWNER_AVAILABILITY_LIVE is on',
 test('Sunday from 18:00 each video-viewing owner gets one link for next week; Monday 12:30 one reminder if they did nothing', () => {
   const h = harness(); h.store.OWNER_AVAILABILITY_LIVE = 'on';
   const ref = videoListing(h);
-  videoListing(h, false); // a listing without video viewings gets nothing (in-person visits follow a video call)
   at(h, SUN_1700);
   assert.equal(h.c.dhAvailTick_().processed, 0, 'not before 18:00');
   at(h, SUN_1805);
@@ -197,9 +196,11 @@ test('"Same as last week" and "Pause this week" buttons work only in the owner\'
 
 test('the admin /times command checks the listing and can send next week\'s link', () => {
   const h = harness(); h.store.OWNER_AVAILABILITY_LIVE = 'on'; at(h, WED);
-  const noVideo = videoListing(h, false);
-  h.c.dhAdminCommand_('/times ' + noVideo);
+  h.c.dhAdminCommand_('/times OL-2611-0999');
   assert.match(h.messages(ADMIN, 'admin').at(-1).text, /cannot take viewing times: it must be a live owner listing that offers video viewings/);
+  // A listing published before video viewings were for every owner (no flag stored) takes viewing times too.
+  const older = videoListing(h, false);
+  assert.equal(h.c.dhAdminCommand_('/times ' + older + ' next').status, 'admin_availability_sent');
   const ref = videoListing(h);
   assert.equal(h.c.dhAdminCommand_('/times ' + ref + ' next').status, 'admin_availability_sent');
   assert.equal(link(lastOwner(h))[2], '2026-11-30');
@@ -654,10 +655,10 @@ test('owners save 1-hour visits on the same link; visit times are never public a
   assert.deepEqual([...got.visitSlots], ['3-0900', '4-1400', '5-1000']);
   assert.deepEqual([...h.c.dhVrSlotsPublic_({ reference: ref }).visitSlots], [], 'never on the public listing');
   assert.throws(() => h.c.dhViewingRequest_(request(ref, { kind: 'visit', slot: SAT_1000 })), /VIDEO_FIRST/);
-  const plain = videoListing(h, false);
-  assert.equal(bot(h, 'owner', msg(OWNER, '/times')).status, 'availability_link_sent', 'the video listing still gets its link');
-  assert.ok(!h.messages(OWNER, 'owner').some((m: any) => m.reply_markup && m.reply_markup.inline_keyboard && m.reply_markup.inline_keyboard[0][0].web_app &&
-    link(m)[1] === plain), 'no times link for a listing without video calls');
+  const older = videoListing(h, false);
+  assert.equal(bot(h, 'owner', msg(OWNER, '/times')).status, 'availability_link_sent');
+  assert.ok(h.messages(OWNER, 'owner').some((m: any) => m.reply_markup && m.reply_markup.inline_keyboard && m.reply_markup.inline_keyboard[0][0].web_app &&
+    link(m)[1] === older), 'every owner listing takes video times, even one sent without the old video box');
 });
 
 test('after the video call the buyer books a visit from the feedback page, and the owner is asked', () => {
