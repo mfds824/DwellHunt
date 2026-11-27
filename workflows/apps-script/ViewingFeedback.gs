@@ -6,6 +6,13 @@
  *    "The call did not happen" (gateway viewing_manage op "feedback").
  * Both answers are recorded on the request's row (Owner Rating, Feedback, Feedback At). When the buyer answers, the owner
  * gets a short Telegram summary (what to improve, or that the buyer was happy), and the team gets both sides. */
+/* The buyer's feedback form (required before any in-person visit): how the call was (satisfaction), what they want next
+ * (next: visit = book an in-person visit, thinking = still deciding, no = not interested), two optional ticks and a note.
+ * After a video call, "visit" or "thinking" lets the buyer book one of the owner's 1-hour in-person times on the same page
+ * for 14 days (dhVrVisitAfterVideo_). The owner is told the answer either way. One reminder email after 24 hours. */
+var DH_VR_SATISFACTION = { great: 'Very good', good: 'Good', poor: 'Not good' };
+var DH_VR_NEXT = { visit: 'Book an in-person visit', thinking: 'Still thinking', no: 'Not interested' };
+var DH_VR_VISIT_DAYS = 14;
 var DH_VR_FEEDBACK = {
   shown: 'The owner showed me everything I asked to see',
   clear: 'The video and sound were clear',
@@ -23,6 +30,13 @@ function dhVrStarted_(r) { return Date.now() >= Date.parse(r[dhVrCol_('Slot UTC'
 function dhVrFeedbackDue_() {
   const col = dhVrCol_, t = Date.now();
   let sent = 0;
+  // One reminder 24 hours after the feedback email, if the buyer has not answered.
+  dhVrRows_(dhVrSheet_()).filter(r => r[col('Feedback Asked')] && !r[col('Feedback At')] && !r[col('Feedback Reminded')] &&
+    ['approved', 'completed', 'no-show'].indexOf(r[col('Status')]) >= 0 && t >= Date.parse(r[col('Feedback Asked')]) + 86400000 &&
+    t < Date.parse(r[col('Slot UTC')]) + 7 * 86400000).slice(0, 25).forEach(r => {
+    const id = r[col('Request ID')];
+    try { dhVrFeedbackReminder_(r); dhVrSet_(dhVrFind_(id), { 'Feedback Reminded': now() }); sent++; } catch (e) { log(id, 'VR_FEEDBACK_REMIND_FAILED'); }
+  });
   dhVrRows_(dhVrSheet_()).filter(r => r[col('Status')] === 'approved' && r[col('Confirmed At')] && !r[col('Feedback Asked')] &&
     t >= Date.parse(r[col('Slot UTC')]) + dhVrAskAfter_(r) && t < Date.parse(r[col('Slot UTC')]) + 7 * 86400000).slice(0, 25).forEach(r => {
     const id = r[col('Request ID')];
@@ -42,9 +56,9 @@ function dhVrAskFeedback_(r) {
   const title = (dhOwnerListingRow_(r[col('Reference')]) || { title: '' }).title, page = dhVrManageUrl_(id, r[col('Manage Key')]);
   MailApp.sendEmail({ to: r[col('Email')], subject: 'How was your ' + (visit ? 'visit to ' : 'video viewing of ') + title + '?', name: 'DwellHunt',
     body: ['Hi ' + dhVrFirstName_(r) + ',', '', 'Thank you for viewing ' + title + ' with DwellHunt.', '',
-      'Tell us how it went (four tick boxes, under a minute): ' + page, '',
+      (visit ? 'Tell us how it went and what you would like to do next (under a minute): ' : 'Tell us how the call went and choose your next step (under a minute): ') + page, '',
       visit ? 'If you are still interested, we can help with next steps, such as a lawyer\'s deed check before any agreement.'
-        : 'If you are still interested, we can help with next steps, such as an in-person visit by you or someone you trust.', '',
+        : 'If you would like to see the home in person, you can book a visit at one of the owner\'s times on that page.', '',
       'Remember: never pay an advance or deposit before an in-person visit and a lawyer\'s deed check.', '', 'DwellHunt'].join('\n') });
 }
 
@@ -64,27 +78,71 @@ function dhVrOwnerRating_(q, found, listing, op, chat) {
   return { status: 'vr_rated_' + op };
 }
 
-/** The buyer's answer from their viewing page: { ticks: [...], comment, missed }. Returns the state again. */
+/** The buyer's answer from their viewing page: { satisfaction, next, ticks: [shown, clear], comment, missed }. */
 function dhVrFeedback_(found, p) {
   const col = dhVrCol_, r = found.r, h = dhLeadHtml_, id = r[col('Request ID')];
   if (['approved', 'completed', 'no-show'].indexOf(r[col('Status')]) < 0 || !dhVrStarted_(r)) fail('NOT_YET', 409);
   if (r[col('Feedback At')]) fail('ALREADY_SENT', 409);
-  const ticks = (Array.isArray(p.ticks) ? p.ticks : []).filter((t, i, a) => DH_VR_FEEDBACK[t] && a.indexOf(t) === i);
   const missed = p.missed === true, comment = clean(p.comment, 500);
-  dhVrSet_(found, { Feedback: JSON.stringify({ ticks: missed ? [] : ticks, missed, comment }), 'Feedback At': now(), 'Updated At': now(),
+  const satisfaction = DH_VR_SATISFACTION[p.satisfaction] ? p.satisfaction : '', next = DH_VR_NEXT[p.next] ? p.next : '';
+  if (!missed && (!satisfaction || !next)) fail('INVALID_REQUEST', 422, Object.assign(satisfaction ? {} : { satisfaction: 'required' }, next ? {} : { next: 'required' }));
+  const ticks = missed ? [] : (Array.isArray(p.ticks) ? p.ticks : []).filter((t, i, a) => (t === 'shown' || t === 'clear') && a.indexOf(t) === i);
+  dhVrSet_(found, { Feedback: JSON.stringify({ satisfaction: missed ? '' : satisfaction, next: missed ? '' : next, ticks, missed, comment }), 'Feedback At': now(), 'Updated At': now(),
     Status: r[col('Status')] === 'approved' ? 'completed' : r[col('Status')] });
+  // The answers drive the owner's summary: interested = not "no"; visit = wants an in-person visit (or next steps after a visit).
+  if (!missed) { if (next !== 'no') ticks.push('interested'); if (next === 'visit') ticks.push('visit'); }
   const name = dhVrFirstName_(r), has = t => ticks.indexOf(t) >= 0, visit = dhVrKind_(r) === 'visit';
   // The owner's summary: what to improve, or that the buyer was happy. Never the buyer's comment word for word.
   const lines = missed ? ['ℹ️ ' + h(name) + ' says the ' + (visit ? 'visit' : 'video call') + ' did not happen. If you were there, just reply here and DwellHunt will sort it out.']
-    : [has('interested') ? '🙂 <b>' + h(name) + ' is still interested in your home.</b>' : 'ℹ️ ' + h(name) + ' is not taking this home further. Thank you for showing it.',
-      has('visit') ? (visit ? '📍 They would like to talk about next steps. DwellHunt will arrange it with you.' : '📍 They would like to visit in person or talk about next steps. DwellHunt will arrange it with you.') : null,
+    : [next === 'no' ? 'ℹ️ ' + h(name) + ' is not taking this home further. Thank you for showing it.'
+        : next === 'thinking' ? '🤔 <b>' + h(name) + ' is still deciding.</b>' + (visit ? '' : ' They can book an in-person visit within ' + DH_VR_VISIT_DAYS + ' days.')
+        : visit ? '🙂 <b>' + h(name) + ' is still interested in your home.</b>'
+        : '🏠 <b>' + h(name) + ' would like to visit in person.</b> They are choosing one of your in-person times now, and you will get the request to accept.' +
+          (dhVrFreeSlots_(r[col('Reference')], 'visit').length ? '' : '\n⚠️ You have no in-person times this week. Send /times and add some 1-hour visits so they can book.'),
+      '⭐ They rated the ' + (visit ? 'visit' : 'call') + ': ' + h(DH_VR_SATISFACTION[satisfaction]),
+      has('visit') && visit ? '📍 They would like to talk about next steps. DwellHunt will arrange it with you.' : null,
       has('shown') && has('clear') ? (visit ? '✅ They found the visit easy and complete. Well done!' : '✅ They found the call clear and complete. Well done!') : null,
       !has('shown') ? '💡 Next time: walk slowly through every room and the outside, and ask if they want to see anything again.' : null,
       !has('clear') ? (visit ? '💡 Next time: send clear directions with a landmark and where to park.' : '💡 Next time: use Wi-Fi if you can and hold the phone sideways and steady.') : null].filter(Boolean);
   dhOwnerNotify_(r[col('Reference')], '📝 <b>Feedback on your ' + (visit ? 'in-person visit' : 'video viewing') + '</b> · ' + h(dhVrSlText_(r[col('Slot UTC')])) + '\n\n' + lines.join('\n'));
   dhAdminSend_(['📝 <b>Buyer feedback</b> · ' + h(id) + ' · ' + h(r[col('Reference')]), h(r[col('Name')]) + ' · ' + h(r[col('Email')]) + ' · ' + h(r[col('WhatsApp')]),
-    missed ? (visit ? '🚫 Says the visit did not happen' : '🚫 Says the call did not happen') : ticks.map(t => '✔ ' + h(DH_VR_FEEDBACK[t])).join('\n') || '(no boxes ticked)',
+    missed ? (visit ? '🚫 Says the visit did not happen' : '🚫 Says the call did not happen')
+      : ['Satisfaction: ' + h(DH_VR_SATISFACTION[satisfaction]), 'Next step: ' + h(DH_VR_NEXT[next])].concat(ticks.filter(t => t === 'shown' || t === 'clear').map(t => '✔ ' + h(DH_VR_FEEDBACK[t]))).join('\n'),
     comment ? '💬 "' + h(comment) + '"' : null, 'Owner rating: ' + h(r[col('Owner Rating')] || 'not yet'),
-    has('visit') && !missed ? '👉 Follow up about an in-person visit.' : null].filter(Boolean).join('\n'));
+    has('visit') && !missed ? (visit ? '👉 Follow up about next steps.' : '👉 They can book an in-person visit from their feedback page.') : null].filter(Boolean).join('\n'));
   return true;
+}
+
+function dhVrFeedbackReminder_(r) {
+  if (dhVrDevSkip_(r)) return;
+  const col = dhVrCol_, title = (dhOwnerListingRow_(r[col('Reference')]) || { title: '' }).title, page = dhVrManageUrl_(r[col('Request ID')], r[col('Manage Key')]);
+  MailApp.sendEmail({ to: r[col('Email')], subject: 'One minute: how was your ' + (dhVrKind_(r) === 'visit' ? 'visit to ' : 'video viewing of ') + title + '?', name: 'DwellHunt',
+    body: ['Hi ' + dhVrFirstName_(r) + ',', '', 'Please tell us how your viewing went. It takes under a minute: ' + page, '',
+      dhVrKind_(r) === 'visit' ? 'Your answer helps the owner and DwellHunt follow up.' : 'If you would like to see the home in person, you can book a visit on the same page.', '', 'DwellHunt'].join('\n') });
+}
+/** Whether this video viewing's buyer may now book an in-person visit, and the open visit they already booked. */
+function dhVrVisitOffer_(r, rows) {
+  const col = dhVrCol_;
+  let fb = {};
+  try { fb = JSON.parse(r[col('Feedback')] || '{}') || {}; } catch (e) { fb = {}; }
+  const booked = rows.find(x => x[col('Reference')] === r[col('Reference')] && x[col('Email')] === r[col('Email')] && dhVrKind_(x) === 'visit' &&
+    DH_VR_OPEN.indexOf(x[col('Status')]) >= 0);
+  const can = dhVrKind_(r) === 'video' && !!r[col('Feedback At')] && !fb.missed && (fb.next === 'visit' || fb.next === 'thinking') &&
+    Date.now() < Date.parse(r[col('Slot UTC')]) + DH_VR_VISIT_DAYS * 86400000 && !booked;
+  return { can, booked: booked ? booked[col('Request ID')] : '', next: fb.next || '' };
+}
+/** Books an in-person visit from a completed video viewing's feedback page. The buyer's details come from that viewing. */
+function dhVrVisitAfterVideo_(found, slot) {
+  const col = dhVrCol_, r = found.r, rows = dhVrRows_(dhVrSheet_());
+  const offer = dhVrVisitOffer_(r, rows);
+  if (offer.booked) fail('ALREADY_REQUESTED', 409);
+  if (!offer.can) fail('VISIT_NOT_OFFERED', 409);
+  const reference = r[col('Reference')], listing = dhAvailListing_(reference);
+  if (!listing) fail('LISTING_NOT_AVAILABLE', 409);
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00Z$/.test(String(slot)) || dhVrFreeSlots_(reference, 'visit').indexOf(slot) < 0) fail('SLOT_TAKEN', 409);
+  let fb = {};
+  try { fb = JSON.parse(r[col('Feedback')] || '{}') || {}; } catch (e) { fb = {}; }
+  return dhVrCreate_({ reference, slot, name: r[col('Name')], email: r[col('Email')], whatsapp: r[col('WhatsApp')], zone: r[col('Time Zone')],
+    answers: dhVrAnswers_(r), kind: 'visit',
+    message: 'After the video viewing on ' + dhVrSlText_(r[col('Slot UTC')]) + ' (' + r[col('Request ID')] + '), rated ' + (DH_VR_SATISFACTION[fb.satisfaction] || 'not rated') + '.' }, listing);
 }

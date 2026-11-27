@@ -168,20 +168,27 @@ function dhVrOwnerCancel_(q, found, listing, op, chat) {
 /** Gateway action "viewing_manage" from video-viewing.html. */
 function dhVrManage_(p) {
   const id = String(p.id || ''), op = String(p.op || '');
-  if (!/^VR-\d{4}-\d{4}$/.test(id) || ['get', 'cancel', 'feedback'].indexOf(op) < 0) fail('INVALID_REQUEST', 422);
+  if (!/^VR-\d{4}-\d{4}$/.test(id) || ['get', 'cancel', 'feedback', 'visit'].indexOf(op) < 0) fail('INVALID_REQUEST', 422);
   const found = dhVrFind_(id), col = dhVrCol_;
   if (!found || !equal(p.key, found.r[col('Manage Key')])) fail('LINK_INVALID', 403);
   const r = found.r, listing = dhOwnerListingRow_(r[col('Reference')]) || { title: r[col('Reference')] };
   const open = () => DH_VR_OPEN.indexOf(r[col('Status')]) >= 0 && Date.parse(r[col('Slot UTC')]) > Date.now();
-  const state = () => ({ httpStatus: 200, ok: true, status: r[col('Status')], title: listing.title, reference: r[col('Reference')], slot: r[col('Slot UTC')],
+  const state = () => Object.assign({ httpStatus: 200, ok: true, status: r[col('Status')], title: listing.title, reference: r[col('Reference')], slot: r[col('Slot UTC')],
     zone: r[col('Time Zone')], meet: r[col('Status')] === 'approved' && r[col('Confirmed At')] ? r[col('Meet Link')] : '', canCancel: open(),
     kind: dhVrKind_(r), address: r[col('Status')] === 'approved' ? r[col('Address')] : '',
     // Stage 6: feedback once the viewing has started (ViewingFeedback.gs).
     canFeedback: ['approved', 'completed', 'no-show'].indexOf(r[col('Status')]) >= 0 && dhVrStarted_(r) && !r[col('Feedback At')],
-    feedbackDone: !!r[col('Feedback At')] });
+    feedbackDone: !!r[col('Feedback At')] }, visitState());
+  // After a video call: the in-person times this buyer may book, or the visit they already asked for.
+  const visitState = () => {
+    if (dhVrKind_(r) !== 'video' || !r[col('Feedback At')]) return { canBookVisit: false, visitSlots: [], visitBooked: '' };
+    const offer = dhVrVisitOffer_(r, dhVrRows_(dhVrSheet_()));
+    return { canBookVisit: offer.can, visitSlots: offer.can ? dhVrFreeSlots_(r[col('Reference')], 'visit') : [], visitBooked: offer.booked, feedbackNext: offer.next };
+  };
   if (op === 'get') return state();
   if (!dhAvailLive_()) fail('NOT_OPEN', 409);
   if (op === 'feedback') { dhVrFeedback_(found, p); return state(); }
+  if (op === 'visit') { const made = dhVrVisitAfterVideo_(found, String(p.slot || '')); return Object.assign(state(), { visitId: made.booking_id }); }
   if (!open()) fail('CANNOT_CANCEL', 409);
   const was = r[col('Status')], h = dhLeadHtml_, when = dhVrSlText_(r[col('Slot UTC')]), name = dhVrFirstName_(r), what = dhVrWhat_(dhVrKind_(r));
   dhVrSet_(found, { Status: 'cancelled', Decision: 'buyer cancelled ' + now(), 'Updated At': now() });

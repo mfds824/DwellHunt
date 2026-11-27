@@ -123,19 +123,30 @@ test("the manage route takes only a request id, a 64-character key and get/cance
     assert.equal(calls.length, 0);
     const res = await worker.fetch(post2({ id: "VR-2611-0001", key: KEY, op: "get", extra: 1 }), env);
     assert.deepEqual(await res.json(), { ok: true, httpStatus: 200, status: "approved", title: "Flat", reference: "OL-2611-0001", slot: "2026-11-27T08:30:00Z",
-      zone: "Asia/Dubai", meet: "https://meet.google.com/abc-defg-hij", canCancel: true, canFeedback: false, feedbackDone: false, kind: "video", address: "" });
+      zone: "Asia/Dubai", meet: "https://meet.google.com/abc-defg-hij", canCancel: true, canFeedback: false, feedbackDone: false, kind: "video", address: "",
+      canBookVisit: false, feedbackNext: "", visitSlots: [], visitBooked: "", visitId: "" });
     assert.deepEqual([calls[0].action, calls[0].payload], ["viewing_manage", { id: "VR-2611-0001", key: KEY, op: "get" }]);
   } finally { globalThis.fetch = original; }
 });
 
-test("feedback through the manage route: only the four known boxes, a short note and the missed flag", async () => {
-  const { manageRequest } = await import("../cloudflare/worker");
+test("feedback through the manage route: satisfaction, next step, two boxes, a short note and the missed flag; visit booking takes a time", async () => {
+  const { manageRequest, manageSafe } = await import("../cloudflare/worker");
   const base = { id: "VR-2611-0001", key: KEY, op: "feedback" };
-  assert.deepEqual(manageRequest({ ...base, ticks: ["shown", "visit"], comment: "x".repeat(900), missed: "yes", other: 1 }),
-    { ...base, ticks: ["shown", "visit"], comment: "x".repeat(500), missed: false });
-  assert.equal(manageRequest({ ...base, ticks: ["shown", "hacked"] }), null);
-  assert.equal(manageRequest({ ...base, ticks: ["shown", "clear", "interested", "visit", "shown"] }), null);
+  assert.deepEqual(manageRequest({ ...base, satisfaction: "good", next: "visit", ticks: ["shown"], comment: "x".repeat(900), missed: "yes", other: 1 }),
+    { ...base, satisfaction: "good", next: "visit", ticks: ["shown"], comment: "x".repeat(500), missed: false });
+  assert.deepEqual(manageRequest({ ...base, satisfaction: "amazing", next: "maybe", ticks: [] }), { ...base, satisfaction: "", next: "", ticks: [], comment: "", missed: false });
+  assert.equal(manageRequest({ ...base, ticks: ["shown", "interested"] }), null);
+  assert.equal(manageRequest({ ...base, ticks: ["shown", "clear", "shown"] }), null);
   assert.equal(manageRequest({ ...base, ticks: [], comment: 5 }), null);
+  assert.deepEqual(manageRequest({ id: "VR-2611-0001", key: KEY, op: "visit", slot: "2026-11-28T04:30:00Z", extra: 1 }),
+    { id: "VR-2611-0001", key: KEY, op: "visit", slot: "2026-11-28T04:30:00Z" });
+  assert.equal(manageRequest({ id: "VR-2611-0001", key: KEY, op: "visit", slot: "soon" }), null);
+  const safe: any = manageSafe({ ok: true, httpStatus: 200, status: "completed", canBookVisit: true, visitSlots: ["2026-11-28T04:30:00Z", "bad"],
+    visitBooked: "x", visitId: "VR-2611-0002", feedbackNext: "visit", email: "secret@example.test" });
+  assert.deepEqual([safe.canBookVisit, safe.visitSlots, safe.visitBooked, safe.visitId, safe.feedbackNext, "email" in safe],
+    [true, ["2026-11-28T04:30:00Z"], "", "VR-2611-0002", "visit", false]);
+  const closed: any = manageSafe({ ok: true, httpStatus: 200, canBookVisit: false, visitSlots: ["2026-11-28T04:30:00Z"] });
+  assert.deepEqual(closed.visitSlots, [], "no times unless booking is open");
 });
 
 test("a visit's manage page gets the kind and the owner's address; a video viewing never gets an address", async () => {

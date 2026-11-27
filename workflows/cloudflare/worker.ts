@@ -423,12 +423,16 @@ async function handleOwnerAvailability(request: Request, env: Env, cors: Headers
 const VIEWING_MANAGE = "dwellhunt-viewing-manage";
 export function manageRequest(x: unknown) {
   const p = x && typeof x === "object" && !Array.isArray(x) ? x as Record<string, unknown> : {};
-  if (!/^VR-\d{4}-\d{4}$/.test(String(p.id ?? "")) || !/^[a-f0-9]{64}$/.test(String(p.key ?? "")) || !["get", "cancel", "feedback"].includes(String(p.op ?? ""))) return null;
+  if (!/^VR-\d{4}-\d{4}$/.test(String(p.id ?? "")) || !/^[a-f0-9]{64}$/.test(String(p.key ?? "")) || !["get", "cancel", "feedback", "visit"].includes(String(p.op ?? ""))) return null;
+  // Booking an in-person visit from the feedback page: only a well-formed UTC start time.
+  if (p.op === "visit") return /^\d{4}-\d{2}-\d{2}T\d{2}:(00|30):00Z$/.test(String(p.slot ?? "")) ? { id: p.id, key: p.key, op: "visit", slot: p.slot } : null;
   if (p.op !== "feedback") return { id: p.id, key: p.key, op: p.op };
-  // Feedback: only the four known boxes, a short note, and "the call did not happen".
+  // Feedback: satisfaction, the next step, two optional boxes, a short note, and "the call did not happen".
   const ticks = Array.isArray(p.ticks) ? p.ticks : [];
-  if (ticks.length > 4 || !ticks.every(t => ["shown", "clear", "interested", "visit"].includes(t as string)) || (p.comment !== undefined && typeof p.comment !== "string")) return null;
-  return { id: p.id, key: p.key, op: "feedback", ticks, comment: cut(p.comment, 500), missed: p.missed === true };
+  if (ticks.length > 2 || !ticks.every(t => ["shown", "clear"].includes(t as string)) || (p.comment !== undefined && typeof p.comment !== "string")) return null;
+  const satisfaction = ["great", "good", "poor"].includes(String(p.satisfaction)) ? p.satisfaction : "";
+  const next = ["visit", "thinking", "no"].includes(String(p.next)) ? p.next : "";
+  return { id: p.id, key: p.key, op: "feedback", satisfaction, next, ticks, comment: cut(p.comment, 500), missed: p.missed === true };
 }
 export function manageSafe(x: unknown) {
   const r = x && typeof x === "object" ? x as Record<string, unknown> : {};
@@ -439,7 +443,11 @@ export function manageSafe(x: unknown) {
     meet: /^https:\/\/meet\.google\.com\/[a-z0-9-]+$/.test(String(r.meet ?? "")) ? r.meet : "", canCancel: r.canCancel === true,
     canFeedback: r.canFeedback === true, feedbackDone: r.feedbackDone === true,
     // In-person visits: the kind, and the address and directions the owner sent (already cleaned of phone numbers and emails).
-    kind: r.kind === "visit" ? "visit" : "video", address: r.kind === "visit" ? cut(r.address, 600) : "" };
+    kind: r.kind === "visit" ? "visit" : "video", address: r.kind === "visit" ? cut(r.address, 600) : "",
+    // After a video call: the owner's free in-person times for this buyer only, and the visit they booked.
+    canBookVisit: r.canBookVisit === true, feedbackNext: ["visit", "thinking", "no"].includes(String(r.feedbackNext)) ? r.feedbackNext : "",
+    visitSlots: r.canBookVisit === true && Array.isArray(r.visitSlots) ? r.visitSlots.filter(s => typeof s === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:(00|30):00Z$/.test(s)).slice(0, 200) : [],
+    visitBooked: /^VR-\d{4}-\d{4}$/.test(String(r.visitBooked ?? "")) ? r.visitBooked : "", visitId: /^VR-\d{4}-\d{4}$/.test(String(r.visitId ?? "")) ? r.visitId : "" };
 }
 async function handleViewingManage(request: Request, env: Env, cors: HeadersInit): Promise<Response> {
   const raw = await request.text();

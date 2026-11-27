@@ -10,7 +10,7 @@
 var DH_VR_SHEET = 'DwellHunt_Viewing_Requests';
 var DH_VR_COLUMNS = ['Request ID', 'Created At', 'Reference', 'Slot UTC', 'Slot Sri Lanka', 'Name', 'Email', 'WhatsApp', 'Time Zone',
   'Answers', 'Message', 'Status', 'Score', 'Manage Key', 'Updated At', 'Answer By', 'Decision', 'Meet Link', 'Confirmed At', 'Buyer Reminded', 'Owner Reminded', 'Join Sent', 'Feedback Asked', 'Owner Rating', 'Feedback', 'Feedback At',
-  'Kind', 'Address', 'Address At'];
+  'Kind', 'Address', 'Address At', 'Feedback Reminded'];
 /* Kind: '' or 'video' = a 30-minute video call; 'visit' = a 1-hour in-person visit. Address / Address At: the address and
  * directions the owner sent for an accepted visit (phone numbers and emails removed), forwarded to the buyer. */
 var DH_VR_OPEN = ['requested', 'approved'];
@@ -22,7 +22,7 @@ var DH_VR_ANSWERS = {
   budget: ['yes', 'close', 'no'],                       // does the price fit
 };
 
-function dhVrSheet_() { dhAddNewColumns_(DH_VR_SHEET, DH_VR_COLUMNS, DH_VR_COLUMNS.length - 3); return sheet(DH_VR_SHEET, DH_VR_COLUMNS); }
+function dhVrSheet_() { dhAddNewColumns_(DH_VR_SHEET, DH_VR_COLUMNS, DH_VR_COLUMNS.length - 4); return sheet(DH_VR_SHEET, DH_VR_COLUMNS); }
 function dhVrKind_(r) { return r[DH_VR_COLUMNS.indexOf('Kind')] === 'visit' ? 'visit' : 'video'; }
 function dhVrMinutes_(kind) { return kind === 'visit' ? 60 : 30; }
 /** "in-person visit" or "video viewing", for messages. */
@@ -64,7 +64,8 @@ function dhVrFreeSlots_(reference, kind) {
 function dhVrSlotsPublic_(p) {
   const reference = String((p && p.reference) || '');
   if (!/^OL-\d{4}-\d{4}$/.test(reference)) fail('INVALID_REQUEST', 422);
-  return { httpStatus: 200, ok: true, slots: dhVrFreeSlots_(reference, 'video'), visitSlots: dhVrFreeSlots_(reference, 'visit') };
+  // In-person visit times are never public: a buyer sees them only on their feedback page after a video call.
+  return { httpStatus: 200, ok: true, slots: dhVrFreeSlots_(reference, 'video'), visitSlots: [] };
 }
 
 function dhVrClean_(p) {
@@ -91,6 +92,8 @@ function dhViewingRequest_(p) {
   const v = dhVrClean_(p || {});
   if (Object.keys(v.fields).length) fail('INVALID_REQUEST', 422, v.fields);
   if (!dhAvailLive_()) fail('NOT_OPEN', 409);
+  // In-person visits follow a completed video call (dhVrVisitAfterVideo_), never a public request.
+  if (v.kind === 'visit') fail('VIDEO_FIRST', 409);
   const listing = dhAvailListing_(v.reference);
   if (!listing || (v.kind === 'video' && !listing.video)) fail('LISTING_NOT_AVAILABLE', 409);
   const sale = (dhOwnerListingRow_(v.reference).pub || {}).purpose === 'buy';
@@ -101,11 +104,16 @@ function dhViewingRequest_(p) {
   const mine = rows.filter(r => r[col('Email')] === v.email && DH_VR_OPEN.indexOf(r[col('Status')]) >= 0);
   if (mine.some(r => r[col('Reference')] === v.reference && dhVrKind_(r) === v.kind)) fail('ALREADY_REQUESTED', 409);
   if (mine.length >= 3) fail('TOO_MANY_REQUESTS', 429);
+  return dhVrCreate_(v, listing);
+}
+/** Saves a checked request, emails the buyer, tells the team and asks the owner. */
+function dhVrCreate_(v, listing) {
+  const s = dhVrSheet_(), col = dhVrCol_, rows = dhVrRows_(s);
   const n = rows.filter(r => r[col('Request ID')].indexOf('VR-' + Utilities.formatDate(new Date(), 'Asia/Colombo', 'yyMM')) === 0).length + 1;
   const id = 'VR-' + Utilities.formatDate(new Date(), 'Asia/Colombo', 'yyMM') + '-' + ('000' + n).slice(-4);
   const score = dhVrScore_(v.answers, v.message), answerBy = dhVrAnswerBy_(v.slot);
   s.appendRow([id, now(), v.reference, "'" + v.slot, dhVrSlText_(v.slot), v.name, v.email, "'" + v.whatsapp, v.zone, JSON.stringify(v.answers),
-    v.message, 'requested', score.score, (v.key = token()), now(), answerBy, '', '', '', '', '', '', '', '', '', '', v.kind, '', ''].map(safeCell));
+    v.message, 'requested', score.score, (v.key = token()), now(), answerBy, '', '', '', '', '', '', '', '', '', '', v.kind, '', '', ''].map(safeCell));
   dhVrBuyerEmail_(v, id, listing);
   dhVrAdminAlert_(v, id, listing, score);
   dhVrOwnerAsk_(id);
@@ -140,7 +148,9 @@ function dhVrBuyerEmail_(v, id, listing) {
       'Thank you for asking for a video viewing of ' + listing.title + ' (' + listing.reference + ').', '',
       'Requested time: ' + when + '.', 'Your request: ' + id, '',
       'The owner will answer within 12 hours. If they accept, we will email you the video call link. If that time does not work for them, we will suggest other times.', '',
-      'Please remember:', '- Do not record the call.', '- DwellHunt never asks for an advance or deposit before you or someone you trust has visited in person and a lawyer has checked the deed.', '',
+      'Please remember:', '- Keep your camera on during the call, so the owner can see who they are showing their home to.', '- Do not record the call.',
+      '- DwellHunt never asks for an advance or deposit before you or someone you trust has visited in person and a lawyer has checked the deed.', '',
+      'After the call you can tell us how it went and, if you are interested, book an in-person visit.', '',
       'Change of plans? Cancel or choose another time here: ' + manage, '',
       'If you did not send this request, you can ignore this email.', '', 'DwellHunt'].join('\n');
     const html = '<p>Hi ' + esc(v.name) + ',</p><p>Thank you for asking for a video viewing of <b>' + esc(listing.title) + '</b> (' + esc(listing.reference) + ').</p>' +
@@ -157,7 +167,7 @@ function dhVrBuyerEmail_(v, id, listing) {
 /** "Request received" for an in-person visit. */
 function dhVrVisitRequestEmail_(v, id, listing, when, manage) {
   const text = ['Hi ' + v.name + ',', '',
-    'Thank you for asking to visit ' + listing.title + ' (' + listing.reference + ') in person.', '',
+    'Thank you for asking to visit ' + listing.title + ' (' + listing.reference + ') in person, after your video viewing.', '',
     'Requested time: ' + when + ' (1 hour).', 'Your request: ' + id, '',
     'The owner will answer within 12 hours. If they accept, we will email you the address and directions from the owner. If that time does not work for them, we will suggest other times.', '',
     'Please remember:', '- Bring someone with you if you can.', '- Never pay an advance, deposit or "holding fee" at the visit, and not before a lawyer has checked the deed. DwellHunt never asks for one.', '',

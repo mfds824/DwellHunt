@@ -79,7 +79,7 @@ function dhVrOwnerAsk_(id) {
     same.length > 1 ? '👥 ' + same.length + ' people asked for this time. This one is #' + rank + ' by DwellHunt\'s check. Accepting one turns the others down kindly.' : null,
     'Please answer by <b>' + h(dhVrSlText_(r[col('Answer By')])) + '</b>. If you don\'t, the time opens again and the buyer is offered other times.',
     visit ? '🔒 The buyer\'s phone and email stay private. If you accept, DwellHunt asks you for the address and directions to send them.'
-      : '🔒 The buyer\'s phone and email stay private. DwellHunt sends you both the video call link.'].filter(x => x !== null).join('\n');
+      : '🔒 The buyer\'s phone and email stay private. DwellHunt sends you both the video call link. The buyer has agreed to keep their camera on; you may end the call if they don\'t.'].filter(x => x !== null).join('\n');
   const b = (t, op) => ({ text: t, callback_data: 'R|' + id + '|' + op });
   return dhTgSendVerified_(listing.contact.chat, text, { inline_keyboard: [[b('✅ Accept', 'a'), b('❌ Can\'t do this time', 'd')]] }, 'owner');
 }

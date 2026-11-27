@@ -1,7 +1,8 @@
 /* Owner weekly availability for viewings (viewing system, Stage 1).
- * Owners whose live listing is connected to the Owners bot choose, each week, the 1-hour in-person visits (08:00-20:00
- * Sri Lanka time) and, if the listing offers video viewings (public listing videoViewing = true), the 30-minute video
- * calls when buyers may book a viewing. Both lists are saved on the same weekly link.
+ * Owners whose live listing offers video viewings (public listing videoViewing = true) and is connected to the Owners bot
+ * choose, each week, the 30-minute video calls and the 1-hour in-person visits (08:00-20:00 Sri Lanka time). Buyers book
+ * video calls on the listing; in-person visits are offered only after a completed video call, from the buyer's feedback
+ * form (ViewingFeedback.gs). Both lists are saved on the same weekly link.
  *  - Sunday from 18:00: the Owners bot sends a link to the slot page for next week, with "Same as last week" and
  *    "Pause this week" buttons. Monday from 12:30: one reminder to owners who have done neither.
  *  - The slot page (owner-availability.html) reads and saves through gateway action "owner_availability" using the link's
@@ -69,7 +70,7 @@ function dhAvailListing_(reference) {
 function dhAvailEligible_() {
   const oc = dhOwnerCol_;
   return dhOwnerRows_(dhOwnerSheet_()).filter(r => r[oc('Status')] === 'published' && !r[oc('Agent ID')])
-    .map(r => dhAvailListing_(r[oc('Reference')])).filter(Boolean);
+    .map(r => dhAvailListing_(r[oc('Reference')])).filter(l => l && l.video);
 }
 
 /** The row for a listing and week, created (with a new link key) if missing. */
@@ -128,7 +129,7 @@ function dhAvailSend_(listing, week, kind) {
   const status = found.r[col('Status')], done = status === 'saved' || status === 'paused';
   const head = kind === 'reminder' ? '⏰ <b>Reminder: choose your viewing times</b>' : '📅 <b>Viewing times for ' + (week === dhAvailThisMonday_() ? 'this week' : 'next week') + '</b>';
   const body = done ? (status === 'paused' ? 'You paused viewings for ' : 'Your times for ') + h(dhAvailWeekText_(week)) + (status === 'paused' ? '.' : ': ' + h(dhAvailFoundSummary_(found)) + '.') + ' Tap below to change them.'
-    : ['Which times from ' + h(dhAvailWeekText_(week)) + ' can you show your home? Choose 1-hour in-person visits' + (listing.video ? ' and 30-minute video calls' : '') + '.', '',
+    : ['Which times from ' + h(dhAvailWeekText_(week)) + ' can you show your home? Choose 30-minute video calls, and 1-hour in-person visits for buyers who ask to visit after their video call.', '',
       'Buyers can only ask for the times you choose, and you approve every request before anything is booked.',
       kind === 'reminder' ? 'Until you choose, buyers cannot book a viewing this week. Busy? Tap Pause this week.' : 'It takes about a minute.'].join('\n');
   const sent = dhTgSendVerified_(listing.contact.chat, [head, '🏠 ' + h(listing.title) + ' (' + h(listing.reference) + ')', '', body].join('\n'),
@@ -197,7 +198,7 @@ function dhAvailPage_(p) {
   const found = dhAvailRow_(reference, week, false);
   if (!found || !equal(p.key, found.r[dhAvailCol_('Link Key')])) fail('LINK_INVALID', 403);
   const listing = dhAvailListing_(reference);
-  if (!listing) fail('LISTING_NOT_AVAILABLE', 409);
+  if (!listing || !listing.video) fail('LISTING_NOT_AVAILABLE', 409);
   const col = dhAvailCol_;
   const state = () => ({ httpStatus: 200, ok: true, status: found.r[col('Status')], title: listing.title, week, video: listing.video,
     slots: dhAvailParse_(found.r[col('Slots')]), visitSlots: dhAvailVisits_(found.r), paused: found.r[col('Status')] === 'paused',
@@ -219,8 +220,8 @@ function dhAvailPage_(p) {
 /** /times on the Owners bot (owner) or /times OL-2611-0001 [next] on the admin bot: sends the link now. */
 function dhAvailOwnerCommand_(chat, mine) {
   if (!dhAvailLive_()) { dhTgSendVerified_(chat, 'Viewing times are not open yet. We will let you know.'); return { status: 'availability_off' }; }
-  const listings = mine.map(l => dhAvailListing_(l.reference)).filter(l => l && l.contact.chat === chat);
-  if (!listings.length) { dhTgSendVerified_(chat, 'Viewing times are only for live listings. Message us here if yours should be live.'); return { status: 'availability_not_offered' }; }
+  const listings = mine.map(l => dhAvailListing_(l.reference)).filter(l => l && l.video && l.contact.chat === chat);
+  if (!listings.length) { dhTgSendVerified_(chat, 'Viewing times are for live listings that offer video viewings. In-person visits follow a video viewing. To offer them, message us here.'); return { status: 'availability_not_offered' }; }
   if (!dhAvailLive_()) { dhTgSendVerified_(chat, 'Viewing times are not open yet. We will let you know.'); return { status: 'availability_off' }; }
   listings.forEach(l => dhAvailSend_(l, dhAvailUpcoming_(), 'manual'));
   return { status: 'availability_link_sent' };
@@ -230,7 +231,7 @@ function dhAvailAdminCommand_(text) {
   if (!m) { dhAdminSend_('⚠️ Use /times OL-2611-0001 (this week, or next week on Sundays) or /times OL-2611-0001 next'); return { status: 'admin_missing_text' }; }
   if (!dhAvailLive_()) { dhAdminSend_('⚠️ Viewing times are switched off in Production (OWNER_AVAILABILITY_LIVE).'); return { status: 'availability_off' }; }
   const reference = m[1].toUpperCase(), listing = dhAvailListing_(reference);
-  if (!listing) { dhAdminSend_('⚠️ ' + h(reference) + ' cannot take viewing times: it must be a live owner listing whose owner is connected to the Owners bot.'); return { status: 'admin_availability_refused' }; }
+  if (!listing || !listing.video) { dhAdminSend_('⚠️ ' + h(reference) + ' cannot take viewing times: it must be a live owner listing that offers video viewings, and its owner must be connected to the Owners bot.'); return { status: 'admin_availability_refused' }; }
   if (!dhAvailLive_()) { dhAdminSend_('⚠️ Viewing times are switched off in Production (OWNER_AVAILABILITY_LIVE).'); return { status: 'availability_off' }; }
   const week = m[2] ? dhAvailAddDays_(dhAvailThisMonday_(), 7) : dhAvailUpcoming_();
   const sent = dhAvailSend_(listing, week, 'manual');
