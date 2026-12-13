@@ -31,6 +31,19 @@ export function saveAgentSession(value, remember = true) {
   try { window.dispatchEvent(new Event('dh-agent-session')); } catch { /* not in a browser */ }
 }
 
+/** Keeps the saved sign-in's status current, so a newly approved agent loses the "waiting" state without signing in again. */
+export function saveAgentStatus(status) {
+  for (const get of [() => globalThis.localStorage, () => globalThis.sessionStorage]) {
+    try {
+      const s = JSON.parse(get().getItem(SESSION_KEY) || 'null');
+      if (!s || !s.agent || !status || s.agent.status === status) continue;
+      s.agent.status = status;
+      get().setItem(SESSION_KEY, JSON.stringify(s));
+      window.dispatchEvent(new Event('dh-agent-session'));
+    } catch { /* storage unavailable */ }
+  }
+}
+
 /** Friendly text for backend codes. */
 export function agentMessage(code) {
   return ({
@@ -46,7 +59,7 @@ export function agentMessage(code) {
     RATE_LIMITED: 'Too many requests just now. Please try again later.',
     GOOGLE_FAILED: 'Google sign-in did not work. Please try the Google button again.',
     GOOGLE_UNAVAILABLE: 'Google sign-in is not available right now. Please use your email instead.',
-    GOOGLE_NOT_APPROVED: 'There is no approved agent account for that Google email yet. Apply first, or wait for our approval email.',
+    GOOGLE_NOT_APPROVED: 'There is no agent account for that Google email. Apply first.',
     GOOGLE_EMAIL_CODE: 'For that email address, please sign in with an email code or your password.',
     BUSY_RETRY: 'DwellHunt is busy for a moment. Please complete the security check again and retry.',
   })[code] || 'Something went wrong on our side. Please try again in a few minutes, or message us on WhatsApp.';
@@ -240,8 +253,8 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         emailField, keepBox, captcha, error, submit('Sending…', 'Email me a code'), !choose && h(GoogleButton, { onCredential: google }), waiting,
         link('Sign in with a password', () => { setChoose(false); go('password'); }), notice),
       code: () => h('form', { key: 'code', onSubmit: verify, noValidate: true, className: 'dh-agent-form' },
-        h('p', { className: 'dh-agent-lead' }, `If ${email.trim()} belongs to an approved agent, a 6-digit code arrives within a minute. Check your spam folder too. The code expires in 10 minutes.`),
-        h('p', { className: 'dh-agent-notice' }, 'No email? Codes are only sent to approved agents, so you may need to ', link('apply first', onApply), ', or your application may still be waiting for approval.'),
+        h('p', { className: 'dh-agent-lead' }, `If you have applied with ${email.trim()}, a 6-digit code arrives within a minute. Check your spam folder too. The code expires in 10 minutes.`),
+        h('p', { className: 'dh-agent-notice' }, 'No email? Codes go only to the email you applied with, so you may need to ', link('apply first', onApply), '.'),
         input('dh-agent-code', '6-digit code', code, setCode, { inputMode: 'numeric', autoComplete: 'one-time-code', maxLength: 7, required: true }),
         error, submit('Checking…', 'Continue'),
         link('Use a different email or send a new code', () => { setCode(''); go('email'); })),
@@ -295,8 +308,8 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       h('p', { className: 'dh-agent-lead' }, state.already
         ? `Your application for ${f.email.trim()} is waiting for approval. We’ll email you as soon as it’s approved, usually within 1 working day.`
         : `Thank you, ${f.name.trim()}. Our team will check your details, usually within 1 working day, and may call or WhatsApp you. We’ll email ${f.email.trim()} as soon as your account is approved.`),
-      h('p', { className: 'dh-agent-notice' }, 'You can sign in once you receive the “account approved” email. Sign-in codes are not sent before that.'),
-      h('button', { type: 'button', className: secondary, onClick: onSignIn }, 'Go to agent sign-in')));
+      h('p', { className: 'dh-agent-notice' }, 'You don’t have to wait to get ready: sign in now with that email and set up your profile. Nothing is shown publicly until you’re approved.'),
+      h('button', { type: 'button', className: secondary, onClick: onSignIn }, 'Sign in and set up my profile')));
     return shell(
       h('button', { type: 'button', className: 'dh-agent-back', onClick: onBack }, '← Back'),
       h('section', { className: 'dh-agent-card' },
@@ -306,8 +319,8 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         h('p', { className: 'dh-agent-lead' }, 'DwellHunt checks every agent before they can list.'),
         h('ol', { className: 'dh-agent-steps' },
           h('li', null, h('strong', null, 'Apply'), h('span', null, 'About 2 minutes')),
-          h('li', null, h('strong', null, 'We check'), h('span', null, 'Usually 1 working day')),
-          h('li', null, h('strong', null, 'Sign in'), h('span', null, 'With Google or an email code'))),
+          h('li', null, h('strong', null, 'Set up'), h('span', null, 'Sign in and add your profile')),
+          h('li', null, h('strong', null, 'Go live'), h('span', null, 'After we approve you, usually 1 working day'))),
         h('form', { onSubmit: submit, noValidate: true, className: 'dh-agent-form' },
           input('dh-agent-name', 'Your full name', f.name, set('name'), { autoComplete: 'name', 'aria-invalid': bad('name') }),
           input('dh-agent-agency', 'Agency or company name', f.agency, set('agency'), { autoComplete: 'organization', 'aria-invalid': bad('agency') }),
@@ -336,7 +349,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
   }
 
   const AGENT_LANGUAGES = ['English', 'Sinhala', 'Tamil', 'Hindi', 'Mandarin', 'Arabic', 'Russian', 'German', 'French', 'Japanese'];
-  function ProfileEditor({ session, profile, onSaved }) {
+  function ProfileEditor({ session, profile, pending, onSaved }) {
     const [f, setF] = React.useState({ bio: profile.bio || '', areas: (profile.areas || []).join(', '), logo: profile.logo || '',
       videoViewings: profile.videoViewings === true, languages: Array.isArray(profile.languages) ? profile.languages : [] });
     const toggleLanguage = l => setF(o => ({ ...o, languages: o.languages.includes(l) ? o.languages.filter(x => x !== l) : [...o.languages, l] }));
@@ -359,8 +372,8 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       } catch (error) { setState({ busy: false, message: error.message, ok: false }); }
     };
     return h('form', { className: 'dh-agent-panel', onSubmit: save },
-      h('div', { className: 'dh-agent-panel-head' }, h('h2', { className: 'dh-agent-h2' }, 'Your public profile'),
-        a.id && h('a', { className: 'dh-agent-link', href: './#agent=' + a.id, target: '_blank', rel: 'noopener' }, 'View public profile ↗')),
+      h('div', { className: 'dh-agent-panel-head' }, h('h2', { className: 'dh-agent-h2' }, pending ? 'Your profile (not public yet)' : 'Your public profile'),
+        a.id && !pending && h('a', { className: 'dh-agent-link', href: './#agent=' + a.id, target: '_blank', rel: 'noopener' }, 'View public profile ↗')),
       h('div', { className: 'dh-agent-logo-row' },
         h('span', { className: 'dh-agent-logo' }, f.logo ? h('img', { src: f.logo, alt: 'Your profile photo' }) : String(a.agency || '?').slice(0, 2).toUpperCase()),
         h('input', { ref: pick, type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true, onChange: upload }),
@@ -495,7 +508,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
     React.useEffect(() => {
       let live = true;
       agentCall('me', { session: session.session })
-        .then(r => { if (live) setData({ loading: false, listings: r.listings || [], posts: r.posts || [], profile: r.profile || { bio: '', areas: [], logo: '' }, telegram: r.telegram || null, passwordSet: r.passwordSet === true, message: '' }); })
+        .then(r => { if (live) saveAgentStatus(r.agent?.status); if (live) setData({ loading: false, listings: r.listings || [], posts: r.posts || [], profile: r.profile || { bio: '', areas: [], logo: '' }, telegram: r.telegram || null, passwordSet: r.passwordSet === true, status: r.agent?.status, message: '' }); })
         .catch(error => { if (!live) return; if (error.code === 'SIGNED_OUT') { clearAgentSession(); onSignedOut(); } else setData(o => ({ ...o, loading: false, message: error.message })); });
       return () => { live = false; };
     }, [session.session, tick]);
@@ -503,18 +516,21 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
     // Setting a password always needs a fresh emailed code, so this starts the code sign-in.
     const changePassword = () => { agentCall('signout', { session: session.session }).catch(() => {}); clearAgentSession(); onChangePassword(); };
     const a = session.agent || {};
+    // Waiting for approval: only the profile and password work (the backend refuses everything else).
+    const pending = (data.status || a.status) === 'pending';
     return shell(
       h('section', { className: 'dh-agent-card' },
         h('div', { className: 'dh-agent-dash-head' },
-          h('div', null, h('p', { className: 'dh-agent-eyebrow' }, 'Agent portal · ', verifiedBadge(h, 'sm')),
+          h('div', null, h('p', { className: 'dh-agent-eyebrow' }, 'Agent portal · ', pending ? 'Waiting for approval' : verifiedBadge(h, 'sm')),
             h('h1', null, a.name || 'Your dashboard'), h('p', { className: 'dh-agent-lead' }, `${a.agency || ''}${a.id ? ' · ' + a.id : ''}`)),
           h('div', { className: 'dh-agent-dash-actions' },
-            h('button', { type: 'button', className: primary, onClick: onCreate }, '+ New listing'),
+            h('button', { type: 'button', className: primary, onClick: onCreate, disabled: pending }, pending ? 'New listing (after approval)' : '+ New listing'),
             !data.loading && h('button', { type: 'button', className: secondary, onClick: changePassword }, data.passwordSet ? 'Change password' : 'Create password'),
             h('button', { type: 'button', className: secondary, onClick: signOut }, 'Sign out'))),
-        !data.loading && h(TelegramConnect, { session, telegram: data.telegram }),
-        h('h2', { className: 'dh-agent-h2' }, 'Your listings'),
-        data.loading ? h('p', { className: 'dh-agent-lead', role: 'status' }, 'Loading your listings…')
+        pending && h('p', { className: 'dh-agent-notice', role: 'status' }, 'We’re checking your application, usually within 1 working day. Set up your profile below while you wait. Nothing is public yet, and listings and posts unlock when you’re approved.'),
+        !data.loading && !pending && h(TelegramConnect, { session, telegram: data.telegram }),
+        !pending && h('h2', { className: 'dh-agent-h2' }, 'Your listings'),
+        pending && !data.message ? null : data.loading ? h('p', { className: 'dh-agent-lead', role: 'status' }, 'Loading your listings…')
           : data.message ? h('p', { role: 'alert', className: 'dh-agent-error' }, data.message)
           : !data.listings.length ? h('div', { className: 'dh-agent-empty' }, h('p', null, 'You haven’t sent any listings yet.'),
               h('p', null, 'Publish straight away, or send a listing to DwellHunt to verify first. Listings stay live for 1 month, and buyer enquiries are emailed to you.'))
@@ -527,9 +543,9 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
                 l.status === 'pending review' && l.sentAt ? h('small', null, 'sent ' + niceDate(l.sentAt)) : null,
                 l.status === 'published' && h(CheckState, { session, listing: l, onChanged: refresh })))))),
       !data.loading && data.profile && h('div', { className: 'dh-agent-panels' },
-        h(PostComposer, { session, listings: data.listings, onPosted: refresh }),
-        h(MyPosts, { session, posts: data.posts, onChanged: refresh }),
-        h(ProfileEditor, { key: 'profile', session, profile: data.profile, onSaved: refresh })));
+        !pending && h(PostComposer, { session, listings: data.listings, onPosted: refresh }),
+        !pending && h(MyPosts, { session, posts: data.posts, onChanged: refresh }),
+        h(ProfileEditor, { key: 'profile', session, profile: data.profile, pending, onSaved: refresh })));
   }
 
   function AgentPortal({ onBack }) {

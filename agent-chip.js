@@ -17,7 +17,8 @@ export function AgentChip({ react: React }) {
     window.addEventListener('storage', sync);
     return () => { window.removeEventListener('dh-agent-session', sync); window.removeEventListener('storage', sync); };
   }, []);
-  const id = session && session.agent && session.agent.id;
+  // A waiting applicant has no public profile to link to yet.
+  const id = session && session.agent && session.agent.status !== 'pending' && session.agent.id;
   React.useEffect(() => {
     if (!id) { setPhoto(''); return; }
     let live = true;

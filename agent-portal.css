@@ -129,3 +129,4 @@
 .dh-agent-steps li { counter-increment: step; background: #f3f5f8; border-radius: 12px; padding: 10px; display: grid; gap: 2px; font-size: 13px; color: #0b2a4a; }
 .dh-agent-steps li strong::before { content: counter(step) ". "; }
 .dh-agent-steps li span { font-size: 11px; color: #5a6673; }
+.dh-agent-primary:disabled { opacity: .55; cursor: not-allowed; }
