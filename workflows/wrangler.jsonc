@@ -23,7 +23,8 @@
     "AUTOMATION_ENABLED": "true",
     "AUTOMATION_ENVIRONMENT": "development",
     "VIEWING_TEST_ORIGIN": "https://mfds824.github.io",
-    "VIEWING_BACKEND": "apps-script"
+    "VIEWING_BACKEND": "apps-script",
+    "GOOGLE_CLIENT_ID": "562896896085-cfa84vl99ki4o2bsido56ebf6k28nsrf.apps.googleusercontent.com"
   },
   "observability": {
     "enabled": true,
@@ -43,6 +44,7 @@
         "AUTOMATION_ENVIRONMENT": "production",
         "PUBLIC_BOOKINGS_ENABLED": "true",
         "VIEWING_BACKEND": "apps-script",
+        "GOOGLE_CLIENT_ID": "562896896085-cfa84vl99ki4o2bsido56ebf6k28nsrf.apps.googleusercontent.com",
         // Owner video viewings: Sunday/Monday owner links, answer-by expiry, reminders and feedback (go-live approved 2026-11-23).
         "OWNER_AVAILABILITY_SCHEDULE": "on"
       },
