@@ -8,6 +8,8 @@ type DirectBinding = { VIEWING_BACKEND?: string; APPS_SCRIPT_EXEC_URL?: string;
   WHATSAPP_VERIFY_TOKEN?: string; WHATSAPP_APP_SECRET?: string;
   // "on" lets the cron run the owner availability schedule (Sunday link, Monday reminder). Unset = off.
   OWNER_AVAILABILITY_SCHEDULE?: string;
+  // Google OAuth client ID (public) for "Continue with Google". Unset = Google sign-in is off.
+  GOOGLE_CLIENT_ID?: string;
   // Secret key mixed into agent password verifiers (32+ characters). Unset = password sign-in is off; codes still work.
   AGENT_PASSWORD_PEPPER?: string };
 type Env = Omit<WorkerBindings, OptionalBinding> & Partial<Pick<WorkerBindings, OptionalBinding>> & DirectBinding;
@@ -21,6 +23,7 @@ const ROUTES: Record<string, string> = {
   "/api/dwellhunt/agents/code": "dwellhunt-agent-code",
   "/api/dwellhunt/agents/verify": "dwellhunt-agent-verify",
   "/api/dwellhunt/agents/login": "dwellhunt-agent-login",
+  "/api/dwellhunt/agents/google": "dwellhunt-agent-google",
   "/api/dwellhunt/agents/password": "dwellhunt-agent-password",
   "/api/dwellhunt/agents/me": "dwellhunt-agent-me",
   "/api/dwellhunt/agents/signout": "dwellhunt-agent-signout",
@@ -63,8 +66,46 @@ const AGENT_TASKS: Record<string, string> = {
   "dwellhunt-agent-me": "agent_me", "dwellhunt-agent-signout": "agent_signout", "dwellhunt-agent-listing": "agent_listing",
   "dwellhunt-agent-profile": "agent_profile_save", "dwellhunt-agent-post": "agent_post", "dwellhunt-agent-post-delete": "agent_post_delete",
   "dwellhunt-agent-telegram": "agent_telegram", "dwellhunt-agent-login": "agent_login", "dwellhunt-agent-password": "agent_password",
-  "dwellhunt-agent-listing-check": "agent_listing_check",
+  "dwellhunt-agent-listing-check": "agent_listing_check", "dwellhunt-agent-google": "agent_google",
 };
+// "Continue with Google": the browser gets a signed ID token from Google and the Worker checks it here (signature against
+// Google's published keys, issuer, our client ID, expiry, verified email). Apps Script only ever sees the proven email.
+type GoogleKey = JsonWebKey & { kid?: string };
+let googleKeys: { keys: GoogleKey[]; until: number } | null = null;
+async function googleKey(kid: string) {
+  if (!googleKeys || googleKeys.until < Date.now() || !googleKeys.keys.some(k => k.kid === kid)) {
+    const response = await fetch("https://www.googleapis.com/oauth2/v3/certs");
+    if (!response.ok) throw new Error("GOOGLE_KEYS_UNAVAILABLE");
+    const body = await response.json() as { keys?: GoogleKey[] };
+    const age = Number(/max-age=(\d+)/.exec(response.headers.get("cache-control") ?? "")?.[1] ?? 3600);
+    googleKeys = { keys: Array.isArray(body.keys) ? body.keys : [], until: Date.now() + Math.min(age, 86_400) * 1000 };
+  }
+  return googleKeys.keys.find(k => k.kid === kid);
+}
+/** The proven email of a Google ID token, or null. "authoritative" is true when Google itself runs the mailbox
+ * (Gmail or a Google Workspace domain); for other addresses Google only checked it once, so it cannot sign anyone in. */
+export async function verifyGoogleToken(credential: unknown, clientId: string, now = Date.now()) {
+  if (typeof credential !== "string" || credential.length > 4096) return null;
+  const parts = credential.split(".");
+  if (parts.length !== 3 || parts.some(p => !/^[A-Za-z0-9_-]+$/.test(p))) return null;
+  const bytes = (p: string) => Uint8Array.from(atob(p.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+  let header: Record<string, unknown>, claims: Record<string, unknown>;
+  try {
+    header = JSON.parse(new TextDecoder().decode(bytes(parts[0])));
+    claims = JSON.parse(new TextDecoder().decode(bytes(parts[1])));
+  } catch { return null; }
+  if (header.alg !== "RS256" || typeof header.kid !== "string") return null;
+  const jwk = await googleKey(header.kid);
+  if (!jwk) return null;
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const signed = new TextEncoder().encode(parts[0] + "." + parts[1]);
+  if (!await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, bytes(parts[2]), signed)) return null;
+  const email = typeof claims.email === "string" ? claims.email.trim().toLowerCase() : "";
+  if (!["accounts.google.com", "https://accounts.google.com"].includes(String(claims.iss)) || claims.aud !== clientId) return null;
+  if (!(Number(claims.exp) * 1000 > now) || claims.email_verified !== true || !email || email.length > 254) return null;
+  return { email, issuedAt: Number(claims.iat) * 1000,
+    authoritative: email.endsWith("@gmail.com") || (typeof claims.hd === "string" && claims.hd.length > 0) };
+}
 // Agent passwords: the browser stretches the password (PBKDF2, password-strength.js) so the plain password never reaches
 // DwellHunt. The Worker keys that with its own secret, and Apps Script stores only a salted hash of the result.
 export async function passwordVerifier(key: string, email: string, pepper: string) {
@@ -114,7 +155,7 @@ export function publicAgentSafe(x: unknown) {
   return out;
 }
 const AGENT_TURNSTILE_ACTIONS: Record<string, string> = {
-  "dwellhunt-agent-signup": "agent_signup", "dwellhunt-agent-code": "agent_signin", "dwellhunt-agent-login": "agent_signin", "dwellhunt-agent-listing": "owner_listing",
+  "dwellhunt-agent-signup": "agent_signup", "dwellhunt-agent-code": "agent_signin", "dwellhunt-agent-login": "agent_signin", "dwellhunt-agent-google": "agent_signin", "dwellhunt-agent-listing": "owner_listing",
 };
 const AGENT_SESSION_TASKS = new Set(["dwellhunt-agent-me", "dwellhunt-agent-signout", "dwellhunt-agent-listing",
   "dwellhunt-agent-profile", "dwellhunt-agent-post", "dwellhunt-agent-post-delete", "dwellhunt-agent-telegram", "dwellhunt-agent-password", "dwellhunt-agent-listing-check"]);
@@ -722,6 +763,22 @@ export default {
         console.error("Apps Script gateway failed", { action: "telegram_bot", reason: failureCode(error) });
         return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
       }
+    }
+    // Google sign-in, and the optional Google-proven email on an application. Only the proven address goes on.
+    if (taskId === "dwellhunt-agent-google" || (taskId === "dwellhunt-agent-signup" && data.googleCredential !== undefined)) {
+      const clientId = env.GOOGLE_CLIENT_ID ?? "", signingIn = taskId === "dwellhunt-agent-google";
+      if (!clientId) return json({ ok: false, code: "GOOGLE_UNAVAILABLE" }, 503, cors);
+      let proven: Awaited<ReturnType<typeof verifyGoogleToken>>;
+      try { proven = await verifyGoogleToken(signingIn ? data.credential : data.googleCredential, clientId); }
+      catch { return json({ ok: false, code: "GOOGLE_UNAVAILABLE" }, 503, cors); }
+      // A sign-in token must be fresh; an application form may take a while to fill in.
+      if (!proven || (signingIn && !(proven.issuedAt > Date.now() - 600_000))) return json({ ok: false, code: "GOOGLE_FAILED" }, 401, cors);
+      if (signingIn) {
+        if (!proven.authoritative) return json({ ok: false, code: "GOOGLE_EMAIL_CODE" }, 403, cors);
+        const keep = { email: proven.email, remember: data.remember === true };
+        for (const key of Object.keys(data)) delete data[key];
+        Object.assign(data, keep);
+      } else { data.email = proven.email; delete data.googleCredential; }
     }
     if (taskId === "dwellhunt-agent-login" || taskId === "dwellhunt-agent-password") {
       const pepper = env.AGENT_PASSWORD_PEPPER ?? "", key = data.passwordKey, email = cut(data.email, 254).trim().toLowerCase();

@@ -2,7 +2,7 @@
  * with a 6-digit code sent by email or with an optional password (only a salted hash is stored). A signed-in agent sees their own listings and sends new
  * ones into the same review queue as owners (OwnerListings.gs). Buyer enquiries about an agent's listing are saved in
  * DwellHunt_Leads as usual and then emailed to that agent (dhAgentForwardLead_).
- * Gateway actions: agent_signup, agent_code, agent_verify, agent_me, agent_signout, agent_listing.
+ * Gateway actions: agent_signup, agent_code, agent_verify, agent_google, agent_me, agent_signout, agent_listing.
  * Telegram review buttons arrive through action "telegram" with callback data A|agentId|key|op. */
 var DH_AGENT_SHEET = 'DwellHunt_Agents';
 var DH_AGENT_COLUMNS = ['Date', 'Agent ID', 'Status', 'Name', 'Agency', 'Email', 'Phone', 'Registration No', 'Review Key',
@@ -159,7 +159,7 @@ function dhAgentVerify_(p) {
   s.getRange(index + 2, c('Used At') + 1).setValue(now());
   return dhAgentStartSession_(found, agent, 'code', p.remember !== false);
 }
-/** Starts a session. The session row's Attempts cell says how it began ("code" or "password"). */
+/** Starts a session. The session row's Attempts cell says how it began ("code", "password" or "google"). */
 function dhAgentStartSession_(found, agent, how, remember) {
   const ms = remember ? DH_AGENT_SESSION_DAYS * 86400000 : DH_AGENT_SHORT_SESSION_HOURS * 3600000;
   const session = token(), expires = new Date(Date.now() + ms).toISOString();
@@ -167,6 +167,18 @@ function dhAgentStartSession_(found, agent, how, remember) {
   found.s.getRange(found.row, dhAgentCol_('Last Sign In') + 1).setValue(now());
   return { httpStatus: 200, status: 'signed_in', session, expires, passwordSet: !!dhAgentPassword_(agent.id),
     agent: { id: agent.id, name: agent.name, agency: agent.agency, email: agent.email, phone: agent.phone } };
+}
+
+/** "Continue with Google". The Worker has already checked Google's signed token and sends only the proven email address,
+ * so an approved agent is signed in without an emailed code. Google never approves anyone. Telling the caller that the
+ * account is not approved is safe here, because they have shown the address is theirs. A Google session cannot set a
+ * password (that still needs an emailed code). */
+function dhAgentGoogle_(p) {
+  const email = clean(p.email, 254).toLowerCase();
+  if (!dhAgentEmailOk_(email)) fail('GOOGLE_FAILED', 401);
+  const found = dhAgentFind_('Email', email);
+  if (!found || found.r[dhAgentCol_('Status')] !== 'approved') fail('GOOGLE_NOT_APPROVED', 403);
+  return dhAgentStartSession_(found, dhAgentProfile_(found.r), 'google', p.remember !== false);
 }
 
 /* Passwords. The browser stretches the password and the Worker keys it with a secret ("verifier"); Apps Script never sees the password and
