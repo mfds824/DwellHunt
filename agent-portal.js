@@ -44,6 +44,10 @@ export function agentMessage(code) {
     CODE_REQUIRED: 'For your security, please sign in with a new email code before changing your password.',
     SIGNED_OUT: 'Your sign-in has ended. Please sign in again.',
     RATE_LIMITED: 'Too many requests just now. Please try again later.',
+    GOOGLE_FAILED: 'Google sign-in did not work. Please try the Google button again.',
+    GOOGLE_UNAVAILABLE: 'Google sign-in is not available right now. Please use your email instead.',
+    GOOGLE_NOT_APPROVED: 'There is no approved agent account for that Google email yet. Apply first, or wait for our approval email.',
+    GOOGLE_EMAIL_CODE: 'For that email address, please sign in with an email code or your password.',
     BUSY_RETRY: 'DwellHunt is busy for a moment. Please complete the security check again and retry.',
   })[code] || 'Something went wrong on our side. Please try again in a few minutes, or message us on WhatsApp.';
 }
@@ -69,6 +73,15 @@ async function agentCallOnce(path, body, fetchImpl) {
   try { data = await response.json(); } catch { /* handled below */ }
   if (!response.ok || data.ok !== true) throw Object.assign(new Error(agentMessage(data.code)), { code: data.code || 'SERVICE_UNAVAILABLE', fields: data.fields });
   return data;
+}
+
+/** The name and email inside a Google ID token, only to fill in the form. The Worker checks the token itself. */
+export function googleProfile(credential) {
+  try {
+    const bytes = Uint8Array.from(atob(credential.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const c = JSON.parse(new TextDecoder().decode(bytes));
+    return { email: String(c.email || ''), name: String(c.name || '') };
+  } catch { return { email: '', name: '' }; }
 }
 
 /** Splits "+94771234567" for the owner form's country-code and number fields. */
@@ -106,6 +119,28 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
     }, [active, action]);
     const reset = () => { setToken(''); try { if (widget.current !== null) window.turnstile?.reset(widget.current); } catch { /* ignore */ } };
     return [token, reset];
+  }
+
+  /** Google's own "Continue with Google" button. Shown only when a Google client ID is configured. */
+  function GoogleButton({ onCredential, text = 'continue_with' }) {
+    const box = React.useRef(null), latest = React.useRef(onCredential);
+    latest.current = onCredential;
+    const clientId = (window.DWELLHUNT_VIEWING || {}).googleClientId;
+    React.useEffect(() => {
+      if (!clientId || !box.current) return;
+      let cancelled = false;
+      const load = () => window.google?.accounts?.id ? Promise.resolve() : new Promise((resolve, reject) => {
+        const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+        s.onload = resolve; s.onerror = reject; document.head.append(s);
+      });
+      load().then(() => {
+        if (cancelled || !box.current) return;
+        window.google.accounts.id.initialize({ client_id: clientId, callback: r => latest.current(r.credential) });
+        window.google.accounts.id.renderButton(box.current, { theme: 'outline', size: 'large', text, shape: 'pill', width: Math.min(box.current.offsetWidth || 320, 400) });
+      }).catch(() => { /* blocked or offline: the email sign-in still works */ });
+      return () => { cancelled = true; };
+    }, [clientId, text]);
+    return clientId ? h('div', { ref: box, className: 'dh-agent-google' }) : null;
   }
 
   const KNOWN_KEY = 'dwellhunt_agent_known';
@@ -180,6 +215,12 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       try { await agentCall('password', { session: pending.session, email: email.trim(), passwordKey: await passwordKey(newPassword, email) }); onSignedIn(pending); }
       catch (error) { problem(error.message); }
     };
+    const google = async credential => {
+      if (!token) return problem('Please complete the security check, then press the Google button again.');
+      setState({ busy: true, message: '' });
+      try { onSignedIn(keep(await agentCall('google', { credential, remember, turnstile_token: token }))); }
+      catch (error) { reset(); problem(error.message); }
+    };
     const emailField = input('dh-agent-signin-email', 'Email address', email, setEmail, { type: 'email', name: 'username', autoComplete: 'username', required: true });
     const captcha = h('div', { ref: check, key: step, className: 'dh-captcha', 'aria-label': 'Security check' });
     const keepBox = h('label', { className: 'dh-agent-remember' },
@@ -221,7 +262,8 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         h('p', { className: 'dh-agent-eyebrow' }, 'Agent portal'),
         step !== 'create' && tabs('signin', onApply, () => {}),
         h('h1', null, { password: 'Sign in as an agent', email: choose ? 'Create a new password' : 'Sign in with an email code', code: 'Check your email', create: 'Create your password' }[step]),
-        form[step]()));
+        form[step](),
+        (step === 'password' || (step === 'email' && !choose)) && h(GoogleButton, { onCredential: google })));
   }
 
   function Apply({ onSignIn, onBack }) {
@@ -230,6 +272,13 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
     const check = React.useRef(null), honeypot = React.useRef(null);
     const [token, reset] = useHumanCheck(check, 'agent_signup', !state.done);
     const set = key => value => setF(old => ({ ...old, [key]: value }));
+    const [google, setGoogle] = React.useState(''); // Google ID token: locks the email to the proven address
+    const fromGoogle = credential => {
+      const p = googleProfile(credential);
+      if (!p.email) return;
+      setGoogle(credential);
+      setF(old => ({ ...old, email: p.email, name: old.name || p.name }));
+    };
     const phone = (f.countryCode + f.phoneNumber.replace(/^0/, '')).replace(/[\s()-]/g, '');
     const submit = async event => {
       event.preventDefault();
@@ -243,7 +292,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       if (!token) { setState({ busy: false, message: 'Please complete the security check.', fields: [], done: false }); return; }
       setState({ busy: true, message: '', fields: [], done: false });
       try {
-        const r = await agentCall('signup', { name: f.name.trim(), agency: f.agency.trim(), email: f.email.trim(), phone, registrationNo: f.registrationNo.trim(),
+        const r = await agentCall('signup', { ...(google ? { googleCredential: google } : {}), name: f.name.trim(), agency: f.agency.trim(), email: f.email.trim(), phone, registrationNo: f.registrationNo.trim(),
           consent: true, turnstile_token: token, website: honeypot.current?.value || '' });
         markKnown();
         if (r.duplicate && r.status === 'approved') { reset(); setState({ busy: false, message: '', fields: [], done: false, approved: true }); return; }
@@ -266,10 +315,13 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         tabs('apply', () => {}, onSignIn),
         h('h1', null, 'Apply for an agent account'),
         h('p', { className: 'dh-agent-lead' }, 'DwellHunt checks every agent before they can list. Once approved, you sign in with a code sent to your email.'),
+        h(GoogleButton, { onCredential: fromGoogle }),
         h('form', { onSubmit: submit, noValidate: true, className: 'dh-agent-form' },
           input('dh-agent-name', 'Your full name', f.name, set('name'), { autoComplete: 'name', 'aria-invalid': bad('name') }),
           input('dh-agent-agency', 'Agency or company name', f.agency, set('agency'), { autoComplete: 'organization', 'aria-invalid': bad('agency') }),
-          input('dh-agent-email', 'Work email', f.email, set('email'), { type: 'email', autoComplete: 'email', 'aria-invalid': bad('email') }),
+          input('dh-agent-email', 'Work email', f.email, set('email'), { type: 'email', autoComplete: 'email', readOnly: !!google, 'aria-invalid': bad('email') }),
+          google && h('p', { className: 'dh-agent-hint' }, 'Email confirmed by Google. ',
+            h('button', { type: 'button', className: 'dh-agent-link', onClick: () => { setGoogle(''); set('email')(''); } }, 'Use a different email')),
           h('div', { className: 'dh-agent-field' }, h('label', { htmlFor: 'dh-agent-phone' }, 'Phone / WhatsApp'),
             h('div', { className: 'dh-agent-phone' },
               h('input', { 'aria-label': 'Country code', value: f.countryCode, onChange: e => set('countryCode')(e.target.value), maxLength: 5, className: 'dh-agent-cc' }),
