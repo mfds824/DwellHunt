@@ -3,6 +3,10 @@ import { createOwnerFeed } from "./owner-listings-feed.js?v=20261127-nv1";
 import { createAgentProfiles } from "./agent-profiles.js?v=20261126-by1";
 import { AgentChip } from "./agent-chip.js?v=20261126-by1";
 // Homepage presentation only. Marketplace state, routes and integrations remain in app.js.
+/** Whether an agent sign-in is saved in this browser (agent-portal.js owns the value). */
+function agentSignedIn() {
+  try { return !!(localStorage.getItem("dwellhunt_agent_session") || sessionStorage.getItem("dwellhunt_agent_session")); } catch { return false; }
+}
 export function createHomepage(
   React,
   useMarketplace,
@@ -88,7 +92,10 @@ export function createHomepage(
           "Explore properties",
         ),
         button("Agencies & agents", () => go(store, "agencies"), "dh-nav-link"),
-        button("Agency Portal", () => go(store, "dashboard"), "dh-nav-link"),
+        button(agentSignedIn() ? "Agent portal" : "Agent sign in", () => {
+          if (!agentSignedIn()) history.replaceState(null, "", "#agents=signin");
+          go(store, "dashboard");
+        }, "dh-nav-link"),
         h(
           "select",
           {

@@ -167,7 +167,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
     const [state, setState] = React.useState({ busy: false, message: '' });
     const check = React.useRef(null);
     const [token, reset] = useHumanCheck(check, 'agent_signin', (step === 'password' || step === 'email') && step);
-    const go = next => { setStep(next); setState({ busy: false, message: '' }); };
+    const go = next => { setStep(next); setHeld(''); setState({ busy: false, message: '' }); };
     const problem = message => setState({ busy: false, message });
     const emailOk = () => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
     const keep = r => { markKnown(); const session = { session: r.session, expires: r.expires, agent: r.agent }; saveAgentSession(session, remember); return session; };
@@ -206,12 +206,17 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       try { await agentCall('password', { session: pending.session, email: email.trim(), passwordKey: await passwordKey(newPassword, email) }); onSignedIn(pending); }
       catch (error) { problem(error.message); }
     };
-    const google = async credential => {
-      if (!token) return problem('Please complete the security check, then press the Google button again.');
+    const [held, setHeld] = React.useState(''); // Google answered before the security check did
+    const sendGoogle = async (credential, checked) => {
       setState({ busy: true, message: '' });
-      try { onSignedIn(keep(await agentCall('google', { credential, remember, turnstile_token: token }))); }
+      try { onSignedIn(keep(await agentCall('google', { credential, remember, turnstile_token: checked }))); }
       catch (error) { reset(); problem(error.message); }
     };
+    const google = credential => token ? sendGoogle(credential, token) : (setState({ busy: false, message: '' }), setHeld(credential));
+    React.useEffect(() => {
+      if (!held || !token) return;
+      setHeld(''); sendGoogle(held, token);
+    }, [held, token]);
     const emailField = input('dh-agent-signin-email', 'Email address', email, setEmail, { type: 'email', name: 'username', autoComplete: 'username', required: true });
     const captcha = h('div', { ref: check, key: step, className: 'dh-captcha', 'aria-label': 'Security check' });
     const keepBox = h('label', { className: 'dh-agent-remember' },
@@ -221,17 +226,18 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
     const link = (label, onClick) => h('button', { type: 'button', className: 'dh-agent-link', onClick }, label);
     const submit = (busy, label) => h('button', { type: 'submit', className: primary, disabled: state.busy }, state.busy ? busy : label);
     const notice = h('p', { className: 'dh-agent-notice' }, 'No account yet? ', link('Apply first', onApply), '. DwellHunt usually approves within 1 working day.');
+    const waiting = held && h('p', { role: 'status', className: 'dh-agent-hint' }, 'Google is ready. You’ll be signed in as soon as the security check finishes.');
     const form = {
       password: () => h('form', { key: 'password', onSubmit: login, noValidate: true, className: 'dh-agent-form' },
         emailField,
         h(PasswordField, { id: 'dh-agent-password', label: 'Password', value: password, onChange: setPassword, autoComplete: 'current-password' }),
         h('div', { className: 'dh-agent-row' }, link('Forgot password?', () => { setChoose(true); go('email'); })),
-        keepBox, captcha, error, submit('Signing in…', 'Sign in'), h(GoogleButton, { onCredential: google }),
+        keepBox, captcha, error, submit('Signing in…', 'Sign in'), h(GoogleButton, { onCredential: google }), waiting,
         h('button', { type: 'button', className: secondary, onClick: () => { setChoose(false); go('email'); } }, 'Email me a code instead'),
         h('p', { className: 'dh-agent-hint' }, 'First time here? Use an email code, then create your password.'), notice),
       email: () => h('form', { key: 'email', onSubmit: askCode, noValidate: true, className: 'dh-agent-form' },
         h('p', { className: 'dh-agent-lead' }, choose ? 'We’ll email you a 6-digit code. After you enter it, you can create a new password.' : 'We’ll email you a 6-digit code.'),
-        emailField, keepBox, captcha, error, submit('Sending…', 'Email me a code'), !choose && h(GoogleButton, { onCredential: google }),
+        emailField, keepBox, captcha, error, submit('Sending…', 'Email me a code'), !choose && h(GoogleButton, { onCredential: google }), waiting,
         link('Sign in with a password', () => { setChoose(false); go('password'); }), notice),
       code: () => h('form', { key: 'code', onSubmit: verify, noValidate: true, className: 'dh-agent-form' },
         h('p', { className: 'dh-agent-lead' }, `If ${email.trim()} belongs to an approved agent, a 6-digit code arrives within a minute. Check your spam folder too. The code expires in 10 minutes.`),
@@ -297,7 +303,11 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         h('p', { className: 'dh-agent-eyebrow' }, 'Agent portal'),
         tabs('apply', () => {}, onSignIn),
         h('h1', null, 'Apply for an agent account'),
-        h('p', { className: 'dh-agent-lead' }, 'DwellHunt checks every agent before they can list. Once approved, you sign in with a code sent to your email.'),
+        h('p', { className: 'dh-agent-lead' }, 'DwellHunt checks every agent before they can list.'),
+        h('ol', { className: 'dh-agent-steps' },
+          h('li', null, h('strong', null, 'Apply'), h('span', null, 'About 2 minutes')),
+          h('li', null, h('strong', null, 'We check'), h('span', null, 'Usually 1 working day')),
+          h('li', null, h('strong', null, 'Sign in'), h('span', null, 'With Google or an email code'))),
         h('form', { onSubmit: submit, noValidate: true, className: 'dh-agent-form' },
           input('dh-agent-name', 'Your full name', f.name, set('name'), { autoComplete: 'name', 'aria-invalid': bad('name') }),
           input('dh-agent-agency', 'Agency or company name', f.agency, set('agency'), { autoComplete: 'organization', 'aria-invalid': bad('agency') }),
