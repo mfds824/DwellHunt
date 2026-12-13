@@ -130,13 +130,13 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       if (!clientId || !box.current) return;
       let cancelled = false;
       const load = () => window.google?.accounts?.id ? Promise.resolve() : new Promise((resolve, reject) => {
-        const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+        const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client?hl=en'; s.async = true;
         s.onload = resolve; s.onerror = reject; document.head.append(s);
       });
       load().then(() => {
         if (cancelled || !box.current) return;
         window.google.accounts.id.initialize({ client_id: clientId, callback: r => latest.current(r.credential) });
-        window.google.accounts.id.renderButton(box.current, { theme: 'outline', size: 'large', text, shape: 'pill', width: Math.min(box.current.offsetWidth || 320, 400) });
+        window.google.accounts.id.renderButton(box.current, { theme: 'outline', size: 'large', text, shape: 'pill', locale: 'en', width: Math.min(box.current.offsetWidth || 320, 400) });
       }).catch(() => { /* blocked or offline: the email sign-in still works */ });
       return () => { cancelled = true; };
     }, [clientId, text]);
