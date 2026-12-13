@@ -108,7 +108,7 @@ function dhAgentAction_(q) {
   const agent = dhAgentProfile_(found.r);
   let mail = '';
   if (status === 'approved') mail = dhAgentMail_(id, agent.email, 'Your DwellHunt agent account is approved',
-    'Hi ' + agent.name + ',\n\nGood news: your DwellHunt agent account (' + id + ') is approved.\n\nSign in here with this email address. The first time, we email you a 6-digit code:\n' +
+    'Hi ' + agent.name + ',\n\nGood news: your DwellHunt agent account (' + id + ') is approved.\n\nSign in here with this email address. Use "Continue with Google" if it is a Gmail or Google Workspace address, or ask for a 6-digit email code:\n' +
     dhAgentSite_() + '/#agents\n\nFrom your dashboard you can send listings for review and see when they go live. Buyer enquiries about your listings are emailed to you.' + (line => line ? '\n\n' + line : '')(typeof dhAgentTelegramEmailLine_ === 'function' ? dhAgentTelegramEmailLine_(id) : '') + '\n\nDwellHunt');
   else if (status === 'rejected') mail = dhAgentMail_(id, agent.email, 'About your DwellHunt agent application',
     'Hi ' + agent.name + ',\n\nThank you for applying to DwellHunt. Unfortunately we could not approve your agent account. If you think this is a mistake, reply to this email or message us on WhatsApp.\n\nDwellHunt');
