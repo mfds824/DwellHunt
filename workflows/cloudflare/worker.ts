@@ -169,6 +169,8 @@ export function agentSafeResponse(value: unknown) {
   if (r.agent && typeof r.agent === "object") {
     const a = r.agent as Record<string, unknown>;
     safe.agent = Object.fromEntries(["id", "name", "agency", "email", "phone"].map(k => [k, String(a[k] ?? "").slice(0, 254)]));
+    // Only the two states a signed-in agent can be in.
+    if (a.status === "pending" || a.status === "approved") (safe.agent as Record<string, string>).status = a.status;
   }
   if (r.profile && typeof r.profile === "object") { const p = publicAgentSafe(r.profile); safe.profile = { bio: p.bio, areas: p.areas, logo: p.logo, videoViewings: p.videoViewings, languages: p.languages }; }
   // Telegram connect: only a t.me start link and two flags reach the browser.

@@ -55,7 +55,8 @@ function dhProfileOf_(agentId) {
 }
 
 function dhAgentProfileSave_(p) {
-  const agent = dhAgentSession_(p.session).agent;
+  // A waiting applicant may prepare a profile; the public pages list approved agents only.
+  const agent = dhAgentSession_(p.session, true).agent;
   const bio = dhPublicText_(p.bio, 600);
   const areas = (Array.isArray(p.areas) ? p.areas : []).map(a => dhPublicText_(a, 40)).filter(Boolean).slice(0, 8);
   const logo = p.logo === '' || p.logo == null ? '' : String(p.logo);

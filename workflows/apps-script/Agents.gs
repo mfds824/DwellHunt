@@ -67,7 +67,7 @@ function dhAgentSignup_(p) {
   mark('Telegram Sent', dhAgentReviewAlert_(id, key, a));
   mark('Email Sent', dhAgentMail_(id, a.email, 'We received your DwellHunt agent application',
     'Hi ' + a.name + ',\n\nThank you for applying to list properties on DwellHunt as an agent with ' + a.agency + '. Your agent ID is ' + id + '.\n\n' +
-    'Our team will check your details, usually within 1 working day, and may call or WhatsApp you on ' + a.phone + '. We will email you as soon as your account is approved.\n\nDwellHunt'));
+    'Our team will check your details, usually within 1 working day, and may call or WhatsApp you on ' + a.phone + '. We will email you as soon as your account is approved.\n\nWhile you wait, you can sign in and set up your profile. Nothing is shown publicly until you are approved:\n' + dhAgentSite_() + '/#agents=signin\n\nDwellHunt'));
   return { httpStatus: 200, status: 'pending', duplicate: false };
 }
 
@@ -112,6 +112,7 @@ function dhAgentAction_(q) {
     dhAgentSite_() + '/#agents\n\nFrom your dashboard you can send listings for review and see when they go live. Buyer enquiries about your listings are emailed to you.' + (line => line ? '\n\n' + line : '')(typeof dhAgentTelegramEmailLine_ === 'function' ? dhAgentTelegramEmailLine_(id) : '') + '\n\nDwellHunt');
   else if (status === 'rejected') mail = dhAgentMail_(id, agent.email, 'About your DwellHunt agent application',
     'Hi ' + agent.name + ',\n\nThank you for applying to DwellHunt. Unfortunately we could not approve your agent account. If you think this is a mistake, reply to this email or message us on WhatsApp.\n\nDwellHunt');
+  if (status === 'rejected') dhAgentRevokeSessions_(id);
   if (status === 'suspended') { dhAgentRevokeSessions_(id); dhAgentHideUnchecked_(id); }
   set('Notes', (found.r[dhAgentCol_('Notes')] ? found.r[dhAgentCol_('Notes')] + '\n' : '') + at + ' ' + status +
     (mail && mail !== 'skipped' && mail !== 'failed' ? ' (agent emailed)' : mail === 'failed' ? ' (agent email FAILED)' : ''));
@@ -126,7 +127,7 @@ function dhAgentCode_(p) {
   const email = clean(p.email, 254).toLowerCase();
   if (!dhAgentEmailOk_(email)) fail('INVALID_REQUEST', 422, ['email']);
   const found = dhAgentFind_('Email', email);
-  if (!found || found.r[dhAgentCol_('Status')] !== 'approved') return { httpStatus: 200, status: 'sent' };
+  if (!found || !dhAgentMaySignIn_(found.r[dhAgentCol_('Status')])) return { httpStatus: 200, status: 'sent' };
   const agent = dhAgentProfile_(found.r), s = dhAgentAuthSheet_(), c = dhAgentAuthCol_, rows = dhAgentRows_(s, DH_AGENT_AUTH_COLUMNS);
   const recent = rows.filter(r => r[c('Agent ID')] === agent.id && r[c('Kind')] === 'code' && Date.parse(r[c('Created')]) > Date.now() - 3600000);
   if (recent.length >= DH_AGENT_CODES_PER_HOUR) { log(agent.id, 'AGENT_CODE_LIMIT'); return { httpStatus: 200, status: 'sent' }; }
@@ -140,12 +141,15 @@ function dhAgentCode_(p) {
   return { httpStatus: 200, status: 'sent' };
 }
 
+/** Who may sign in. A pending agent gets a session too, but only for the actions that ask for it (see dhAgentSession_). */
+function dhAgentMaySignIn_(status) { return status === 'approved' || status === 'pending'; }
+
 /** Checks a sign-in code and starts a 30-day session. Only a hash of the code and of the session token is stored. */
 function dhAgentVerify_(p) {
   const email = clean(p.email, 254).toLowerCase(), code = clean(p.code, 10).replace(/\s/g, '');
   if (!dhAgentEmailOk_(email) || !/^\d{6}$/.test(code)) fail('INVALID_CODE', 401);
   const found = dhAgentFind_('Email', email);
-  if (!found || found.r[dhAgentCol_('Status')] !== 'approved') fail('INVALID_CODE', 401);
+  if (!found || !dhAgentMaySignIn_(found.r[dhAgentCol_('Status')])) fail('INVALID_CODE', 401);
   const agent = dhAgentProfile_(found.r), s = dhAgentAuthSheet_(), c = dhAgentAuthCol_, rows = dhAgentRows_(s, DH_AGENT_AUTH_COLUMNS);
   let index = -1;
   rows.forEach((r, i) => { if (r[c('Agent ID')] === agent.id && r[c('Kind')] === 'code' && !r[c('Used At')]) index = i; });
@@ -166,18 +170,18 @@ function dhAgentStartSession_(found, agent, how, remember) {
   dhAgentAuthSheet_().appendRow([now(), agent.id, 'session', hash('session|' + session), expires, how, '']);
   found.s.getRange(found.row, dhAgentCol_('Last Sign In') + 1).setValue(now());
   return { httpStatus: 200, status: 'signed_in', session, expires, passwordSet: !!dhAgentPassword_(agent.id),
-    agent: { id: agent.id, name: agent.name, agency: agent.agency, email: agent.email, phone: agent.phone } };
+    agent: { id: agent.id, name: agent.name, agency: agent.agency, email: agent.email, phone: agent.phone, status: agent.status } };
 }
 
 /** "Continue with Google". The Worker has already checked Google's signed token and sends only the proven email address,
- * so an approved agent is signed in without an emailed code. Google never approves anyone. Telling the caller that the
- * account is not approved is safe here, because they have shown the address is theirs. A Google session cannot set a
+ * so an agent is signed in without an emailed code. Google never approves anyone. Telling the caller that there is no
+ * usable account is safe here, because they have shown the address is theirs. A Google session cannot set a
  * password (that still needs an emailed code). */
 function dhAgentGoogle_(p) {
   const email = clean(p.email, 254).toLowerCase();
   if (!dhAgentEmailOk_(email)) fail('GOOGLE_FAILED', 401);
   const found = dhAgentFind_('Email', email);
-  if (!found || found.r[dhAgentCol_('Status')] !== 'approved') fail('GOOGLE_NOT_APPROVED', 403);
+  if (!found || !dhAgentMaySignIn_(found.r[dhAgentCol_('Status')])) fail('GOOGLE_NOT_APPROVED', 403);
   return dhAgentStartSession_(found, dhAgentProfile_(found.r), 'google', p.remember !== false);
 }
 
@@ -197,7 +201,7 @@ function dhAgentLogin_(p) {
   const email = clean(p.email, 254).toLowerCase();
   if (!dhAgentEmailOk_(email) || !dhAgentVerifierOk_(p.verifier)) fail('INVALID_LOGIN', 401);
   const found = dhAgentFind_('Email', email);
-  if (!found || found.r[dhAgentCol_('Status')] !== 'approved') fail('INVALID_LOGIN', 401);
+  if (!found || !dhAgentMaySignIn_(found.r[dhAgentCol_('Status')])) fail('INVALID_LOGIN', 401);
   const agent = dhAgentProfile_(found.r), pw = dhAgentPassword_(agent.id), c = dhAgentAuthCol_;
   if (!pw) fail('INVALID_LOGIN', 401);
   if (Date.parse(pw.r[c('Expires At')]) > Date.now()) { log(agent.id, 'AGENT_PASSWORD_LOCKED'); fail('INVALID_LOGIN', 401); }
@@ -215,7 +219,7 @@ function dhAgentLogin_(p) {
 /** Creates or replaces the password. Needs a session begun with an emailed code in the last 15 minutes; every other
  * device is signed out and the agent is emailed. */
 function dhAgentPasswordSet_(p) {
-  const me = dhAgentSession_(p.session), agent = me.agent, c = dhAgentAuthCol_;
+  const me = dhAgentSession_(p.session, true), agent = me.agent, c = dhAgentAuthCol_;
   const rows = dhAgentRows_(me.auth, DH_AGENT_AUTH_COLUMNS), mine = rows[me.authRow - 2];
   const age = Date.now() - Date.parse(mine[c('Created')]);
   if (mine[c('Attempts')] !== 'code' || !(age >= -60000 && age <= DH_AGENT_PASSWORD_WINDOW_MINUTES * 60000)) fail('CODE_REQUIRED', 403);
@@ -235,13 +239,15 @@ function dhAgentPasswordSet_(p) {
 }
 
 /** Resolves a session token to an approved agent, or fails with SIGNED_OUT. */
-function dhAgentSession_(session) {
+function dhAgentSession_(session, allowPending) {
   if (typeof session !== 'string' || !/^[a-f0-9]{64}$/.test(session)) fail('SIGNED_OUT', 401);
   const s = dhAgentAuthSheet_(), c = dhAgentAuthCol_, rows = dhAgentRows_(s, DH_AGENT_AUTH_COLUMNS), digest = hash('session|' + session);
   const index = rows.findIndex(r => r[c('Kind')] === 'session' && equal(r[c('Secret Hash')], digest));
   if (index < 0 || rows[index][c('Used At')] || Date.parse(rows[index][c('Expires At')]) <= Date.now()) fail('SIGNED_OUT', 401);
   const found = dhAgentFind_('Agent ID', rows[index][c('Agent ID')]);
-  if (!found || found.r[dhAgentCol_('Status')] !== 'approved') fail('SIGNED_OUT', 401);
+  // Approved only, unless the caller says a waiting applicant may too. New actions are therefore closed to them by default.
+  const status = found ? found.r[dhAgentCol_('Status')] : '';
+  if (status !== 'approved' && !(allowPending === true && status === 'pending')) fail('SIGNED_OUT', 401);
   return { agent: dhAgentProfile_(found.r), authRow: index + 2, auth: s };
 }
 function dhAgentRevokeSessions_(id) {
@@ -251,7 +257,7 @@ function dhAgentRevokeSessions_(id) {
 
 /** The signed-in agent's profile and listings (newest first). */
 function dhAgentMe_(p) {
-  const agent = dhAgentSession_(p.session).agent, oc = dhOwnerCol_;
+  const agent = dhAgentSession_(p.session, true).agent, oc = dhOwnerCol_;
   const listings = dhOwnerRows_(dhOwnerSheet_()).filter(r => r[oc('Agent ID')] === agent.id).reverse().slice(0, 100).map(r => ({
     reference: r[oc('Reference')], title: r[oc('Title')], status: r[oc('Status')], purpose: r[oc('Purpose')], category: r[oc('Category')],
     price: r[oc('Price')], currency: r[oc('Currency')], pricePeriod: r[oc('Price Period')], city: r[oc('City')], sentAt: r[oc('Date')],
@@ -259,11 +265,11 @@ function dhAgentMe_(p) {
     check: r[oc('Status')] !== 'published' ? '' : !r[oc('Self Published')] ? 'checked' : r[oc('Self Published')] === 'check requested' ? 'requested' : 'not checked' }));
   const extra = typeof dhProfileOf_ === 'function' ? { profile: dhProfileOf_(agent.id), posts: dhAgentMyPosts_(agent.id) } : {};
   if (typeof dhAgentTelegramState_ === 'function') extra.telegram = dhAgentTelegramState_(agent.id);
-  return { httpStatus: 200, status: 'signed_in', agent: { id: agent.id, name: agent.name, agency: agent.agency, email: agent.email, phone: agent.phone }, listings,
+  return { httpStatus: 200, status: 'signed_in', agent: { id: agent.id, name: agent.name, agency: agent.agency, email: agent.email, phone: agent.phone, status: agent.status }, listings,
     passwordSet: !!dhAgentPassword_(agent.id), ...extra };
 }
 function dhAgentSignOut_(p) {
-  try { const found = dhAgentSession_(p.session); found.auth.getRange(found.authRow, dhAgentAuthCol_('Used At') + 1).setValue('signed out'); } catch (e) { /* already signed out */ }
+  try { const found = dhAgentSession_(p.session, true); found.auth.getRange(found.authRow, dhAgentAuthCol_('Used At') + 1).setValue('signed out'); } catch (e) { /* already signed out */ }
   return { httpStatus: 200, status: 'signed_out' };
 }
 

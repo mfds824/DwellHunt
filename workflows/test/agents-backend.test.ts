@@ -89,13 +89,13 @@ test('only the admin chat with the right key can approve; approval emails the ag
   assert.equal(c.dhAgentAction_(callback(approve)).ignored, true);
 });
 
-test('sign-in codes: unknown and pending emails get the same reply, wrong codes count, the 5th wrong try locks', () => {
+test('sign-in codes: unknown and pending emails get the same reply (only a real applicant is emailed), wrong codes count, the 5th wrong try locks', () => {
   const h = harness();
   h.c.dhAgentSignup_({ ...application });
   const before = h.mail.length;
   assert.deepEqual({ ...h.c.dhAgentCode_({ email: 'nobody@example.test' }) }, { httpStatus: 200, status: 'sent' });
   assert.deepEqual({ ...h.c.dhAgentCode_({ email: application.email }) }, { httpStatus: 200, status: 'sent' });
-  assert.equal(h.mail.length, before, 'pending agents receive no code');
+  assert.equal(h.mail.length, before + 1, 'the waiting applicant gets a code; the unknown address gets nothing');
   const a = approvedAgent();
   a.c.dhAgentCode_({ email: application.email });
   const good = codeFrom(a.mail), bad = good === '000000' ? '111111' : '000000';

@@ -90,13 +90,13 @@ function backend(status: string) {
   return c;
 }
 
-test('Apps Script: only an approved agent gets a Google session, and it cannot set a password', () => {
+test('Apps Script: only an approved or waiting agent gets a Google session, and it cannot set a password', () => {
   const c = backend('approved');
   const r = c.dhAgentGoogle_({ email: EMAIL.toUpperCase(), remember: true });
   assert.equal(r.status, 'signed_in');
   assert.equal(c.dhAgentSession_(r.session).agent.id, 'AG-2611-0001');
   assert.throws(() => c.dhAgentPasswordSet_({ session: r.session, email: EMAIL, verifier: 'a'.repeat(64) }), /CODE_REQUIRED/);
   assert.throws(() => c.dhAgentGoogle_({ email: 'nobody@gmail.com' }), /GOOGLE_NOT_APPROVED/);
-  for (const status of ['pending', 'suspended', 'rejected'])
+  for (const status of ['suspended', 'rejected'])
     assert.throws(() => backend(status).dhAgentGoogle_({ email: EMAIL }), /GOOGLE_NOT_APPROVED/);
 });
