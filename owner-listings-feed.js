@@ -50,7 +50,8 @@ export function agentEnquiryPayload(l, f, at = new Date()) {
   const video = !!(l && l.videoViewing) && !isAgentListing(l) && f.viewing === 'video';
   return { customer_name: f.name.trim(), email: f.email.trim(), phone: f.phone.trim(), enquiry_type: video ? 'video_viewing' : date ? 'schedule_tour' : 'general', property: l.title,
     property_id: l.reference, agency_id: '', location: (l.location && l.location.city) || '', budget: '', message: f.message.trim(),
-    preferred_date: date, source: 'DwellHunt Website', submittedAt: at.toISOString(), lead_id: 'enq-' + at.getTime(), consent: true, consent_at: at.toISOString() };
+    preferred_date: date, source: 'DwellHunt Website', submittedAt: at.toISOString(), lead_id: 'enq-' + at.getTime(), consent: true, consent_at: at.toISOString(),
+    consent_version: 'enquiry-2026-12-listing', marketing_consent: f.marketing === true };
 }
 /* Video viewing booking (owner listings that offer video viewings). The owner's free 30-minute times come from the Worker
  * as UTC start times and are shown in the buyer's own time zone, with the Sri Lanka time alongside. */
@@ -198,7 +199,7 @@ export function createOwnerFeed(React) {
     const agency = (l.contact && l.contact.displayName) || (owner ? 'the owner' : 'the agent');
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
     const video = owner && l.videoViewing === true;
-    const [f, setF] = React.useState({ name: '', email: '', phone: '', date: '', viewing: video ? 'video' : 'in-person', consent: false,
+    const [f, setF] = React.useState({ name: '', email: '', phone: '', date: '', viewing: video ? 'video' : 'in-person', consent: false, marketing: false,
       message: owner ? `Hello, I'm interested in renting "${l.title}". Is it still available?` : `Hello, I'm interested in "${l.title}". Please send me more details.` });
     const [state, setState] = React.useState({ phase: 'idle', message: '' });
     const honeypot = React.useRef(null);
@@ -206,7 +207,7 @@ export function createOwnerFeed(React) {
     // come back to this form. There is no direct in-person option: visits are booked only after a video call (feedback page).
     const times = useOwnerSlots(React, video ? l.reference : '');
     const [pickTimes, setPickTimes] = React.useState(true);
-    const set = key => event => { if (key === 'viewing') setPickTimes(true); setF(old => ({ ...old, [key]: key === 'consent' ? event.target.checked : event.target.value })); };
+    const set = key => event => { if (key === 'viewing') setPickTimes(true); setF(old => ({ ...old, [key]: key === 'consent' || key === 'marketing' ? event.target.checked : event.target.value })); };
     if (video && f.viewing === 'video' && pickTimes && times.slots.length) return h('div', null,
       h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: () => setPickTimes(false) }, '← Ask a question instead'),
       h(VideoBooking, { listing: l, slots: times.slots, onBack: () => setPickTimes(false) }));
@@ -245,6 +246,9 @@ export function createOwnerFeed(React) {
       h('label', { className: 'dh-ol-enquiry-consent' }, h('input', { type: 'checkbox', checked: f.consent, onChange: set('consent') }),
         h('span', null, owner ? 'I agree that DwellHunt may use these details to reply. DwellHunt shares my first name and message with the owner, not my phone or email.'
           : `I agree that DwellHunt and ${agency} may use these details to reply to this enquiry.`)),
+      h('label', { className: 'dh-ol-enquiry-consent' }, h('input', { type: 'checkbox', checked: f.marketing, onChange: set('marketing') }),
+        h('span', null, 'Also email or WhatsApp me about other properties and DwellHunt updates. Optional; you can stop this at any time.')),
+      h('p', { className: 'dh-ol-enquiry-note' }, 'You can withdraw consent at any time. ', h('a', { href: './privacy.html', target: '_blank', rel: 'noopener' }, 'Privacy policy')),
       h('div', { className: 'dh-hp', 'aria-hidden': 'true' }, h('label', null, 'Leave empty', h('input', { ref: honeypot, type: 'text', tabIndex: -1, autoComplete: 'off', defaultValue: '' }))),
       state.message && h('p', { className: 'dh-ol-enquiry-error', role: 'alert' }, state.message),
       h('button', { type: 'submit', className: 'dh-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : 'Send enquiry'));
