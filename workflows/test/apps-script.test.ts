@@ -270,7 +270,7 @@ test('HOT lead is stored, scored from buyer actions and sent once as a tidy aler
 test('Alert text escapes customer HTML, shortens long messages and shows template and returning-customer lines', () => {
   const { c, sent } = leadHarness();
   c.DH_VIEWING_CONTEXT_ = 'production';
-  c.all = () => [{ email: 'buyer@example.test' }];
+  c.all = () => [{ email: 'buyer@example.test', booking_status: 'confirmed' }];
   c.dhLead_({ ...goodLead, customer_name: '<b>Eve</b>', message: 'x'.repeat(400) + ' <script>' });
   const text = sent.telegram[0].text;
   assert.match(text, /👤 &lt;b&gt;Eve&lt;\/b&gt;/); assert.doesNotMatch(text, /<script>/);
@@ -775,4 +775,14 @@ test('an enquiry records which consent wording was shown and whether marketing w
   c.dhLead_({ ...goodLead, email: 'other@example.test', phone: '', consent_version: '<script>', marketing_consent: 'yes' });
   assert.equal(rowOf()['Consent Version'], 'unversioned');
   assert.equal(rowOf()['Marketing Consent At'], '');
+});
+
+test('only an accepted or completed viewing adds booking points', () => {
+  for (const [status, counts] of [['approved', true], ['awaiting_meeting_setup', true], ['confirmed', true], ['completed', true],
+    ['pending_approval', false], ['cancelled', false], ['rejected', false], ['expired', false]] as const) {
+    const { c, rowOf } = leadHarness();
+    c.all = () => [{ email: 'buyer@example.test', booking_status: status }];
+    c.dhLead_({ ...goodLead });
+    assert.equal(String(rowOf()['Ai lead reason']).includes('Already booked'), counts, status);
+  }
 });

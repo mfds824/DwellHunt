@@ -27,6 +27,8 @@ var DH_LEAD_STYLE = { HOT: ['🔥', 'HOT LEAD', 'Reply within 1 hour'], WARM: ['
   COLD: ['🔵', 'COLD LEAD', 'Reply within 2 days'] };
 var DH_LEAD_DIGEST_HOUR = 18; // Sri Lanka time
 var DH_LEAD_DIGEST_PENDING = 'digest pending';
+// Only a viewing that was accepted or took place counts towards the score; a request, cancellation or expiry does not.
+var DH_LEAD_BOOKED = ['approved', 'awaiting_meeting_setup', 'confirmed', 'completed'];
 // Retention is off until a period is set in Script Properties; shorter values are ignored so a typo cannot wipe recent records.
 var DH_RETENTION_MIN_DAYS = 90;
 var DH_LEAD_PERSONAL = ['Customer Name', 'Phone', 'Email', 'Preferred Location', 'Budget', 'Message', 'Alert Key'];
@@ -147,7 +149,7 @@ function dhLead_(p) {
 
   let hasBooking = false;
   if (lead.email) {
-    try { hasBooking = all().some(b => String(b.email || '').toLowerCase() === lead.email); }
+    try { hasBooking = all().some(b => String(b.email || '').toLowerCase() === lead.email && DH_LEAD_BOOKED.indexOf(b.booking_status) >= 0); }
     catch (e) { log('', 'LEAD_HISTORY_UNAVAILABLE'); }
   }
   const signals = { template: dhLeadIsTemplate_(lead.message, lead.property), daysAhead: dhLeadDaysAhead_(lead.preferredDate),
