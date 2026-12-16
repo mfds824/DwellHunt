@@ -25,3 +25,10 @@ dist/
 /WEBSITE_PUBLICATION_REVIEW.md
 /wrangler.jsonc.txt
 /*.bak
+
+# Secret notes must live outside the repository; these patterns stop one being added by mistake.
+*secret*.txt*
+*webhook*.txt
+
+# Internal data-protection records: keep private.
+compliance/

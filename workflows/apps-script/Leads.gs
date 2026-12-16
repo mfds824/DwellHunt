@@ -10,7 +10,8 @@ var DH_LEAD_SCORE_VERSION = 'v3';
 var DH_LEAD_COLUMNS = ['Date', 'Lead ID', 'Customer Name', 'Phone', 'Email', 'Customer Type', 'Property', 'Property ID',
   'Preferred Location', 'Budget', 'Preferred Date', 'Message', 'Source', 'Consent At', 'Lead Status',
   'Ai lead score', 'Ai lead priority', 'Ai lead reason', 'Ai next action', 'Ai analyzed at',
-  'Telegram Sent', 'Confirmation Email Sent', 'Score Version', 'Alert Key', 'Status Updated At', 'Outcome', 'Outcome At'];
+  'Telegram Sent', 'Confirmation Email Sent', 'Score Version', 'Alert Key', 'Status Updated At', 'Outcome', 'Outcome At',
+  'Consent Version', 'Marketing Consent At', 'Redacted At'];
 // Buttons on lead alerts: op -> [button text, Lead Status, Outcome or '' when the press is not an outcome].
 var DH_LEAD_OPS = { c: ['✅ Contacted', 'contacted', ''], n: ['❌ Not interested', 'not interested', 'not interested'],
   v: ['🏠 Viewing done', 'viewing done', 'viewing done'], d: ['🤝 Deal / offer', 'deal', 'deal'] };
@@ -26,6 +27,9 @@ var DH_LEAD_STYLE = { HOT: ['🔥', 'HOT LEAD', 'Reply within 1 hour'], WARM: ['
   COLD: ['🔵', 'COLD LEAD', 'Reply within 2 days'] };
 var DH_LEAD_DIGEST_HOUR = 18; // Sri Lanka time
 var DH_LEAD_DIGEST_PENDING = 'digest pending';
+// Retention is off until a period is set in Script Properties; shorter values are ignored so a typo cannot wipe recent records.
+var DH_RETENTION_MIN_DAYS = 90;
+var DH_LEAD_PERSONAL = ['Customer Name', 'Phone', 'Email', 'Preferred Location', 'Budget', 'Message', 'Alert Key'];
 
 /** Website message templates, and older ones, which carry no buyer intent of their own. */
 function dhLeadIsTemplate_(message, title) {
@@ -115,6 +119,9 @@ function dhLead_(p) {
     location: clean(p.location, 120), budget: clean(p.budget, 40), preferredDate: clean(p.preferred_date, 10),
     message: clean(p.message, 1500), source: clean(p.source, 60) || 'DwellHunt Website',
   };
+  // Which consent wording the form showed, so consent can be shown later. Pages that send none are marked as such.
+  const wording = clean(p.consent_version, 40);
+  const consentVersion = /^[a-z0-9._-]+$/.test(wording) ? wording : 'unversioned';
   const invalid = [];
   if (!lead.name) invalid.push('customer_name');
   if (!lead.email && !lead.phone) invalid.push('email', 'phone');
@@ -164,6 +171,7 @@ function dhLead_(p) {
     'Telegram Sent': spam ? 'not sent (spam)' : cold && !followUp ? DH_LEAD_DIGEST_PENDING : '',
     'Confirmation Email Sent': spam ? 'not sent (spam)' : followUp ? 'not sent (follow-up)' : '', 'Score Version': DH_LEAD_SCORE_VERSION,
     'Alert Key': spam ? '' : key, 'Status Updated At': '', 'Outcome': '', 'Outcome At': '',
+    'Consent Version': consentVersion, 'Marketing Consent At': !spam && p.marketing_consent === true ? at : '', 'Redacted At': '',
   };
   // A leading apostrophe keeps phone numbers as text, so Sheets cannot drop the leading 0.
   if (record['Phone']) record['Phone'] = "'" + record['Phone'];
@@ -472,6 +480,51 @@ function dhLeadWeeklyReport_() {
   tg('sendMessage', { chat_id: dhLeadChat_(), text: dhLeadReportText_(dhLeadRows_(dhLeadSheet_())), parse_mode: 'HTML', disable_web_page_preview: true });
 }
 
+/** The retention period in days from a Script Property, or 0 when retention is off. */
+function dhRetentionDays_(key) {
+  const days = Number(cfg(key, ''));
+  return Number.isInteger(days) && days >= DH_RETENTION_MIN_DAYS ? days : 0;
+}
+
+/** Removes personal details from enquiries with no activity for LEAD_RETENTION_DAYS. The row, dates, property,
+ *  status, outcome and consent record stay for reporting and proof. Deals are kept: they may fall under
+ *  the longer record-keeping rules for property transactions. */
+function dhLeadRetention_(prefix) {
+  const days = dhRetentionDays_(prefix + 'LEAD_RETENTION_DAYS');
+  if (!days) return 0;
+  const s = dhLeadSheet_(), col = dhLeadCol_, rows = dhLeadRows_(s), cutoff = Date.now() - days * 86400000, at = now();
+  let n = 0;
+  rows.forEach((r, i) => {
+    if (r[col('Redacted At')] || r[col('Lead Status')] === 'deal' || r[col('Outcome')] === 'deal') return;
+    const last = Math.max(...['Date', 'Status Updated At', 'Outcome At'].map(c => Date.parse(r[col(c)]) || 0));
+    if (!last || last > cutoff) return;
+    DH_LEAD_PERSONAL.forEach(c => s.getRange(i + 2, col(c) + 1).setValue(''));
+    s.getRange(i + 2, col('Redacted At') + 1).setValue(at);
+    n++;
+  });
+  if (n) log('', 'LEAD_RETENTION_REDACTED');
+  return n;
+}
+
+/** Removes number, name and text from WhatsApp messages older than WHATSAPP_RETENTION_DAYS. */
+function dhWaRetention_(prefix) {
+  const days = dhRetentionDays_(prefix + 'WHATSAPP_RETENTION_DAYS');
+  if (!days || typeof DH_WA_SHEET === 'undefined') return 0;
+  const s = SpreadsheetApp.openById(cfg('SPREADSHEET_ID')).getSheetByName(DH_WA_SHEET);
+  if (!s || s.getLastRow() < 2) return 0;
+  const col = dhWaCol_, cutoff = Date.now() - days * 86400000;
+  let n = 0;
+  s.getRange(2, 1, s.getLastRow() - 1, DH_WA_COLUMNS.length).getDisplayValues().forEach((r, i) => {
+    const at = Date.parse(r[col('Time')]);
+    if (!at || at > cutoff || r[col('Status')] === 'redacted') return;
+    ['Number', 'Name', 'Text'].forEach(c => s.getRange(i + 2, col(c) + 1).setValue(''));
+    s.getRange(i + 2, col('Status') + 1).setValue('redacted');
+    n++;
+  });
+  if (n) log('', 'WHATSAPP_RETENTION_REDACTED');
+  return n;
+}
+
 /** Runs every fifth minute via action "lead_digest": outcome check once a day, the evening COLD digest,
  *  and the learning report on Mondays from 09:00 Sri Lanka time. Each part runs once per period. */
 function dhLeadMaintenance_() {
@@ -482,6 +535,10 @@ function dhLeadMaintenance_() {
   if (props.getProperty(pre + 'LEAD_OUTCOME_DATE') !== today) {
     try { processed += dhLeadOutcomes_(); props.setProperty(pre + 'LEAD_OUTCOME_DATE', today); }
     catch (e) { errors++; log('', 'LEAD_OUTCOMES_FAILED'); }
+  }
+  if (props.getProperty(pre + 'RETENTION_DATE') !== today) {
+    try { processed += dhLeadRetention_(pre) + dhWaRetention_(pre); props.setProperty(pre + 'RETENTION_DATE', today); }
+    catch (e) { errors++; log('', 'RETENTION_FAILED'); }
   }
   try { processed += dhOwnerMaintenance_(); } catch (e) { errors++; log('', 'OWNER_MAINTENANCE_FAILED'); }
   const digest = dhLeadDigest_();

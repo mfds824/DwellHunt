@@ -766,3 +766,13 @@ test('Meet readiness reports the API status without creating a meeting', () => {
   assert.equal(r.meet_api_status, 404); assert.equal(r.open_access_enabled, false);
   assert.equal(meetCalls.length, 1); assert.match(meetCalls[0].url, /spaces\/readiness-check-does-not-exist$/);
 });
+
+test('an enquiry records which consent wording was shown and whether marketing was ticked', () => {
+  const { c, rowOf } = leadHarness();
+  c.dhLead_({ ...goodLead, consent_version: 'enquiry-2026-12', marketing_consent: true });
+  assert.equal(rowOf()['Consent Version'], 'enquiry-2026-12');
+  assert.equal(rowOf()['Marketing Consent At'], rowOf()['Consent At']);
+  c.dhLead_({ ...goodLead, email: 'other@example.test', phone: '', consent_version: '<script>', marketing_consent: 'yes' });
+  assert.equal(rowOf()['Consent Version'], 'unversioned');
+  assert.equal(rowOf()['Marketing Consent At'], '');
+});
