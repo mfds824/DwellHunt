@@ -2,6 +2,7 @@ import { OWNER_STEPS, CATEGORY_LABELS, APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_T
   validateOwnerDraft, publicOwnerListing, ownerSubmission, unusualFigures, saveOwnerDraft, loadOwnerDraft, OWNER_DRAFT_KEY, combineOwnerPhone,
   validatePhotoCount, safeUploadUrl, titleProblem } from './owner-listing-model.js?v=20261127-vv1';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
+import { loadAgent } from './agent-profiles.js?v=20261218-m1';
 import { COLOMBO_AREAS } from './homepage-search.js?v=20261126-q1';
 import { createCountryCodePicker } from './country-code-picker.js?v=20261123-cc1';
 import { createPriceInput } from './price-input.js?v=20261126-pw2';
@@ -95,6 +96,15 @@ export function createOwnerListing(React) {
     const [send, setSend] = React.useState({ phase: 'idle', message: '', reference: '' });
     // Verified agents choose: publish straight away (a plain listing) or send it to DwellHunt to verify first.
     const [publishNow, setPublishNow] = React.useState(true);
+    // An agent's own profile says whether they offer video viewings (null until it is known).
+    const [agentVideo, setAgentVideo] = React.useState(null);
+    const agentId = agent && agent.agent && agent.agent.id;
+    React.useEffect(() => {
+      if (!agentId) return;
+      let live = true;
+      loadAgent(agentId).then(a => { if (live && a) setAgentVideo(a.videoViewings === true); });
+      return () => { live = false; };
+    }, [agentId]);
     const [token, setToken] = React.useState('');
     const files = React.useRef(new Map());
     const heading = React.useRef(null), captcha = React.useRef(null), widget = React.useRef(null), honeypot = React.useRef(null);
@@ -318,11 +328,15 @@ export function createOwnerListing(React) {
           h('div', { className: 'dh-owner-edit-links' }, button('Use this description', () => { change('description', descriptionDraft.text.trim()); setDescriptionDraft(null); }, primary, { disabled: !descriptionDraft.text.trim() }),
             button('Cancel', () => setDescriptionDraft(null))))),
       () => h(React.Fragment, null,
-        note('Enquiries and viewing requests come to DwellHunt first. We check them, then pass genuine ones to you. Your phone number and email are never shown.'),
+        note(agent ? 'Enquiries about this listing come to you. Your phone number and email aren’t shown on the listing.' : 'Enquiries and viewing requests come to DwellHunt first. We check them, then pass genuine ones to you. Your phone number and email are never shown.'),
         field('locationPrecision', 'How much of the location to show', { options: [['district', 'District only'], ['area', 'City / area and district (recommended)'], ['exact', 'Exact street address']] }),
         rules.building && check('publicBuildingName', `Show the apartment project name “${d.building || 'project'}” on the listing`, 'Your unit number is never shown.'),
         // Every private owner's listing is viewed by video first; there is no choice to make here.
-        d.selection.listingRole !== 'agent' && h('div', { className: 'dh-owner-field' }, h('strong', null, 'How buyers view your home'),
+        agent && h('div', { className: 'dh-owner-field' }, h('strong', null, 'How buyers view this property'),
+          note('Buyers send an enquiry from the listing. It comes straight to you by email, on Telegram if connected, and in “Your leads” on your dashboard. You arrange the viewing.'
+            + (agentVideo === true ? ' Your profile says you offer video viewings, so buyers may ask for a video call.'
+              : agentVideo === false ? ' To offer video calls, turn on “Offer video viewings” in your profile.' : ''))),
+        !agent && d.selection.listingRole !== 'agent' && h('div', { className: 'dh-owner-field' }, h('strong', null, 'How buyers view your home'),
           note('Every viewing starts with a 30-minute video call at times you choose each week on Telegram. DwellHunt checks each request and sends it to you to accept or decline. If you accept, DwellHunt sends you both the call link, so your phone number stays private, and you walk them through the home on your phone. After the call, buyers who want to see more can ask for a 1-hour in-person visit at your times, and you approve each one.')),
         d.title && titleProblem(d) && h('div', { role: 'alert', className: 'dh-owner-error-summary' }, h('p', null, titleProblem(d)), button('Choose a new title', () => go(4))),
         h('h3', { className: 'font-bold text-stone-900' }, 'How your listing will look'), publicCard()),
@@ -411,8 +425,8 @@ export function createOwnerListing(React) {
 
     return h('div', { className: 'dh-owner py-12 bg-stone-50 min-h-screen' }, h('div', { className: 'max-w-4xl mx-auto px-4 sm:px-6 lg:px-8' },
       h('div', { className: 'text-center max-w-xl mx-auto mb-8' },
-        h('span', { className: 'inline-flex px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold mb-2' }, 'FREE OWNER LISTING'),
-        h('h1', { className: 'text-3xl sm:text-4xl font-black text-stone-900 tracking-tight' }, 'List your property'),
+        h('span', { className: 'inline-flex px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold mb-2' }, agent ? 'AGENT LISTING · ' + String((agent.agent && agent.agent.agency) || '').toUpperCase() : 'FREE OWNER LISTING'),
+        h('h1', { className: 'text-3xl sm:text-4xl font-black text-stone-900 tracking-tight' }, agent ? 'New listing' : 'List your property'),
         h('p', { className: 'text-stone-500 text-xs sm:text-sm mt-1' }, `${sale ? 'For sale' : 'For rent'} · ${CATEGORY_LABELS[selection.propertyCategory]}`)),
       resume && h('div', { className: 'dh-owner-note mb-6' }, h('p', null, `You have a listing saved on this browser from ${new Date(resume.savedAt).toLocaleString()}.`), button('Continue that listing', restore)),
       notice && h('p', { role: 'status', className: 'dh-owner-note mb-6' }, notice),
