@@ -328,7 +328,7 @@ export function createOwnerListing(React) {
           h('div', { className: 'dh-owner-edit-links' }, button('Use this description', () => { change('description', descriptionDraft.text.trim()); setDescriptionDraft(null); }, primary, { disabled: !descriptionDraft.text.trim() }),
             button('Cancel', () => setDescriptionDraft(null))))),
       () => h(React.Fragment, null,
-        note(agent ? 'Enquiries about this listing come to you. Your phone number and email aren’t shown on the listing.' : 'Enquiries and viewing requests come to DwellHunt first. We check them, then pass genuine ones to you. Your phone number and email are never shown.'),
+        !agent && note('Enquiries and viewing requests come to DwellHunt first. We check them, then pass genuine ones to you. Your phone number and email are never shown.'),
         field('locationPrecision', 'How much of the location to show', { options: [['district', 'District only'], ['area', 'City / area and district (recommended)'], ['exact', 'Exact street address']] }),
         rules.building && check('publicBuildingName', `Show the apartment project name “${d.building || 'project'}” on the listing`, 'Your unit number is never shown.'),
         // Every private owner's listing is viewed by video first; there is no choice to make here.
