@@ -224,9 +224,9 @@ export function createOwnerFeed(React) {
       setState({ phase: 'sending', message: '' });
       try {
         const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(agentEnquiryPayload(l, f)) });
-        if (!response.ok) throw new Error('send');
+        if (!response.ok) throw new Error(response.status === 503 ? 'busy' : 'send');
         setState({ phase: 'done', message: '' });
-      } catch { setState({ phase: 'error', message: 'Your enquiry could not be sent. Please try again, or use WhatsApp.' }); }
+      } catch (error) { setState({ phase: 'error', message: error.message === 'busy' ? 'DwellHunt is busy for a moment, so your enquiry was not sent. Please press Send enquiry again.' : 'Your enquiry could not be sent. Please try again, or use WhatsApp.' }); }
     };
     if (state.phase === 'done') return h('div', { className: 'dh-ol-enquiry dh-ol-enquiry-done', role: 'status' },
       h('strong', null, 'Enquiry sent'), h('p', null, owner
