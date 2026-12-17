@@ -1,8 +1,9 @@
 // Verified owner and agent listings on the homepage. Data comes from the Worker's read-only feed; contact always goes through DwellHunt.
 // Agent listings (listedBy "agent") get an enquiry form: the lead is saved and scored by DwellHunt and emailed to the agent.
 import { verifiedBadge, checkMark } from './verified-badge.js?v=20261126-sp3';
+import { loadAgent, initials } from './agent-profiles.js?v=20261219-w1';
 import { placeLine } from './place-line.js?v=20261218-n1';
-import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261218-n1";
+import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261219-w1";
 import { createCountryCodePicker } from "./country-code-picker.js?v=20261123-cc1";
 const WHATSAPP = 'https://wa.me/94770153678?text=';
 const CATEGORY = { house: 'House', annex: 'Annex', room: 'Room', apartment: 'Apartment', villa: 'Villa', commercial: 'Commercial space', land: 'Land' };
@@ -197,6 +198,21 @@ export function createOwnerFeed(React) {
   function AgentEnquiry({ listing: l }) {
     const owner = !isAgentListing(l);
     const agency = (l.contact && l.contact.displayName) || (owner ? 'the owner' : 'the agent');
+    // Agent listings show who the buyer is writing to. The number is present only if the agent switched it on.
+    const [person, setPerson] = React.useState(null);
+    React.useEffect(() => {
+      if (owner || !l.agentId) return;
+      let live = true;
+      loadAgent(l.agentId).then(a => { if (live) setPerson(a); });
+      return () => { live = false; };
+    }, [l.agentId, owner]);
+    const personName = (person && person.name) || agency, first = String(personName).split(/\s+/)[0];
+    const chat = person && person.whatsapp
+      ? `https://wa.me/${person.whatsapp}?text=${encodeURIComponent(`Hello ${first}, I sent an enquiry on DwellHunt about "${l.title}" (ref ${l.reference}).`)}` : '';
+    const agentCard = !owner && person && h('div', { className: 'dh-agent-card-mini' },
+      h('span', { className: 'dh-agent-card-photo', 'aria-hidden': 'true' }, /^https:\/\/res\.cloudinary\.com\//.test(person.logo || '') ? h('img', { src: person.logo, alt: '' }) : initials(personName)),
+      h('span', null, h('strong', null, personName), h('small', null, person.agency || agency),
+        h('button', { type: 'button', className: 'dh-ap-link', onClick: () => { location.hash = 'agent=' + l.agentId; } }, 'View profile')));
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
     const video = owner && l.videoViewing === true;
     const [f, setF] = React.useState({ name: '', email: '', phone: '', date: '', viewing: video ? 'video' : 'in-person', consent: false, marketing: false,
@@ -231,9 +247,11 @@ export function createOwnerFeed(React) {
     if (state.phase === 'done') return h('div', { className: 'dh-ol-enquiry dh-ol-enquiry-done', role: 'status' },
       h('strong', null, 'Enquiry sent'), h('p', null, owner
         ? 'DwellHunt will check your enquiry and ask the owner if it’s still available, then contact you. We’ve emailed you a confirmation.'
-        : `${agency} will contact you soon. We’ve emailed you a confirmation.`));
+        : `${agency} will contact you soon. We’ve emailed you a confirmation.`),
+      chat && h('a', { className: 'dh-button dh-wa-button', href: chat, target: '_blank', rel: 'noopener noreferrer' }, `WhatsApp ${first}`));
     return h('form', { className: 'dh-ol-enquiry', onSubmit: submit, noValidate: true, 'aria-labelledby': 'dh-ol-enquiry-title' },
       video && times.slots.length > 0 && h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: () => setPickTimes(true) }, '← Book a video viewing instead'),
+      agentCard,
       h('h3', { id: 'dh-ol-enquiry-title' }, owner ? 'Send an enquiry about this home' : `Send an enquiry to ${agency}`),
       h('div', { className: 'dh-ol-enquiry-row' },
         h('label', null, 'Your name', h('input', { value: f.name, onChange: set('name'), autoComplete: 'name', required: true })),
@@ -251,7 +269,8 @@ export function createOwnerFeed(React) {
       h('p', { className: 'dh-ol-enquiry-note' }, 'You can withdraw consent at any time. ', h('a', { href: './privacy.html', target: '_blank', rel: 'noopener' }, 'Privacy policy')),
       h('div', { className: 'dh-hp', 'aria-hidden': 'true' }, h('label', null, 'Leave empty', h('input', { ref: honeypot, type: 'text', tabIndex: -1, autoComplete: 'off', defaultValue: '' }))),
       state.message && h('p', { className: 'dh-ol-enquiry-error', role: 'alert' }, state.message),
-      h('button', { type: 'submit', className: 'dh-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : 'Send enquiry'));
+      h('button', { type: 'submit', className: 'dh-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : 'Send enquiry'),
+      chat && h('p', { className: 'dh-ol-enquiry-note' }, `After you send, you can WhatsApp ${first} directly.`));
   }
   const useSlots = reference => useOwnerSlots(React, reference);
   const ListingPage = createListingPage(React, { AgentEnquiry, VideoBooking, useSlots, hasEnquiryForm, CATEGORY, safeImage, ownerPriceText, ownerPlace, ownerFacts, ownerEnquiryUrl, isAgentListing });

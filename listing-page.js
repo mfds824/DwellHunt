@@ -230,9 +230,9 @@ export function createListingPage(React, d) {
         h('h3', null, `Contact ${name} through DwellHunt`),
         h('p', null, 'DwellHunt verified this owner and passes your message on, so their phone number stays private.')),
       h('div', { className: 'dh-lp-contact-actions' },
-        h('a', { className: d.hasEnquiryForm(l) ? 'dh-text-button' : 'dh-button', href: d.ownerEnquiryUrl(l), target: '_blank', rel: 'noopener noreferrer' }, d.hasEnquiryForm(l) ? 'Or ask DwellHunt on WhatsApp' : 'Enquire on WhatsApp'),
+        h('a', { className: d.hasEnquiryForm(l) ? 'dh-text-button' : 'dh-button', href: d.ownerEnquiryUrl(l), target: '_blank', rel: 'noopener noreferrer' }, agent ? 'Problem with this listing? Ask DwellHunt' : d.hasEnquiryForm(l) ? 'Or ask DwellHunt on WhatsApp' : 'Enquire on WhatsApp'),
         // A listing with video viewings has no direct in-person request: the visit comes after the video call.
-        l.videoViewing !== true && h('a', { className: 'dh-text-button', href: d.ownerEnquiryUrl(l, 'viewing'), target: '_blank', rel: 'noopener noreferrer' }, 'Request a viewing'),
+        !agent && l.videoViewing !== true && h('a', { className: 'dh-text-button', href: d.ownerEnquiryUrl(l, 'viewing'), target: '_blank', rel: 'noopener noreferrer' }, 'Request a viewing'),
         ownerSale && l.videoViewing === true && !calls.length &&
           h('a', { className: 'dh-text-button', href: d.ownerEnquiryUrl(l, 'video'), target: '_blank', rel: 'noopener noreferrer' }, 'Request a video viewing')),
       h('p', { className: 'dh-lp-fine' }, `Ref ${l.reference}`));

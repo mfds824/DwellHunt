@@ -3,7 +3,7 @@ import { OWNER_STEPS, CATEGORY_LABELS, APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_T
   validatePhotoCount, safeUploadUrl, titleProblem } from './owner-listing-model.js?v=20261127-vv1';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
 import { placeLine } from './place-line.js?v=20261218-n1';
-import { loadAgent } from './agent-profiles.js?v=20261218-n1';
+import { loadAgent } from './agent-profiles.js?v=20261219-w1';
 import { COLOMBO_AREAS } from './homepage-search.js?v=20261126-q1';
 import { createCountryCodePicker } from './country-code-picker.js?v=20261123-cc1';
 import { createPriceInput } from './price-input.js?v=20261126-pw2';
