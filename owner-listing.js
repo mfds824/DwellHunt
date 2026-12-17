@@ -211,6 +211,21 @@ export function createOwnerListing(React) {
         button(index === 0 ? 'Cover photo' : 'Make cover', () => reorder(item.id, 'cover'), secondary, { disabled: index === 0 })),
         button('Remove', () => removeFile(item), secondary, { 'aria-label': `Remove ${item.name}` })));
 
+    // Three cards instead of a drop-down, each showing the exact words a buyer would read.
+    const locationChoice = () => {
+      const typed = d.city && d.district;
+      const district = d.district || 'Colombo', city = d.city || 'Colombo 05', street = d.street || '12 Park Road';
+      const options = [['district', 'District only', district],
+        ['area', 'Area and district (recommended)', `${city}, ${district}`],
+        ['exact', 'Full street address', `${street}, ${city}, ${district}`]];
+      return h('fieldset', { key: 'locationPrecision', className: 'dh-listing-group dh-location-choice' },
+        h('legend', { className: 'font-bold text-stone-900 mb-2' }, 'What location should buyers see?'),
+        options.map(([value, title, shown], index) => h('label', { key: value, 'data-selected': d.locationPrecision === value },
+          h('input', { type: 'radio', id: index ? undefined : 'dh-owner-locationPrecision', name: 'locationPrecision', value,
+            checked: d.locationPrecision === value, onChange: () => change('locationPrecision', value) }),
+          h('span', null, h('strong', null, title), h('small', null, `${typed ? 'Buyers see' : 'For example'}: ${shown}`)))),
+        errors.locationPrecision && h('p', { role: 'alert', className: 'text-rose-700 text-xs' }, errors.locationPrecision));
+    };
     const preview = publicOwnerListing({ ...d, photos: d.photos.map(p => p.previewUrl && !p.url ? { ...p, status: 'ready', url: 'https://res.cloudinary.com/preview' } : p) });
     const previewPhotos = d.photos.map(p => p.previewUrl || p.url).filter(Boolean);
     const priceText = () => `${d.currency} ${d.price ? Number(d.price).toLocaleString('en-US') : '—'}${sale ? '' : shortStay ? ' / night' : d.billingPeriod === 'year' ? ' / year' : d.billingPeriod === 'quarter' ? ' / quarter' : ' / month'}`;
@@ -329,7 +344,7 @@ export function createOwnerListing(React) {
             button('Cancel', () => setDescriptionDraft(null))))),
       () => h(React.Fragment, null,
         !agent && note('Enquiries and viewing requests come to DwellHunt first. We check them, then pass genuine ones to you. Your phone number and email are never shown.'),
-        field('locationPrecision', 'How much of the location to show', { options: [['district', 'District only'], ['area', 'City / area and district (recommended)'], ['exact', 'Exact street address']] }),
+        locationChoice(),
         rules.building && check('publicBuildingName', `Show the apartment project name “${d.building || 'project'}” on the listing`, 'Your unit number is never shown.'),
         // Every private owner's listing is viewed by video first; there is no choice to make here.
         agent && h('div', { className: 'dh-owner-field' }, h('strong', null, 'How buyers view this property'),
