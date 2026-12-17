@@ -2,6 +2,7 @@ import { OWNER_STEPS, CATEGORY_LABELS, APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_T
   validateOwnerDraft, publicOwnerListing, ownerSubmission, unusualFigures, saveOwnerDraft, loadOwnerDraft, OWNER_DRAFT_KEY, combineOwnerPhone,
   validatePhotoCount, safeUploadUrl, titleProblem } from './owner-listing-model.js?v=20261127-vv1';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
+import { COLOMBO_AREAS } from './homepage-search.js?v=20261126-q1';
 import { createCountryCodePicker } from './country-code-picker.js?v=20261123-cc1';
 import { createPriceInput } from './price-input.js?v=20261126-pw2';
 import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261127-vv1';
@@ -16,6 +17,9 @@ const SHARED = ['Shared pool', 'Gym', 'Residents’ lounge', 'Children’s play 
 const WHATSAPP_URL = 'https://wa.me/94770153678?text=' + encodeURIComponent('Hi DwellHunt, I would like to list a property development.');
 
 /** Turns a backend reply into a friendly message. */
+/** Other neighbourhood names people use for a Colombo zone, shown beside its main town name. */
+const COLOMBO_NEARBY = { 'Colombo 02': 'Union Place', 'Colombo 05': 'Narahenpita, Kirulapone', 'Colombo 06': 'Pamankada', 'Colombo 15': 'Modara, Mutwal' };
+
 export function submissionMessage(code) {
   return ({
     HUMAN_VERIFICATION_REQUIRED: 'The security check expired or failed. Please complete it again and press Send.',
@@ -249,7 +253,10 @@ export function createOwnerListing(React) {
           field('phoneNumber', 'Phone / WhatsApp', { type: 'tel', autoComplete: 'tel-national', inputMode: 'tel', hint: 'We call or WhatsApp you once to verify the listing.' })),
         field('preferredContact', 'Best way to reach you', { options: [['whatsapp', 'WhatsApp'], ['phone', 'Phone call'], ['email', 'Email']] }))),
       () => h(React.Fragment, null, note('Your street address stays private. You choose what the public sees in the Visibility step.'), grid(
-        field('district', 'District', { options: DISTRICTS }), field('city', 'City / area', { placeholder: 'e.g. Colombo 05, Nugegoda, Kandy' }),
+        field('district', 'District', { options: DISTRICTS }), field('city', 'City / area', { placeholder: 'e.g. Colombo 05, Nugegoda, Kandy', list: 'dh-colombo-areas', autoComplete: 'off' }),
+        // Colombo 1-15 suggestions: the box keeps "Colombo 05"; the town names are shown and can be typed to find it.
+        h('datalist', { key: 'colombo-areas', id: 'dh-colombo-areas' }, (!d.district || d.district === 'Colombo') &&
+          COLOMBO_AREAS.map(a => h('option', { key: a.zone, value: a.zone, label: [a.area, COLOMBO_NEARBY[a.zone]].filter(Boolean).join(', ') }))),
         !rules.landOnly && field('street', 'Street address', { autoComplete: 'street-address' }),
         rules.building && field('building', 'Apartment project name', { placeholder: 'e.g. Prime Residencies' }), rules.building && field('unit', 'Unit / apartment number', { optional: true }),
         rules.apartment && field('apartmentType', 'Apartment type', { optional: true, options: APARTMENT_TYPES }),
