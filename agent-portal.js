@@ -372,7 +372,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         setState({ busy: false, message: 'Profile saved. Buyers can see it now.', ok: true }); onSaved();
       } catch (error) { setState({ busy: false, message: error.message, ok: false }); }
     };
-    return h('form', { className: 'dh-agent-panel', onSubmit: save },
+    return h('form', { id: 'dh-agent-profile', className: 'dh-agent-panel', onSubmit: save },
       h('div', { className: 'dh-agent-panel-head' }, h('h2', { className: 'dh-agent-h2' }, pending ? 'Your profile (not public yet)' : 'Your public profile'),
         a.id && !pending && h('a', { className: 'dh-agent-link', href: './#agent=' + a.id, target: '_blank', rel: 'noopener' }, 'View public profile ↗')),
       h('div', { className: 'dh-agent-logo-row' },
@@ -515,6 +515,12 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         .catch(error => { if (!live) return; if (error.code === 'SIGNED_OUT') { clearAgentSession(); onSignedOut(); } else setData(o => ({ ...o, loading: false, message: error.message })); });
       return () => { live = false; };
     }, [session.session, tick]);
+    // "Edit profile" from the top-bar menu lands on the profile form once it has loaded.
+    React.useEffect(() => {
+      if (!data.profile || location.hash !== '#agents=profile') return;
+      const timer = setTimeout(() => document.getElementById('dh-agent-profile')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 700);
+      return () => clearTimeout(timer);
+    }, [!!data.profile]);
     const signOut = () => { agentCall('signout', { session: session.session }).catch(() => {}); clearAgentSession(); onSignedOut(); };
     // Setting a password always needs a fresh emailed code, so this starts the code sign-in.
     const changePassword = () => { agentCall('signout', { session: session.session }).catch(() => {}); clearAgentSession(); onChangePassword(); };

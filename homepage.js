@@ -1,7 +1,7 @@
 import { SORT_OPTIONS, budgetPresets, budgetValue, budgetError, selectedBudgetPreset, budgetSummary, rentalPeriod, filterHomeListings, sortHomeListings, locationSuggestions, locationQuery, budgetKind, priceForMonthly, monthlyForPrice, comparisonPriceLKR } from "./homepage-search.js?v=20261126-q1";
 import { createOwnerFeed } from "./owner-listings-feed.js?v=20261216-p0";
-import { createAgentProfiles } from "./agent-profiles.js?v=20261126-by1";
-import { AgentChip } from "./agent-chip.js?v=20261217-e2";
+import { createAgentProfiles } from "./agent-profiles.js?v=20261218-m1";
+import { AgentChip } from "./agent-chip.js?v=20261218-m1";
 // Homepage presentation only. Marketplace state, routes and integrations remain in app.js.
 /** Whether an agent sign-in is saved in this browser (agent-portal.js owns the value). */
 function agentSignedIn() {

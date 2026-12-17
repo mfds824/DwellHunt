@@ -3,6 +3,18 @@
  * Buyers enquire from each listing (through DwellHunt); the profile itself has no contact form. */
 import { verifiedBadge, checkMark } from './verified-badge.js?v=20261126-sp3';
 const isAgentId = id => /^AG-\d{4}-\d{4}$/.test(String(id || ''));
+/** The dashboard of the signed-in agent; "profile" scrolls to the profile form. A full load, so it works from any page. */
+export function openAgentDashboard(section) {
+  location.assign(location.pathname + '?me=' + Date.now().toString(36) + '#agents' + (section === 'profile' ? '=profile' : ''));
+}
+/** True when the profile on screen belongs to the agent signed in on this device. Only hides or shows a shortcut. */
+function isOwnProfile(id) {
+  for (const get of [() => localStorage, () => sessionStorage]) {
+    try { const s = JSON.parse(get().getItem('dwellhunt_agent_session') || 'null'); if (s && s.agent && s.agent.id === id && Date.parse(s.expires) > Date.now()) return true; }
+    catch { /* storage unavailable */ }
+  }
+  return false;
+}
 export function agentFromHash(hash) {
   const m = /^#agent=(AG-\d{4}-\d{4})$/.exec(decodeURIComponent(String(hash || '')));
   return m ? m[1] : '';
@@ -186,6 +198,7 @@ export function createAgentProfiles(React) {
     return h('div', { className: 'dh-ap-full', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dh-ap-name' },
       h('div', { className: 'dh-ap-topbar' },
         h('button', { type: 'button', className: 'dh-ap-topbar-back', onClick: close }, from ? '← Back to listing' : '← Back to DwellHunt'),
+        isOwnProfile(id) && h('button', { type: 'button', className: 'dh-ap-edit', onClick: () => openAgentDashboard('profile') }, 'Edit my profile'),
         h('button', { type: 'button', className: 'dh-ap-close', onClick: close, 'aria-label': from ? 'Close and go back to the listing' : 'Close' }, '×')),
       state === 'loading' && h('p', { role: 'status', className: 'dh-ap-full-status' }, 'Loading profile…'),
       state === 'missing' && h('p', { role: 'status', className: 'dh-ap-full-status' }, 'This agent profile is not available.'),

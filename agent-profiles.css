@@ -127,3 +127,4 @@
 .dh-ap-card-body .dh-check { justify-self: start; margin-top: 4px; }
 .dh-ap-speaks { margin: 0; color: #0f1e33; font-size: 14px; font-weight: 600; }
 .dh-ap-bio .dh-ap-link { font-size: 14px; }
+.dh-ap-edit { margin-left: auto; margin-right: 10px; border: 0; border-radius: 999px; background: #0b2a4a; color: #fff; font-weight: 800; font-size: 13px; padding: 10px 16px; cursor: pointer; }
