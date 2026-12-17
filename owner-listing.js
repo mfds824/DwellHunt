@@ -2,7 +2,8 @@ import { OWNER_STEPS, CATEGORY_LABELS, APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_T
   validateOwnerDraft, publicOwnerListing, ownerSubmission, unusualFigures, saveOwnerDraft, loadOwnerDraft, OWNER_DRAFT_KEY, combineOwnerPhone,
   validatePhotoCount, safeUploadUrl, titleProblem } from './owner-listing-model.js?v=20261127-vv1';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
-import { loadAgent } from './agent-profiles.js?v=20261218-m1';
+import { placeLine } from './place-line.js?v=20261218-p1';
+import { loadAgent } from './agent-profiles.js?v=20261218-p1';
 import { COLOMBO_AREAS } from './homepage-search.js?v=20261126-q1';
 import { createCountryCodePicker } from './country-code-picker.js?v=20261123-cc1';
 import { createPriceInput } from './price-input.js?v=20261126-pw2';
@@ -215,9 +216,11 @@ export function createOwnerListing(React) {
     const locationChoice = () => {
       const typed = d.city && d.district;
       const district = d.district || 'Colombo', city = d.city || 'Colombo 05', street = d.street || '12 Park Road';
-      const options = [['district', 'District only', district],
-        ['area', 'Area and district (recommended)', `${city}, ${district}`],
-        ['exact', 'Full street address', `${street}, ${city}, ${district}`]];
+      // The same line buyers will read, including the project name when it is ticked.
+      const building = rules.building && d.publicBuildingName ? d.building : '';
+      const options = [['district', 'District only', placeLine({ building, district })],
+        ['area', 'Area only (recommended)', placeLine({ building, city, district })],
+        ['exact', 'Full street address', placeLine({ building, address: street, city, district }, true)]];
       return h('fieldset', { key: 'locationPrecision', className: 'dh-listing-group dh-location-choice' },
         h('legend', { className: 'font-bold text-stone-900 mb-2' }, 'What location should buyers see?'),
         options.map(([value, title, shown], index) => h('label', { key: value, 'data-selected': d.locationPrecision === value },
@@ -229,7 +232,7 @@ export function createOwnerListing(React) {
     const preview = publicOwnerListing({ ...d, photos: d.photos.map(p => p.previewUrl && !p.url ? { ...p, status: 'ready', url: 'https://res.cloudinary.com/preview' } : p) });
     const previewPhotos = d.photos.map(p => p.previewUrl || p.url).filter(Boolean);
     const priceText = () => `${d.currency} ${d.price ? Number(d.price).toLocaleString('en-US') : '—'}${sale ? '' : shortStay ? ' / night' : d.billingPeriod === 'year' ? ' / year' : d.billingPeriod === 'quarter' ? ' / quarter' : ' / month'}`;
-    const locationText = [preview.location.address, preview.location.building, preview.location.city, preview.location.district].filter(Boolean).join(', ');
+    const locationText = placeLine(preview.location);
     const keyFacts = () => h('ul', { className: 'dh-owner-key-facts' }, listingKeyFacts(d).map((fact, i) => h('li', { key: fact.label }, i > 0 && h('span', { 'aria-hidden': true }, '·'), h('span', { 'aria-hidden': true }, fact.icon), h('span', null, fact.label))));
     const description = value => h('div', { className: 'dh-owner-description' }, descriptionBlocks(value).map((b, i) => b.type === 'list'
       ? h('ul', { key: i, className: 'dh-owner-description-features' }, b.items.map((item, j) => h('li', { key: j }, item))) : h('p', { key: i }, b.text)));

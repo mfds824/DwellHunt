@@ -247,7 +247,7 @@ export function createListingPage(React, d) {
     const gallery = plan ? [...photos, { url: plan, label: 'floor plan' }] : photos;
     const agent = d.isAgentListing(l);
     const lister = (l.contact && l.contact.displayName) || (agent ? 'A DwellHunt agent' : 'Private owner');
-    const place = titleCase(d.ownerPlace(l));
+    const place = titleCase(d.ownerPlace(l, true));
     const mapQuery = [l.location && l.location.building, l.location && l.location.address, l.location && l.location.city, l.location && l.location.district, 'Sri Lanka'].filter(Boolean).join(', ');
     const chips = [
       [d.CATEGORY[l.category] || 'Property', l.apartmentType ? titleCase(l.apartmentType) : ''],

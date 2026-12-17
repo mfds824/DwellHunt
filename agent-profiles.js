@@ -1,6 +1,7 @@
 /* Public agent profiles and posts (homepage "Verified agents" strip + "#agent=AG-…" profile page).
  * Data comes from the Worker's read-only /agents/public routes; agent email and phone are never public.
  * Buyers enquire from each listing (through DwellHunt); the profile itself has no contact form. */
+import { placeLine } from './place-line.js?v=20261218-p1';
 import { verifiedBadge, checkMark } from './verified-badge.js?v=20261126-sp3';
 const isAgentId = id => /^AG-\d{4}-\d{4}$/.test(String(id || ''));
 /** The dashboard of the signed-in agent; "profile" scrolls to the profile form. A full load, so it works from any page. */
@@ -58,7 +59,7 @@ export function listingFacts(l) {
   return [Number(l.bedrooms) > 0 ? plural(l.bedrooms, 'bed') : '', Number(l.bathrooms) > 0 ? plural(l.bathrooms, 'bath') : '',
     Number(l.floorArea) > 0 ? `${Number(l.floorArea).toLocaleString('en-US')} ${l.floorUnit || 'sqft'}` : ''].filter(Boolean).join(' · ');
 }
-export function listingPlace(l) { const x = l.location || {}; return [x.building, x.city || x.district].filter(Boolean).join(', '); }
+export function listingPlace(l) { return placeLine(l.location); }
 /** The listing a profile was opened from (its "#owner-listing=…" address), so the visitor can go back to it. */
 export function listingFromUrl(url) {
   const m = /#owner-listing=([A-Z]{2}-\d{4}-\d{4})$/.exec(decodeURIComponent(String(url || '')));

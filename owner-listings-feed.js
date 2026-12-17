@@ -1,7 +1,8 @@
 // Verified owner and agent listings on the homepage. Data comes from the Worker's read-only feed; contact always goes through DwellHunt.
 // Agent listings (listedBy "agent") get an enquiry form: the lead is saved and scored by DwellHunt and emailed to the agent.
 import { verifiedBadge, checkMark } from './verified-badge.js?v=20261126-sp3';
-import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261127-nv1";
+import { placeLine } from './place-line.js?v=20261218-p1';
+import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261218-p1";
 import { createCountryCodePicker } from "./country-code-picker.js?v=20261123-cc1";
 const WHATSAPP = 'https://wa.me/94770153678?text=';
 const CATEGORY = { house: 'House', annex: 'Annex', room: 'Room', apartment: 'Apartment', villa: 'Villa', commercial: 'Commercial space', land: 'Land' };
@@ -20,9 +21,8 @@ export function ownerFacts(l) {
   if (Number(l.landArea) > 0) facts.push(`${number(l.landArea)} ${l.landUnit || 'perches'}`);
   return facts;
 }
-export function ownerPlace(l) {
-  const loc = l.location || {};
-  return [loc.building, loc.address, loc.city, loc.district].filter(Boolean).join(', ');
+export function ownerPlace(l, full = false) {
+  return placeLine(l.location, full);
 }
 export function ownerEnquiryUrl(l, kind = 'enquiry') {
   const text = kind === 'video'
