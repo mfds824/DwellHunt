@@ -5,6 +5,7 @@ import { passwordKey, passwordProblem } from './password-strength.js?v=20261124-
 import { createLeadInbox } from './agent-leads.js?v=20261218-c1';
 import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
+import { createPhoneField, phoneWithCode, splitPhone } from './phone-field.js?v=20261218-p1';
 
 const SESSION_KEY = 'dwellhunt_agent_session';
 const WHATSAPP_URL = 'https://wa.me/94770153678?text=' + encodeURIComponent('Hi DwellHunt, I would like to list a property development.');
@@ -101,6 +102,7 @@ const niceDate = iso => { const t = Date.parse(iso); return Number.isFinite(t) ?
 
 export function createListPropertyPage(React, { OwnerStart, OwnerListing, createOwnerDraft }) {
   const h = React.createElement;
+  const PhoneField = createPhoneField(React);
   const primary = 'dh-agent-primary', secondary = 'dh-agent-secondary';
 
   /** Cloudflare human check for one action; returns [token, reset]. */
@@ -277,12 +279,12 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
   }
 
   function Apply({ onSignIn, onBack }) {
-    const [f, setF] = React.useState({ name: '', agency: '', email: '', countryCode: '+94', phoneNumber: '', registrationNo: '', consent: false });
+    const [f, setF] = React.useState({ name: '', agency: '', email: '', phoneCountry: 'LK', countryCode: '+94', phoneNumber: '', registrationNo: '', consent: false });
     const [state, setState] = React.useState({ busy: false, message: '', fields: [], done: false });
     const check = React.useRef(null), honeypot = React.useRef(null);
     const [token, reset] = useHumanCheck(check, 'agent_signup', !state.done);
     const set = key => value => setF(old => ({ ...old, [key]: value }));
-    const phone = (f.countryCode + f.phoneNumber.replace(/^0/, '')).replace(/[\s()-]/g, '');
+    const phone = phoneWithCode(f.countryCode, f.phoneNumber);
     const submit = async event => {
       event.preventDefault();
       const missing = [];
@@ -326,10 +328,9 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
           input('dh-agent-name', 'Your full name', f.name, set('name'), { autoComplete: 'name', 'aria-invalid': bad('name') }),
           input('dh-agent-agency', 'Agency or company name', f.agency, set('agency'), { autoComplete: 'organization', 'aria-invalid': bad('agency') }),
           input('dh-agent-email', 'Work email', f.email, set('email'), { type: 'email', autoComplete: 'email', 'aria-invalid': bad('email') }),
-          h('div', { className: 'dh-agent-field' }, h('label', { htmlFor: 'dh-agent-phone' }, 'Phone / WhatsApp'),
-            h('div', { className: 'dh-agent-phone' },
-              h('input', { 'aria-label': 'Country code', value: f.countryCode, onChange: e => set('countryCode')(e.target.value), maxLength: 5, className: 'dh-agent-cc' }),
-              h('input', { id: 'dh-agent-phone', type: 'tel', value: f.phoneNumber, onChange: e => set('phoneNumber')(e.target.value), autoComplete: 'tel-national', placeholder: '77 123 4567', 'aria-invalid': bad('phone') }))),
+          h(PhoneField, { id: 'dh-agent-phone', label: 'Phone / WhatsApp', className: 'dh-agent-field', invalid: !!bad('phone'),
+            value: { country: f.phoneCountry, code: f.countryCode, number: f.phoneNumber },
+            onChange: v => setF(old => ({ ...old, phoneCountry: v.country, countryCode: v.code, phoneNumber: v.number })) }),
           input('dh-agent-reg', 'Agent registration number (optional)', f.registrationNo, set('registrationNo'), { maxLength: 40 }),
           h('label', { className: 'dh-agent-consent', 'data-invalid': bad('consent') },
             h('input', { type: 'checkbox', checked: f.consent, onChange: e => set('consent')(e.target.checked) }),
@@ -353,7 +354,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
   function ProfileEditor({ session, profile, pending, onSaved }) {
     const [f, setF] = React.useState({ bio: profile.bio || '', areas: (profile.areas || []).join(', '), logo: profile.logo || '',
       videoViewings: profile.videoViewings === true, showWhatsApp: profile.showWhatsApp === true,
-      callOther: !!profile.callPhone, callPhone: profile.callPhone ? '+' + profile.callPhone : '', languages: Array.isArray(profile.languages) ? profile.languages : [] });
+      callOther: !!profile.callPhone, callPhone: splitPhone(profile.callPhone), languages: Array.isArray(profile.languages) ? profile.languages : [] });
     const toggleLanguage = l => setF(o => ({ ...o, languages: o.languages.includes(l) ? o.languages.filter(x => x !== l) : [...o.languages, l] }));
     const [state, setState] = React.useState({ busy: false, message: '', ok: false });
     const pick = React.useRef(null);
@@ -369,9 +370,9 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       e.preventDefault(); setState({ busy: true, message: '', ok: false });
       try {
         await agentCall('profile', { session: session.session, bio: f.bio, areas: f.areas.split(',').map(x => x.trim()).filter(Boolean), logo: f.logo,
-          videoViewings: f.videoViewings, showWhatsApp: f.showWhatsApp, callPhone: f.showWhatsApp && f.callOther ? f.callPhone : '', languages: f.languages });
+          videoViewings: f.videoViewings, showWhatsApp: f.showWhatsApp, callPhone: f.showWhatsApp && f.callOther ? phoneWithCode(f.callPhone.code, f.callPhone.number) : '', languages: f.languages });
         setState({ busy: false, message: 'Profile saved. Buyers can see it now.', ok: true }); onSaved();
-      } catch (error) { setState({ busy: false, message: (error.fields || []).includes('callPhone') ? 'Please check the number for calls, for example +94 11 234 5678.' : error.message, ok: false }); }
+      } catch (error) { setState({ busy: false, message: (error.fields || []).includes('callPhone') ? 'Please check the number for calls, for example 11 234 5678 with Sri Lanka (+94) chosen.' : error.message, ok: false }); }
     };
     return h('form', { id: 'dh-agent-profile', className: 'dh-agent-panel', onSubmit: save },
       h('div', { className: 'dh-agent-panel-head' }, h('h2', { className: 'dh-agent-h2' }, pending ? 'Your profile (not public yet)' : 'Your public profile'),
@@ -400,8 +401,8 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
           h('span', null, `Use ${a.phone || 'my application number'} for WhatsApp and calls`)),
         h('label', { className: 'dh-agent-check' }, h('input', { type: 'radio', name: 'dh-agent-call', checked: f.callOther, onChange: () => setF(o => ({ ...o, callOther: true })) }),
           h('span', null, 'WhatsApp on that number, calls on a different number')),
-        f.callOther && h('div', { className: 'dh-agent-field' }, h('label', { htmlFor: 'dh-agent-call-phone' }, 'Number for calls'),
-          h('input', { id: 'dh-agent-call-phone', type: 'tel', autoComplete: 'tel', value: f.callPhone, placeholder: '+94 11 234 5678', onChange: e => setF(o => ({ ...o, callPhone: e.target.value })) }))),
+        f.callOther && h(PhoneField, { id: 'dh-agent-call-phone', label: 'Number for calls', className: 'dh-agent-field',
+          value: f.callPhone, onChange: v => setF(o => ({ ...o, callPhone: v })) })),
       h('button', { type: 'submit', className: primary, disabled: state.busy }, state.busy ? 'Saving…' : 'Save profile'));
   }
 

@@ -6,7 +6,7 @@ import { placeLine } from './place-line.js?v=20261218-n1';
 import { spellingFixes, applySpellingFixes } from './spelling.js?v=20261218-s1';
 import { loadAgent } from './agent-profiles.js?v=20261219-w1';
 import { COLOMBO_AREAS } from './homepage-search.js?v=20261126-q1';
-import { createCountryCodePicker } from './country-code-picker.js?v=20261123-cc1';
+import { createPhoneField } from './phone-field.js?v=20261218-p1';
 import { createPriceInput } from './price-input.js?v=20261126-pw2';
 import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261127-vv1';
 import { draftOwnerDescription, descriptionFactsKey, descriptionBlocks, listingKeyFacts } from './description-draft.js?v=20261127-vv1';
@@ -80,7 +80,7 @@ export function createOwnerStart(React) {
 
 export function createOwnerListing(React) {
   const h = React.createElement;
-  const CountryCodePicker = createCountryCodePicker(React);
+  const PhoneField = createPhoneField(React);
   const PriceInput = createPriceInput(React);
   const button = (label, onClick, className = secondary, rest = {}) => h('button', { type: 'button', className, onClick, ...rest }, label);
   /** agent (optional): { session, agent } of a signed-in agent; the listing is then sent to the agent route. */
@@ -291,11 +291,10 @@ export function createOwnerListing(React) {
     const sections = [
       () => h(React.Fragment, null, note('Only DwellHunt sees these details. Your phone number and email are never shown on the website.'), grid(
         field('ownerName', 'Your name', { autoComplete: 'name' }), field('email', 'Email', { type: 'email', autoComplete: 'email' }),
-        h('div', { className: 'dh-owner-phone-fields' },
-          h('div', { className: 'dh-owner-field' }, h(CountryCodePicker, { country: d.phoneCountry || 'LK', code: d.countryCode, error: errors.countryCode,
-            onSelect: (country, code) => { onDraftChange(old => ({ ...old, phoneCountry: country, countryCode: code, phone: combineOwnerPhone(code, old.phoneNumber) })); setErrors(old => { const n = { ...old }; delete n.countryCode; return n; }); } }),
-            d.phoneCountry === 'manual' && field('countryCode', 'Country code', { type: 'tel', placeholder: '+94' })),
-          field('phoneNumber', 'Phone / WhatsApp', { type: 'tel', autoComplete: 'tel-national', inputMode: 'tel', hint: 'We call or WhatsApp you once to verify the listing.' })),
+        h(PhoneField, { key: 'phone', id: 'dh-owner-phoneNumber', label: 'Phone / WhatsApp', className: 'dh-owner-field', hint: 'We call or WhatsApp you once to verify the listing.',
+          value: { country: d.phoneCountry || 'LK', code: d.countryCode || '+94', number: d.phoneNumber || '' }, error: errors.countryCode || errors.phoneNumber,
+          onChange: v => { onDraftChange(old => ({ ...old, phoneCountry: v.country, countryCode: v.code, phoneNumber: v.number, phone: combineOwnerPhone(v.code, v.number) }));
+            setErrors(old => { const n = { ...old }; delete n.countryCode; delete n.phoneNumber; return n; }); } }),
         field('preferredContact', 'Best way to reach you', { options: [['whatsapp', 'WhatsApp'], ['phone', 'Phone call'], ['email', 'Email']] }))),
       () => h(React.Fragment, null, note('Your street address stays private. You choose what the public sees in the Visibility step.'), grid(
         field('district', 'District', { options: DISTRICTS }), field('city', 'City / area', { placeholder: 'e.g. Colombo 05, Nugegoda, Kandy', list: 'dh-colombo-areas', autoComplete: 'off' }),

@@ -48,10 +48,18 @@
     dismiss.textContent = 'Dismiss'; dismiss.onclick = () => box.remove();
     box.append(text, dismiss); document.body.append(box);
   }
+  // Every country for the WhatsApp bar, Sri Lanka first and chosen; the flag beside it follows the choice.
+  function fillCountryCodes(select, flag) {
+    import('./country-calling-codes.js').then(({ COUNTRY_CODES }) => {
+      const list = [...COUNTRY_CODES.filter(c => c.iso === 'LK'), ...COUNTRY_CODES.filter(c => c.iso !== 'LK')];
+      select.replaceChildren(...list.map(c => { const o = new Option(`${c.iso} ${c.code}`, c.code, c.iso === 'LK', c.iso === 'LK'); o.title = c.name; o.dataset.flag = c.flag; return o; }));
+      select.onchange = () => { const o = select.selectedOptions[0]; if (o && o.dataset.flag) flag.src = o.dataset.flag; };
+    }).catch(() => { /* Sri Lanka +94 stays as the only choice */ });
+  }
   const contactFields = `<fieldset><legend><span>01</span> Your details</legend><div class="dh-grid">
     <label class="dh-wide">Full name<input name="customer_name" required maxlength="120" autocomplete="name" placeholder="Your full name"></label>
     <label>Email<input name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com"></label>
-    <label>WhatsApp<input name="whatsapp" type="tel" required pattern="\\+[1-9][0-9]{7,14}" autocomplete="tel" placeholder="+94771234567"><small>Include your country code.</small></label>
+    <label>WhatsApp<span class="dh-wa-bar"><img class="dh-wa-flag" src="./assets/flags/lk.svg" alt=""><select name="wa_cc" aria-label="Country code"><option value="+94" data-iso="lk" selected>LK +94</option></select><input name="wa_local" type="tel" required inputmode="tel" autocomplete="tel-national" maxlength="20" placeholder="77 123 4567"></span><small>Sri Lanka (+94) is chosen for you. Change it if your WhatsApp is from another country.</small></label>
     <label>Country<input name="country" required maxlength="80" autocomplete="country-name" placeholder="Country of residence"></label>
     <label>Your time zone<input name="buyer_timezone" required maxlength="80" placeholder="Asia/Colombo"></label></div></fieldset>
     <fieldset><legend><span>02</span> Choose your time</legend><div class="dh-grid">
@@ -97,6 +105,7 @@
       timer = setInterval(() => { seconds--; countdown.textContent = `Closing in ${seconds} seconds.`; if (seconds <= 0) dialog.close(); }, 1000);
     }
     form.noValidate = true;
+    if (!management && form.elements.wa_cc) fillCountryCodes(form.elements.wa_cc, dialog.querySelector('.dh-wa-flag'));
     if (!management) { try { form.elements.buyer_timezone.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch {} }
     else form.elements.operation.onchange = () => { const feedback = form.elements.operation.value === 'feedback'; dialog.querySelector('.dh-feedback').hidden = !feedback; form.elements.intent.required = feedback; };
     close.onclick = () => dialog.close();
@@ -136,6 +145,12 @@
       const payload = Object.fromEntries(new FormData(form));
       delete payload.auto_close; delete payload['cf-turnstile-response']; delete payload.turnstile_token;
       payload.consent = form.elements.consent.checked;
+      if ('wa_local' in payload) { // the phone bar: country code + local number, leading 0 dropped (077… → +9477…)
+        const local = String(payload.wa_local).replace(/\D/g, '').replace(/^0+/, '');
+        payload.whatsapp = local ? String(payload.wa_cc || '+94') + local : '';
+        delete payload.wa_local; delete payload.wa_cc;
+        if (!/^\+[1-9][0-9]{7,14}$/.test(payload.whatsapp)) { message('Please check your WhatsApp number.'); form.elements.wa_local.focus(); return; }
+      }
       if (management) { payload.booking_id = management.id; payload.manage_token = management.token; if (payload.operation !== 'feedback') { delete payload.feedback; delete payload.intent; } }
       else {
         payload.property_id = property.id; payload.property_title = property.title; payload.property_url = location.href.split(/[?#]/)[0];

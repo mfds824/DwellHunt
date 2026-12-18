@@ -17,3 +17,6 @@
 @media(max-width:540px){#dh-viewing{width:calc(100vw - 20px);border-radius:18px;max-height:94dvh}#dh-viewing .dh-form-header{padding:24px 22px 22px}#dh-viewing h2{font-size:22px}#dh-viewing .dh-form-content{padding:20px 22px 24px}#dh-viewing .dh-grid{grid-template-columns:1fr;gap:13px}#dh-viewing .dh-eyebrow{font-size:8px;letter-spacing:1.2px}#dh-viewing .dh-close{right:14px;top:14px}#dh-viewing input:not([type=checkbox]),#dh-viewing textarea,#dh-viewing select{font-size:16px}#dh-viewing-toast{right:16px;top:16px}}
 
 #dh-viewing .dh-test-notice{padding:12px 15px;margin:0 0 20px;background:#fff8e8;border:1px solid #eed9a7;border-radius:10px;color:#71501e;font-size:12px;line-height:1.6}
+/* WhatsApp bar: flag, country code (Sri Lanka first), number (18 Dec 2026). */
+#dh-viewing .dh-wa-bar{display:flex;align-items:stretch;gap:6px;margin-top:6px}#dh-viewing .dh-wa-bar .dh-wa-flag{width:26px;height:auto;align-self:center;border-radius:3px;box-shadow:0 0 0 1px #d3d8df}
+#dh-viewing .dh-wa-bar select{flex:none;width:auto;margin-top:0;padding-right:6px}#dh-viewing .dh-wa-bar input{flex:1;margin-top:0}

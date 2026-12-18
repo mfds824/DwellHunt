@@ -3,7 +3,7 @@ import { COUNTRY_CODES } from './country-calling-codes.js';
 export function createCountryCodePicker(React) {
   const h = React.createElement;
   return function CountryCodePicker({ country, code, onSelect, error, idPrefix = 'dh-owner', label = 'Country code', searchLabel = 'Search country or calling code',
-    hint = 'Choose your country or enter a code manually.', required = true }) {
+    hint = 'Choose your country or enter a code manually.', required = true, compact = false }) {
     const optionPrefix = idPrefix === 'dh-owner' ? 'dh-country' : `${idPrefix}-country`;
     const [open, setOpen] = React.useState(false);
     const [query, setQuery] = React.useState('');
@@ -30,15 +30,16 @@ export function createCountryCodePicker(React) {
       else if (event.key === 'Enter') { event.preventDefault(); choose(options[active] || options[0]); }
       else if (event.key === 'Escape') { event.preventDefault(); setOpen(false); trigger.current?.focus(); }
     };
-    return h('div', { className: 'dh-country-picker dh-owner-field', onBlur: event => {
+    // compact: just the flag-and-code button, for a one-line phone bar (phone-field.js); its label is for screen readers.
+    return h('div', { className: compact ? 'dh-country-picker is-compact' : 'dh-country-picker dh-owner-field', onBlur: event => {
       if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
     } },
-      h('label', { id: `${idPrefix}-country-label`, htmlFor: `${idPrefix}-country-picker`, className: 'block text-xs font-bold text-stone-700 mb-2' }, required ? `${label} (required)` : label),
+      h('label', { id: `${idPrefix}-country-label`, htmlFor: `${idPrefix}-country-picker`, className: compact ? 'dh-sr-only' : 'block text-xs font-bold text-stone-700 mb-2' }, required ? `${label} (required)` : label),
       h('button', {
         id: `${idPrefix}-country-picker`, ref: trigger, type: 'button', className: 'dh-country-trigger',
         'aria-labelledby': `${idPrefix}-country-label ${idPrefix}-country-value`, 'aria-haspopup': 'listbox', 'aria-expanded': open,
         'aria-controls': `${idPrefix}-country-list`, 'aria-invalid': !!error,
-        'aria-describedby': error ? `${idPrefix}-country-error` : `${idPrefix}-country-hint`,
+        'aria-describedby': error ? `${idPrefix}-country-error` : compact ? undefined : `${idPrefix}-country-hint`,
         onClick: () => { setOpen(value => !value); setQuery(''); setActive(0); },
         onKeyDown: event => { if (['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); setOpen(true); setActive(0); } },
       }, selected && h('img', { src: selected.flag, alt: '', className: 'dh-country-flag' }),
@@ -60,7 +61,7 @@ export function createCountryCodePicker(React) {
           h('span', { className: 'dh-country-name' }, item.name, item.iso === 'LK' && !term ? h('span', { className: 'dh-country-tag' }, 'Recommended') : null),
           h('span', { className: 'dh-country-code' }, item.code)))),
         h('p', { role: 'status', className: 'dh-owner-hint' }, `${matches.length} ${matches.length === 1 ? 'country' : 'countries'} found`)),
-      h('p', { id: `${idPrefix}-country-hint`, className: 'dh-owner-hint' }, hint),
+      !compact && h('p', { id: `${idPrefix}-country-hint`, className: 'dh-owner-hint' }, hint),
       error && h('p', { id: `${idPrefix}-country-error`, className: 'dh-owner-error' }, error));
   };
 }

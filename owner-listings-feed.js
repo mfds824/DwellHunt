@@ -4,7 +4,7 @@ import { isChecked, VERIFIED_MEANING } from './verified-badge.js?v=20261126-sp3'
 import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261219-w1';
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261218-c1";
-import { createCountryCodePicker } from "./country-code-picker.js?v=20261123-cc1";
+import { createPhoneField, phoneWithCode } from "./phone-field.js?v=20261218-p1";
 const DWELLHUNT_PHONE = '94770153678';
 const WHATSAPP = 'https://wa.me/' + DWELLHUNT_PHONE + '?text=';
 const CATEGORY = { house: 'House', annex: 'Annex', room: 'Room', apartment: 'Apartment', villa: 'Villa', commercial: 'Commercial space', land: 'Land' };
@@ -56,7 +56,7 @@ export function cardAction(l, agent) {
 export function agentEnquiryPayload(l, f, at = new Date()) {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(f.date || '')) ? f.date : '';
   const video = !!(l && l.videoViewing) && !isAgentListing(l) && f.viewing === 'video';
-  return { customer_name: f.name.trim(), email: f.email.trim(), phone: f.phone.trim(), enquiry_type: video ? 'video_viewing' : date ? 'schedule_tour' : 'general', property: l.title,
+  return { customer_name: f.name.trim(), email: f.email.trim(), phone: phoneWithCode(f.phoneCode, f.phone), enquiry_type: video ? 'video_viewing' : date ? 'schedule_tour' : 'general', property: l.title,
     property_id: l.reference, agency_id: '', location: (l.location && l.location.city) || '', budget: '', message: f.message.trim(),
     preferred_date: date, source: 'DwellHunt Website', submittedAt: at.toISOString(), lead_id: 'enq-' + at.getTime(), consent: true, consent_at: at.toISOString(),
     consent_version: 'enquiry-2026-12-listing', marketing_consent: f.marketing === true };
@@ -80,10 +80,7 @@ export const VR_QUESTIONS = (sale) => [
   ['budget', 'Does the price fit your budget?', [['yes', 'Yes'], ['close', 'It is close'], ['no', 'It is above my budget']]],
 ];
 /** "+94" and "077 123 4567" become "+94771234567": spaces dropped, and a leading 0 of the local number too. */
-export function whatsappNumber(code, number) {
-  const local = String(number || '').replace(/\D/g, '').replace(/^0+/, '');
-  return local ? String(code || '').replace(/[^\d+]/g, '') + local : '';
-}
+export function whatsappNumber(code, number) { return phoneWithCode(code, number); }
 /** kind: 'video' (a 30-minute video call) or 'visit' (a 1-hour in-person visit). */
 export function videoRequestPayload(l, f, zone, kind = 'video') {
   const sale = l.purpose === 'buy', answers = { timeline: f.timeline, budget: f.budget };
@@ -117,7 +114,7 @@ const VR_ERRORS = { SLOT_TAKEN: 'Sorry, that time was just taken. Please pick an
 
 export function createVideoBooking(React) {
   const h = React.createElement;
-  const CountryCodePicker = createCountryCodePicker(React);
+  const PhoneField = createPhoneField(React);
   /** kind 'video' books a 30-minute video call; kind 'visit' a 1-hour in-person visit. */
   return function VideoBooking({ listing: l, slots, onBack, kind = 'video' }) {
     const sale = l.purpose === 'buy', zone = buyerTimeZone(), colombo = zone === 'Asia/Colombo', visit = kind === 'visit';
@@ -163,13 +160,8 @@ export function createVideoBooking(React) {
       h('div', { className: 'dh-ol-enquiry-row' },
         h('label', null, 'Your name', h('input', { value: f.name, onChange: set('name'), autoComplete: 'name', required: true })),
         h('label', null, 'Email', h('input', { type: 'email', value: f.email, onChange: set('email'), autoComplete: 'email', required: true }))),
-      h('div', { className: 'dh-vb-phone' },
-        h(CountryCodePicker, { country: f.country, code: f.code, idPrefix: 'dh-vb', label: 'Country code', required: false,
-          hint: f.country === 'LK' ? 'Sri Lanka (+94) is chosen for you.' : 'Your WhatsApp country.',
-          onSelect: (country, code) => setF(old => ({ ...old, country, code: country === 'manual' ? old.code : code })) }),
-        f.country === 'manual' && h('label', null, 'Country code', h('input', { type: 'tel', value: f.code, onChange: set('code'), placeholder: '+94', inputMode: 'tel' })),
-        h('label', null, 'WhatsApp number', h('input', { type: 'tel', value: f.whatsapp, onChange: set('whatsapp'), autoComplete: 'tel-national', inputMode: 'tel',
-          placeholder: f.code === '+94' ? '77 123 4567' : 'Phone number', required: true }))),
+      h(PhoneField, { id: 'dh-vb-phone', label: 'WhatsApp number', value: { country: f.country, code: f.code, number: f.whatsapp },
+        onChange: v => setF(old => ({ ...old, country: v.country, code: v.code, whatsapp: v.number })) }),
       VR_QUESTIONS(sale).map(([key, legend, options]) => h('fieldset', { key, className: 'dh-ol-enquiry-viewing dh-vb-q' }, h('legend', null, legend),
         options.map(([value, label]) => h('label', { key: value }, h('input', { type: 'radio', name: 'dh-vb-' + key, value, checked: f[key] === value, onChange: set(key) }), h('span', null, label))))),
       h('label', null, 'Anything the owner should know? (optional)', h('textarea', { rows: 2, value: f.message, onChange: set('message'), maxLength: 600 })),
@@ -200,6 +192,7 @@ function loadFeed() {
 
 export function createOwnerFeed(React) {
   const h = React.createElement;
+  const PhoneField = createPhoneField(React);
   /** Enquiry form for agent listings. lead-turnstile.js adds the human check when this posts to leadUrl. */
   const VideoBooking = createVideoBooking(React);
   function AgentEnquiry({ listing: l }) {
@@ -222,7 +215,7 @@ export function createOwnerFeed(React) {
         h('button', { type: 'button', className: 'dh-ap-link', onClick: () => { location.hash = 'agent=' + l.agentId; } }, 'View profile')));
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
     const video = owner && l.videoViewing === true;
-    const [f, setF] = React.useState({ name: '', email: '', phone: '', date: '', viewing: video ? 'video' : 'in-person', consent: false, marketing: false,
+    const [f, setF] = React.useState({ name: '', email: '', phoneCountry: 'LK', phoneCode: '+94', phone: '', date: '', viewing: video ? 'video' : 'in-person', consent: false, marketing: false,
       message: owner && l.purpose !== 'buy' ? `Hello, I'm interested in renting "${l.title}". Is it still available?` : `Hello, I'm interested in "${l.title}". Please send me more details.` });
     const [state, setState] = React.useState({ phase: 'idle', message: '' });
     const honeypot = React.useRef(null);
@@ -263,7 +256,8 @@ export function createOwnerFeed(React) {
       h('div', { className: 'dh-ol-enquiry-row' },
         h('label', null, 'Your name', h('input', { value: f.name, onChange: set('name'), autoComplete: 'name', required: true })),
         h('label', null, 'Email', h('input', { type: 'email', value: f.email, onChange: set('email'), autoComplete: 'email', required: true }))),
-      h('label', null, 'Phone / WhatsApp (optional)', h('input', { type: 'tel', value: f.phone, onChange: set('phone'), autoComplete: 'tel' })),
+      h(PhoneField, { id: 'dh-ol-phone', label: 'Phone / WhatsApp', optional: true, value: { country: f.phoneCountry, code: f.phoneCode, number: f.phone },
+        onChange: v => setF(old => ({ ...old, phoneCountry: v.country, phoneCode: v.code, phone: v.number })) }),
       owner && h('label', null, f.viewing === 'video' ? 'Preferred video call date (optional)' : 'Preferred viewing date (optional)',
         h('input', { type: 'date', min: today, value: f.date, onChange: set('date') })),
       video && h('p', { className: 'dh-ol-enquiry-note' }, 'Viewings start with a video call: the owner walks you through the home on Google Meet. After the call you can book an in-person visit. DwellHunt agrees the time with the owner and emails you the link.'),
