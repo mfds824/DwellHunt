@@ -2,6 +2,7 @@
 // Layout: photo collage + lightbox, price and key facts, highlights, facts & features, cost estimate, map, lister card,
 // and a sticky contact card. All contact still goes through DwellHunt (the agent enquiry form or DwellHunt's WhatsApp).
 import { verifiedBadge, checkMark, isChecked } from './verified-badge.js?v=20261126-sp3';
+import { factIcon, rowIconName, itemIconName } from './fact-icons.js?v=20261219-i1';
 const LABEL = {
   furnishing: { unfurnished: 'Unfurnished', 'semi-furnished': 'Partly furnished', 'fully-furnished': 'Fully furnished' },
   parkingType: { covered: 'covered', open: 'open', garage: 'garage', street: 'street' },
@@ -85,7 +86,8 @@ export function factGroups(l, category = {}) {
       ['Entrance', l.separateEntrance === 'yes' ? 'Own separate entrance' : l.separateEntrance === 'no' ? 'Shared with the main house' : ''],
       ['Kitchen', ANNEX.kitchen[l.kitchenType] || ''],
       ['Owner lives on site', l.ownerOnPremises === 'yes' ? 'Yes, in the main house' : l.ownerOnPremises === 'no' ? 'No' : ''],
-      ['Shared facilities', words(l.sharedFacilities).join(', ')],
+      ['Garden', l.garden === true ? 'Yes' : ''],
+      ['Private pool', l.pool === true ? 'Yes' : ''],
       ['Separate meters', yesNo(l.separateMeters)],
     ]],
     [l.purpose === 'buy' ? 'Sale terms' : 'Rental terms', l.purpose === 'buy' ? [
@@ -105,13 +107,18 @@ export function factGroups(l, category = {}) {
       ['Security deposit', Number(l.securityDeposit) > 0 ? money(l.securityDeposit) : ''],
       ['Notice period', Number(l.noticePeriodMonths) > 0 ? `${l.noticePeriodMonths} month${Number(l.noticePeriodMonths) === 1 ? '' : 's'}` : ''],
       ['Maintenance', maintenance],
-      ['Utilities included', words(l.includedUtilities).join(', ')],
       ['Suitable for', words(l.tenantTypes).join(', ')],
       ['Pets', l.petsAllowed === 'yes' ? 'Allowed' : l.petsAllowed === 'no' ? 'Not allowed' : ''],
       ['Other charges', l.additionalCharges ? String(l.additionalCharges) : ''],
     ]],
   ];
   return groups.map(([title, rows]) => [title, rows.filter(([, v]) => v)]).filter(([, rows]) => rows.length);
+}
+/** Lists shown as chips with icons below the fact groups: building facilities, features and (rentals) bills in the rent. */
+export function chipGroups(l) {
+  const list = v => (Array.isArray(v) ? v : []).map(x => String(x).trim()).filter(Boolean);
+  return [['Building facilities', words(l.sharedFacilities)], ['Features', list(l.features)],
+    ['Included in the rent', l.purpose === 'buy' ? [] : words(l.includedUtilities)]].filter(([, items]) => items.length);
 }
 
 export const REPORT_REASONS = [['unavailable', 'Already rented or sold'], ['price', 'Wrong price'], ['photos', 'Photos are not of this property'],
@@ -213,32 +220,42 @@ export function createListingPage(React, d) {
       h('p', { className: 'dh-lp-fine' }, 'Based on the terms in this listing. Confirm the final amounts before you pay anything.'));
   }
 
-  function ContactCard({ listing: l }) {
+  // Small line icons for the Call and WhatsApp buttons (decorative; the button text says what they do).
+  const icon = kind => h('svg', { className: 'dh-btn-icon', viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true', focusable: 'false' },
+    kind === 'call'
+      ? h('path', { fill: 'currentColor', d: 'M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z' })
+      : h('path', { fill: 'currentColor', d: 'M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.15l-.3-.18-3 .78.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.25-.12-1.47-.72-1.7-.8s-.39-.12-.56.12-.64.8-.78.97-.29.18-.54.06a6.7 6.7 0 0 1-3.3-2.9c-.25-.43.25-.4.71-1.33a.45.45 0 0 0-.02-.42c-.06-.12-.56-1.34-.76-1.84s-.4-.42-.56-.43h-.48a.92.92 0 0 0-.67.31 2.8 2.8 0 0 0-.87 2.08 4.9 4.9 0 0 0 1 2.6 11.2 11.2 0 0 0 4.3 3.8c1.6.69 2.23.75 3.03.63a2.6 2.6 0 0 0 1.7-1.2 2.1 2.1 0 0 0 .15-1.2c-.06-.1-.23-.17-.48-.29z' }));
+  /** The three ways to reach the lister: the enquiry form (always), WhatsApp and Call. Agent listings use the numbers the
+   * agent chose to show (none if they did not); owner listings go to DwellHunt, so the owner's number stays private. */
+  function contactWays(l, who) {
+    if (!d.isAgentListing(l)) return { chat: d.ownerEnquiryUrl(l), call: d.dwellhuntPhone ? 'tel:+' + d.dwellhuntPhone : '', name: 'DwellHunt' };
+    const name = String((who && who.name) || (l.contact && l.contact.displayName) || 'the agent').split(/\s+/)[0];
+    const ok = n => /^\d{9,15}$/.test(String(n || ''));
+    return { name,
+      chat: who && ok(who.whatsapp) ? `https://wa.me/${who.whatsapp}?text=${encodeURIComponent(`Hello ${name}, I saw "${l.title}" (ref ${l.reference}) on DwellHunt.`)}` : '',
+      call: who && ok(who.phone) ? 'tel:+' + who.phone : '' };
+  }
+
+  function ContactCard({ listing: l, ways }) {
     const agent = d.isAgentListing(l);
-    const name = (l.contact && l.contact.displayName) || (agent ? 'the agent' : 'the owner');
-    // Sale listings have no enquiry form: with free times from the owner, they show the booking form (in person, or a video
-    // call when the owner offers one) instead of the WhatsApp link.
-    const ownerSale = !agent && !d.hasEnquiryForm(l);
-    const times = d.useSlots ? d.useSlots(ownerSale ? l.reference : '') : { slots: [], visitSlots: [] };
-    // Only video calls are booked here; an in-person visit follows a video call (the buyer's feedback page).
-    const calls = l.videoViewing === true ? times.slots || [] : [];
-    const booking = ownerSale && d.VideoBooking && calls.length > 0;
+    // Every listing has the enquiry form. On owner listings with video viewings the form shows the owner's free video-call
+    // times first (an in-person visit follows a video call, from the buyer's feedback page).
     return h('div', { className: 'dh-lp-contact', id: 'dh-lp-contact' },
       h('p', { className: 'dh-lp-contact-price' }, d.ownerPriceText(l)),
-      booking && h(d.VideoBooking, { listing: l, slots: calls }),
-      d.hasEnquiryForm(l) ? h(d.AgentEnquiry, { listing: l }) : h('div', { className: 'dh-lp-contact-owner' },
-        h('h3', null, `Contact ${name} through DwellHunt`),
-        h('p', null, 'DwellHunt verified this owner and passes your message on, so their phone number stays private.')),
+      (ways.chat || ways.call) && h('div', { className: 'dh-lp-ways' },
+        ways.call && h('a', { className: 'dh-button dh-call-button', href: ways.call }, icon('call'), `Call ${ways.name}`),
+        ways.chat && h('a', { className: 'dh-button dh-wa-button', href: ways.chat, target: '_blank', rel: 'noopener noreferrer' }, icon('wa'), `WhatsApp ${ways.name}`)),
+      (ways.chat || ways.call) && h('p', { className: 'dh-lp-ways-or' }, 'or send an enquiry'),
+      // Keyed by listing, so opening another listing starts a fresh form (no message, agent or WhatsApp carried over).
+      h(d.AgentEnquiry, { key: l.reference, listing: l }),
       h('div', { className: 'dh-lp-contact-actions' },
-        h('a', { className: d.hasEnquiryForm(l) ? 'dh-text-button' : 'dh-button', href: d.ownerEnquiryUrl(l), target: '_blank', rel: 'noopener noreferrer' }, agent ? 'Problem with this listing? Ask DwellHunt' : d.hasEnquiryForm(l) ? 'Or ask DwellHunt on WhatsApp' : 'Enquire on WhatsApp'),
+        agent && h('a', { className: 'dh-text-button', href: d.ownerEnquiryUrl(l), target: '_blank', rel: 'noopener noreferrer' }, 'Problem with this listing? Ask DwellHunt'),
         // A listing with video viewings has no direct in-person request: the visit comes after the video call.
-        !agent && l.videoViewing !== true && h('a', { className: 'dh-text-button', href: d.ownerEnquiryUrl(l, 'viewing'), target: '_blank', rel: 'noopener noreferrer' }, 'Request a viewing'),
-        ownerSale && l.videoViewing === true && !calls.length &&
-          h('a', { className: 'dh-text-button', href: d.ownerEnquiryUrl(l, 'video'), target: '_blank', rel: 'noopener noreferrer' }, 'Request a video viewing')),
+        !agent && l.videoViewing !== true && h('a', { className: 'dh-text-button', href: d.ownerEnquiryUrl(l, 'viewing'), target: '_blank', rel: 'noopener noreferrer' }, 'Request a viewing')),
       h('p', { className: 'dh-lp-fine' }, `Ref ${l.reference}`));
   }
 
-  return function ListingPage({ listing: l, others = [], onClose, onOpen }) {
+  return function ListingPage({ listing: l, others = [], onClose, onOpen, agentInfo = null, toContact = false }) {
     const page = React.useRef(null);
     const [lightbox, setLightbox] = React.useState(-1);
     const [shared, setShared] = React.useState('');
@@ -247,6 +264,16 @@ export function createListingPage(React, d) {
     const gallery = plan ? [...photos, { url: plan, label: 'floor plan' }] : photos;
     const agent = d.isAgentListing(l);
     const lister = (l.contact && l.contact.displayName) || (agent ? 'A DwellHunt agent' : 'Private owner');
+    // The directory has no numbers; the agent's own profile request carries them when the agent switched them on.
+    const [full, setFull] = React.useState(null);
+    React.useEffect(() => {
+      setFull(null);
+      if (!agent || !l.agentId || !d.loadAgent) return undefined;
+      let live = true; d.loadAgent(l.agentId).then(a => { if (live) setFull(a); }); return () => { live = false; };
+    }, [l.reference]);
+    const who = agent ? full || agentInfo : null;
+    const whoName = (who && who.name) || lister;
+    const ways = contactWays(l, who);
     const place = titleCase(d.ownerPlace(l, true));
     const mapQuery = [l.location && l.location.building, l.location && l.location.address, l.location && l.location.city, l.location && l.location.district, 'Sri Lanka'].filter(Boolean).join(', ');
     const chips = [
@@ -269,9 +296,11 @@ export function createListingPage(React, d) {
 
     React.useEffect(() => {
       const previous = document.activeElement; page.current?.focus(); page.current?.scrollTo?.(0, 0);
+      // Opened from a card's Message / Enquire button: go straight to the enquiry form.
+      const jump = toContact ? setTimeout(() => document.getElementById('dh-lp-contact')?.scrollIntoView({ block: 'start' }), 60) : 0;
       const key = e => { if (e.key === 'Escape') onClose(); };
       document.addEventListener('keydown', key); document.body.style.overflow = 'hidden'; document.body.classList.add('dh-lp-open');
-      return () => { document.removeEventListener('keydown', key); document.body.style.overflow = ''; document.body.classList.remove('dh-lp-open'); previous?.focus?.(); };
+      return () => { clearTimeout(jump); document.removeEventListener('keydown', key); document.body.style.overflow = ''; document.body.classList.remove('dh-lp-open'); previous?.focus?.(); };
     }, [l.reference]);
 
     const share = async () => {
@@ -312,11 +341,15 @@ export function createListingPage(React, d) {
 
             h('section', { className: 'dh-lp-section' },
               h('h2', null, 'Facts & features'),
-              h('div', { className: 'dh-lp-groups' }, factGroups(l, d.CATEGORY).map(([title, rows]) => h('div', { key: title, className: 'dh-lp-group' },
-                h('h3', null, title),
-                h('dl', null, rows.flatMap(([k, v]) => [h('dt', { key: k + 't' }, k), h('dd', { key: k + 'd' }, v)]))))),
-              Array.isArray(l.features) && l.features.length > 0 && h('div', { className: 'dh-lp-group dh-lp-features' },
-                h('h3', null, 'Features'), h('ul', { className: 'dh-lp-tags' }, l.features.map(f => h('li', { key: f }, f))))),
+              h('div', { className: 'dh-lp-groups' }, factGroups(l, d.CATEGORY).map(([title, rows]) => {
+                // Interior and Property rows carry an icon before the label; the terms groups are plain words and money.
+                const icons = title === 'Interior' || title === 'Property';
+                return h('div', { key: title, className: 'dh-lp-group' },
+                  h('h3', null, title),
+                  h('dl', null, rows.flatMap(([k, v]) => [h('dt', { key: k + 't' }, icons && factIcon(h, rowIconName(k)), k), h('dd', { key: k + 'd' }, v)])));
+              })),
+              chipGroups(l).map(([title, items]) => h('div', { key: title, className: 'dh-lp-group dh-lp-features' },
+                h('h3', null, title), h('ul', { className: 'dh-lp-tags' }, items.map(f => h('li', { key: f }, itemIconName(f) && factIcon(h, itemIconName(f)), f)))))),
 
             plan && h('section', { className: 'dh-lp-section' },
               h('h2', null, 'Floor plan'),
@@ -354,10 +387,19 @@ export function createListingPage(React, d) {
                 h('img', { src: d.safeImage(o.photos[0] && o.photos[0].url), alt: '', loading: 'lazy' }),
                 h('strong', null, d.ownerPriceText(o)), h('span', null, d.ownerFacts(o).join(' · ')), h('span', null, titleCase(d.ownerPlace(o))))))))),
 
-          h('aside', { className: 'dh-lp-aside' }, h(ContactCard, { listing: l })))),
-      h('div', { className: 'dh-lp-mobilebar' },
-        h('span', null, h('strong', null, d.ownerPriceText(l))),
-        h('a', { className: 'dh-button', href: '#dh-lp-contact', onClick: e => { e.preventDefault(); document.getElementById('dh-lp-contact')?.scrollIntoView({ behavior: 'smooth' }); } }, agent ? 'Contact agent' : 'Enquire')),
+          h('aside', { className: 'dh-lp-aside' }, h(ContactCard, { listing: l, ways })))),
+      // Phone bar, always on screen: Call and WhatsApp when there are numbers, and Message / Enquire (the enquiry form).
+      // Without numbers it shows who answers (agent) or the price (owner) beside the form button.
+      h('div', { className: 'dh-lp-mobilebar' + (ways.chat || ways.call ? ' has-ways' : '') },
+        (ways.chat || ways.call) ? null : agent ? h('span', { className: 'dh-lp-mb-who' },
+          h('span', { className: 'dh-lp-mb-avatar', 'aria-hidden': 'true' }, who && d.safeImage(who.logo) ? h('img', { src: who.logo, alt: '' })
+            : String(whoName).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('')),
+          h('span', null, h('strong', null, whoName), h('small', null, d.ownerPriceText(l))))
+          : h('span', null, h('strong', null, d.ownerPriceText(l))),
+        h('span', { className: 'dh-lp-mb-actions' },
+          ways.call && h('a', { className: 'dh-button dh-call-button', href: ways.call, 'aria-label': `Call ${ways.name}` }, icon('call'), 'Call'),
+          ways.chat && h('a', { className: 'dh-button dh-wa-button', href: ways.chat, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `WhatsApp ${ways.name}` }, icon('wa'), 'WhatsApp'),
+          h('a', { className: 'dh-button dh-enquiry-button', href: '#dh-lp-contact', onClick: e => { e.preventDefault(); document.getElementById('dh-lp-contact')?.scrollIntoView({ behavior: 'smooth' }); } }, agent ? 'Message' : 'Enquire'))),
       lightbox >= 0 && h(Lightbox, { photos: gallery, start: lightbox, title: l.title, onClose: () => setLightbox(-1) }));
   };
 }

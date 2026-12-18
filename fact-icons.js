@@ -1,0 +1,48 @@
+// Line icons for the listing page's facts, building facilities, features and included bills (approved list, 19 Dec 2026).
+// Drawn here so they always load; 24×24, navy stroke via currentColor. Decorative only: the word beside each says what it is.
+const P = {
+  waves: 'M2 8c2 0 2-1.5 4-1.5S8 8 10 8s2-1.5 4-1.5S16 8 18 8s2-1.5 4-1.5M2 13c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5M2 18c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5',
+  dumbbell: 'M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12',
+  sofa: 'M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3M2 13a2 2 0 0 1 4 0v2h12v-2a2 2 0 0 1 4 0v4H2zM5 17v2M19 17v2',
+  swing: 'M3 21L7 3h10l4 18M9.5 3v10M14.5 3v10M8 13h8',
+  car: 'M5 16v-5l2-5h10l2 5v5M3 16h18v2H3zM7 18v2M17 18v2M5 11h14M7.5 13.5h.01M16.5 13.5h.01',
+  shield: 'M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z',
+  battery: 'M3 8h15v8H3zM21 11v2M6 11v2M9 11v2',
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  snowflake: 'M12 2v20M4 7l16 10M20 7L4 17M9 4l3 2 3-2M9 20l3-2 3 2',
+  drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
+  lift: 'M4 3h16v18H4zM9 10l3-3 3 3M9 14l3 3 3-3',
+  wheelchair: 'M11 3.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM11 8v5h5l2 5M11 10.5h4M8 10.5A5 5 0 1 0 15.5 17',
+  wifi: 'M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01',
+  bed: 'M3 19V6M3 14h18M21 19v-5a3 3 0 0 0-3-3h-8v3M6.5 11.5h.01',
+  bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
+  flame: 'M12 22a6 6 0 0 0 6-6c0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-3-2 2-3 4-3 7a6 6 0 0 0 6 6z',
+  sparkles: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
+  bath: 'M4 12h17v3a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM6 12V5a2 2 0 0 1 3.5-1.3M7 19l-1 2M17 19l1 2',
+  ruler: 'M4 4h16v16H4zM4 9h3M4 14h3M9 4v3M14 4v3',
+  map: 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14',
+  armchair: 'M6 10V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3M4 12a2 2 0 0 1 4 0v2h8v-2a2 2 0 0 1 4 0v5H4zM6 17v2M18 17v2',
+  balcony: 'M7 3h10v9H7zM12 3v9M3 13h18M5 13v8M9.5 13v8M14.5 13v8M19 13v8M3 21h18',
+  eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.8l6.1-.9z',
+  building: 'M5 21V4h10v17M15 9h4v12M3 21h18M8 7h1M11 7h1M8 11h1M11 11h1M8 15h1M11 15h1',
+  layers: 'M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5',
+  tree: 'M12 22v-6M12 3a5 5 0 0 0-5 5 4 4 0 0 0-1 7.5h12A4 4 0 0 0 17 8a5 5 0 0 0-5-5z',
+};
+const key = text => String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** Fact row label → icon. */
+const ROWS = { bedrooms: 'bed', bathrooms: 'bath', 'floor area': 'ruler', 'land area': 'map', furnishing: 'armchair', balcony: 'balcony',
+  view: 'eye', condition: 'star', type: 'building', floor: 'layers', parking: 'car', garden: 'tree', 'private pool': 'waves' };
+/** Facility, feature and included-bill words → icon (matched without case or punctuation). */
+const ITEMS = { 'shared pool': 'waves', gym: 'dumbbell', 'residents lounge': 'sofa', 'children s play area': 'swing', 'childrens play area': 'swing',
+  'visitor parking': 'car', '24 hour security': 'shield', 'backup power': 'battery', 'solar power': 'sun', 'air conditioning': 'snowflake',
+  'hot water': 'drop', 'lift access': 'lift', 'wheelchair access': 'wheelchair', 'internet connection': 'wifi', 'servant maid room': 'bed',
+  water: 'drop', electricity: 'bolt', internet: 'wifi', gas: 'flame', cleaning: 'sparkles' };
+export const rowIconName = label => ROWS[key(label)] || '';
+export const itemIconName = word => ITEMS[key(word)] || '';
+/** The icon as a React element, or a blank of the same size when there is none (keeps the words lined up). */
+export function factIcon(h, name) {
+  if (!P[name]) return h('span', { className: 'dh-fact-icon is-blank', 'aria-hidden': 'true' });
+  return h('svg', { className: 'dh-fact-icon', viewBox: '0 0 24 24', width: 18, height: 18, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8,
+    strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', focusable: 'false' }, h('path', { d: P[name] }));
+}

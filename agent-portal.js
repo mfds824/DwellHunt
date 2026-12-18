@@ -352,7 +352,8 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
   const AGENT_LANGUAGES = ['English', 'Sinhala', 'Tamil', 'Hindi', 'Mandarin', 'Arabic', 'Russian', 'German', 'French', 'Japanese'];
   function ProfileEditor({ session, profile, pending, onSaved }) {
     const [f, setF] = React.useState({ bio: profile.bio || '', areas: (profile.areas || []).join(', '), logo: profile.logo || '',
-      videoViewings: profile.videoViewings === true, showWhatsApp: profile.showWhatsApp === true, languages: Array.isArray(profile.languages) ? profile.languages : [] });
+      videoViewings: profile.videoViewings === true, showWhatsApp: profile.showWhatsApp === true,
+      callOther: !!profile.callPhone, callPhone: profile.callPhone ? '+' + profile.callPhone : '', languages: Array.isArray(profile.languages) ? profile.languages : [] });
     const toggleLanguage = l => setF(o => ({ ...o, languages: o.languages.includes(l) ? o.languages.filter(x => x !== l) : [...o.languages, l] }));
     const [state, setState] = React.useState({ busy: false, message: '', ok: false });
     const pick = React.useRef(null);
@@ -368,9 +369,9 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       e.preventDefault(); setState({ busy: true, message: '', ok: false });
       try {
         await agentCall('profile', { session: session.session, bio: f.bio, areas: f.areas.split(',').map(x => x.trim()).filter(Boolean), logo: f.logo,
-          videoViewings: f.videoViewings, showWhatsApp: f.showWhatsApp, languages: f.languages });
+          videoViewings: f.videoViewings, showWhatsApp: f.showWhatsApp, callPhone: f.showWhatsApp && f.callOther ? f.callPhone : '', languages: f.languages });
         setState({ busy: false, message: 'Profile saved. Buyers can see it now.', ok: true }); onSaved();
-      } catch (error) { setState({ busy: false, message: error.message, ok: false }); }
+      } catch (error) { setState({ busy: false, message: (error.fields || []).includes('callPhone') ? 'Please check the number for calls, for example +94 11 234 5678.' : error.message, ok: false }); }
     };
     return h('form', { id: 'dh-agent-profile', className: 'dh-agent-panel', onSubmit: save },
       h('div', { className: 'dh-agent-panel-head' }, h('h2', { className: 'dh-agent-h2' }, pending ? 'Your profile (not public yet)' : 'Your public profile'),
@@ -393,7 +394,14 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       state.message && h('p', { role: 'status', className: state.ok ? 'dh-agent-notice' : 'dh-agent-error' }, state.message),
       h('label', { className: 'dh-agent-check' },
         h('input', { type: 'checkbox', checked: f.showWhatsApp, onChange: e => setF(o => ({ ...o, showWhatsApp: e.target.checked })) }),
-        h('span', null, h('strong', null, 'Show my WhatsApp on my listings'), h('span', { className: 'dh-agent-check-note' }, 'After a buyer sends an enquiry, they can also chat with you on your application phone number. That number becomes visible to the public.'))),
+        h('span', null, h('strong', null, 'Let buyers WhatsApp or call me from my listings'), h('span', { className: 'dh-agent-check-note' }, 'Your listings show WhatsApp and Call buttons next to the enquiry form. The numbers become visible to the public. Chats and calls are not saved in Your leads; enquiries sent through the form are.'))),
+      f.showWhatsApp && h('fieldset', { className: 'dh-agent-field dh-agent-choices' }, h('legend', null, 'Which number should buyers use?'),
+        h('label', { className: 'dh-agent-check' }, h('input', { type: 'radio', name: 'dh-agent-call', checked: !f.callOther, onChange: () => setF(o => ({ ...o, callOther: false })) }),
+          h('span', null, `Use ${a.phone || 'my application number'} for WhatsApp and calls`)),
+        h('label', { className: 'dh-agent-check' }, h('input', { type: 'radio', name: 'dh-agent-call', checked: f.callOther, onChange: () => setF(o => ({ ...o, callOther: true })) }),
+          h('span', null, 'WhatsApp on that number, calls on a different number')),
+        f.callOther && h('div', { className: 'dh-agent-field' }, h('label', { htmlFor: 'dh-agent-call-phone' }, 'Number for calls'),
+          h('input', { id: 'dh-agent-call-phone', type: 'tel', autoComplete: 'tel', value: f.callPhone, placeholder: '+94 11 234 5678', onChange: e => setF(o => ({ ...o, callPhone: e.target.value })) }))),
       h('button', { type: 'submit', className: primary, disabled: state.busy }, state.busy ? 'Saving…' : 'Save profile'));
   }
 

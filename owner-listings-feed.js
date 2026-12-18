@@ -1,11 +1,12 @@
 // Verified owner and agent listings on the homepage. Data comes from the Worker's read-only feed; contact always goes through DwellHunt.
 // Agent listings (listedBy "agent") get an enquiry form: the lead is saved and scored by DwellHunt and emailed to the agent.
 import { verifiedBadge, checkMark } from './verified-badge.js?v=20261126-sp3';
-import { loadAgent, initials } from './agent-profiles.js?v=20261219-w1';
+import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261219-w1';
 import { placeLine } from './place-line.js?v=20261218-n1';
-import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261219-w1";
+import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261219-w5";
 import { createCountryCodePicker } from "./country-code-picker.js?v=20261123-cc1";
-const WHATSAPP = 'https://wa.me/94770153678?text=';
+const DWELLHUNT_PHONE = '94770153678';
+const WHATSAPP = 'https://wa.me/' + DWELLHUNT_PHONE + '?text=';
 const CATEGORY = { house: 'House', annex: 'Annex', room: 'Room', apartment: 'Apartment', villa: 'Villa', commercial: 'Commercial space', land: 'Land' };
 const safeImage = url => typeof url === 'string' && /^https:\/\/res\.cloudinary\.com\//.test(url) ? url : '';
 const number = value => Number(value).toLocaleString('en-US');
@@ -42,8 +43,14 @@ export function cleanFeed(body) {
 }
 export const isAgentListing = l => !!l && l.listedBy === 'agent';
 export function listerLabel(l) { return `Listed by ${(l.contact && l.contact.displayName) || 'Private owner'} · ✓ Verified ${isAgentListing(l) ? 'agent' : 'owner'}`; }
-/** Owner rentals get the enquiry form too; DwellHunt screens each enquiry and forwards it to the owner. */
-export const hasEnquiryForm = l => isAgentListing(l) || (!!l && l.purpose !== 'buy');
+/** Every listing has the enquiry form. Owner listings: DwellHunt screens each enquiry and forwards it to the owner;
+ * where the owner offers video viewings, the form shows the owner's free times first. */
+export const hasEnquiryForm = l => !!l;
+/** The main button on a homepage card. Agent listings name the agent once their public profile has loaded. */
+export function cardAction(l, agent) {
+  if (isAgentListing(l)) { const first = agent && agent.name ? String(agent.name).trim().split(/\s+/)[0] : ''; return first ? `Message ${first}` : 'Message agent'; }
+  return l.purpose === 'buy' && l.videoViewing === true ? 'Enquire or book a video viewing' : 'Enquire';
+}
 /** The lead the listing enquiry form sends (same shape as the property-page enquiry form). A chosen date makes it a viewing request;
  * a video choice (only on listings whose owner offers video viewings) makes it a video viewing request. */
 export function agentEnquiryPayload(l, f, at = new Date()) {
@@ -211,12 +218,12 @@ export function createOwnerFeed(React) {
       ? `https://wa.me/${person.whatsapp}?text=${encodeURIComponent(`Hello ${first}, I sent an enquiry on DwellHunt about "${l.title}" (ref ${l.reference}).`)}` : '';
     const agentCard = !owner && person && h('div', { className: 'dh-agent-card-mini' },
       h('span', { className: 'dh-agent-card-photo', 'aria-hidden': 'true' }, /^https:\/\/res\.cloudinary\.com\//.test(person.logo || '') ? h('img', { src: person.logo, alt: '' }) : initials(personName)),
-      h('span', null, h('strong', null, personName), h('small', null, person.agency || agency),
+      h('span', null, h('strong', null, personName), h('small', null, (person.agency || agency) && (person.agency || agency) !== personName ? `Agent at ${person.agency || agency}` : 'Independent agent'),
         h('button', { type: 'button', className: 'dh-ap-link', onClick: () => { location.hash = 'agent=' + l.agentId; } }, 'View profile')));
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
     const video = owner && l.videoViewing === true;
     const [f, setF] = React.useState({ name: '', email: '', phone: '', date: '', viewing: video ? 'video' : 'in-person', consent: false, marketing: false,
-      message: owner ? `Hello, I'm interested in renting "${l.title}". Is it still available?` : `Hello, I'm interested in "${l.title}". Please send me more details.` });
+      message: owner && l.purpose !== 'buy' ? `Hello, I'm interested in renting "${l.title}". Is it still available?` : `Hello, I'm interested in "${l.title}". Please send me more details.` });
     const [state, setState] = React.useState({ phase: 'idle', message: '' });
     const honeypot = React.useRef(null);
     // A listing with video viewings shows the owner's free times first; "Ask a question instead" and "None of these times work?"
@@ -252,7 +259,7 @@ export function createOwnerFeed(React) {
     return h('form', { className: 'dh-ol-enquiry', onSubmit: submit, noValidate: true, 'aria-labelledby': 'dh-ol-enquiry-title' },
       video && times.slots.length > 0 && h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: () => setPickTimes(true) }, '← Book a video viewing instead'),
       agentCard,
-      h('h3', { id: 'dh-ol-enquiry-title' }, owner ? 'Send an enquiry about this home' : `Send an enquiry to ${agency}`),
+      h('h3', { id: 'dh-ol-enquiry-title' }, owner ? 'Send an enquiry about this home' : `Send an enquiry to ${person && person.name ? person.name : agency}`),
       h('div', { className: 'dh-ol-enquiry-row' },
         h('label', null, 'Your name', h('input', { value: f.name, onChange: set('name'), autoComplete: 'name', required: true })),
         h('label', null, 'Email', h('input', { type: 'email', value: f.email, onChange: set('email'), autoComplete: 'email', required: true }))),
@@ -269,21 +276,36 @@ export function createOwnerFeed(React) {
       h('p', { className: 'dh-ol-enquiry-note' }, 'You can withdraw consent at any time. ', h('a', { href: './privacy.html', target: '_blank', rel: 'noopener' }, 'Privacy policy')),
       h('div', { className: 'dh-hp', 'aria-hidden': 'true' }, h('label', null, 'Leave empty', h('input', { ref: honeypot, type: 'text', tabIndex: -1, autoComplete: 'off', defaultValue: '' }))),
       state.message && h('p', { className: 'dh-ol-enquiry-error', role: 'alert' }, state.message),
-      h('button', { type: 'submit', className: 'dh-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : 'Send enquiry'),
-      chat && h('p', { className: 'dh-ol-enquiry-note' }, `After you send, you can WhatsApp ${first} directly.`));
+      h('button', { type: 'submit', className: 'dh-button dh-enquiry-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : 'Send enquiry'));
   }
   const useSlots = reference => useOwnerSlots(React, reference);
-  const ListingPage = createListingPage(React, { AgentEnquiry, VideoBooking, useSlots, hasEnquiryForm, CATEGORY, safeImage, ownerPriceText, ownerPlace, ownerFacts, ownerEnquiryUrl, isAgentListing });
+  const ListingPage = createListingPage(React, { AgentEnquiry, VideoBooking, useSlots, hasEnquiryForm, loadAgent, dwellhuntPhone: DWELLHUNT_PHONE, CATEGORY, safeImage, ownerPriceText, ownerPlace, ownerFacts, ownerEnquiryUrl, isAgentListing });
 
   return function OwnerFeed() {
     const [listings, setListings] = React.useState([]);
     const [open, setOpen] = React.useState(() => referenceFromHash(location.hash));
+    const [toContact, setToContact] = React.useState(false);
+    // Public agent profiles (one request, shared with the "Verified agents" strip) give each agent card a photo and name.
+    const [agents, setAgents] = React.useState({});
     React.useEffect(() => { let live = true; loadFeed().then(list => { if (live) setListings(list); }); return () => { live = false; }; }, []);
+    React.useEffect(() => { let live = true; loadAgents().then(list => { if (live) setAgents(Object.fromEntries(list.map(a => [a.id, a]))); }); return () => { live = false; }; }, []);
     React.useEffect(() => {
       const sync = () => setOpen(referenceFromHash(location.hash));
       window.addEventListener('hashchange', sync); return () => window.removeEventListener('hashchange', sync);
     }, []);
-    const show = reference => { history.replaceState(null, '', reference ? '#owner-listing=' + reference : location.pathname + location.search); setOpen(reference); };
+    const show = (reference, contact = false) => { history.replaceState(null, '', reference ? '#owner-listing=' + reference : location.pathname + location.search); setToContact(contact); setOpen(reference); };
+    const agentOf = l => isAgentListing(l) && l.agentId ? agents[l.agentId] || null : null;
+    const lister = l => {
+      const a = agentOf(l), agent = isAgentListing(l) && l.agentId;
+      const name = (a && a.name) || (l.contact && l.contact.displayName) || (agent ? 'Verified agent' : 'Private owner');
+      return h('div', { className: 'dh-card-lister' },
+        h('span', { className: 'dh-card-avatar' + (agent ? '' : ' is-owner'), 'aria-hidden': 'true' },
+          a && safeImage(a.logo) ? h('img', { src: a.logo, alt: '', loading: 'lazy' }) : initials(name)),
+        agent ? h('span', null,
+          h('button', { type: 'button', className: 'dh-ap-link', onClick: () => { location.hash = 'agent=' + l.agentId; } }, name),
+          h('small', null, a && a.agency && a.agency !== name ? `Agent at ${a.agency} · ` : '', verifiedBadge(h, 'sm'), ' ', checkMark(h, l)))
+          : h('span', null, h('strong', null, name), h('small', null, '✓ Verified owner')));
+    };
     const current = open && listings.find(l => l.reference === open);
     if (!listings.length) return null;
     const anyAgent = listings.some(isAgentListing);
@@ -302,15 +324,11 @@ export function createOwnerFeed(React) {
           l.purpose === 'buy' && (l.currency || 'LKR') === 'LKR' && Number(l.price) > 0 &&
             h('p', { className: 'dh-monthly-estimate' }, `≈ LKR ${Math.round(monthlyPayment(Number(l.price) * 0.8, 12, 20)).toLocaleString('en-US')} / month with a home loan`),
           ownerFacts(l).length > 0 && h('p', null, ownerFacts(l).join(' · ')),
-          isAgentListing(l) && l.agentId
-            ? h('p', { className: 'dh-agency' }, 'Listed by ', h('button', { type: 'button', className: 'dh-ap-link', onClick: () => { location.hash = 'agent=' + l.agentId; } },
-                (l.contact && l.contact.displayName) || 'a verified agent'), ' ', verifiedBadge(h, 'sm'), ' ', checkMark(h, l))
-            : h('p', { className: 'dh-agency' }, listerLabel(l)),
+          lister(l),
           h('div', { className: 'dh-card-actions' },
-            h('button', { type: 'button', className: 'dh-text-button', onClick: () => show(l.reference) }, 'View details'),
-            hasEnquiryForm(l) ? h('button', { type: 'button', className: 'dh-text-button', onClick: () => show(l.reference) }, 'Enquire')
-              : h('a', { className: 'dh-text-button', href: ownerEnquiryUrl(l), target: '_blank', rel: 'noopener noreferrer' }, 'Enquire')))))),
-      current && h(ListingPage, { listing: current, others: listings.filter(o => o.reference !== current.reference), onClose: () => show(''), onOpen: show }),
+            h('button', { type: 'button', className: 'dh-button dh-card-cta', onClick: () => show(l.reference, true) }, cardAction(l, agentOf(l))),
+            h('button', { type: 'button', className: 'dh-text-button', onClick: () => show(l.reference) }, 'View details')))))),
+      current && h(ListingPage, { listing: current, agentInfo: agentOf(current), toContact, others: listings.filter(o => o.reference !== current.reference), onClose: () => show(''), onOpen: show }),
       open && !current && h('p', { className: 'dh-results-note', role: 'status' }, 'That listing is no longer available. Browse the other owner listings above.'));
   };
 }

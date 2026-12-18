@@ -149,3 +149,44 @@
 .dh-lp-kinds { display: inline-flex; border: 1px solid #d6e0ec; border-radius: 999px; overflow: hidden; background: #fff; margin-bottom: 10px; }
 .dh-lp-kinds button { border: 0; background: none; padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 700; color: #0b2a4a; cursor: pointer; }
 .dh-lp-kinds button.is-on { background: #0b2a4a; color: #fff; }
+/* Phone bar on agent listings: photo and name, then WhatsApp (when the agent allows it) and Message (19 Dec 2026). */
+.dh-lp-mb-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.dh-lp-mb-who > span:last-child { display: grid; min-width: 0; }
+.dh-lp-mb-who strong { font-size: 14px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dh-lp-mb-who small { font-size: 12px; color: #5a6673; white-space: nowrap; }
+.dh-lp-mb-avatar { width: 38px; height: 38px; border-radius: 50%; overflow: hidden; flex: none; display: flex; align-items: center; justify-content: center; background: #dce9fa; color: #0b2a4a; font-size: 13px; font-weight: 800; }
+.dh-lp-mb-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.dh-lp-mb-actions { display: flex; gap: 8px; flex: none; }
+.dh-lp-mb-actions .dh-button { padding-left: 14px; padding-right: 14px; }
+/* WhatsApp and Call beside the enquiry form (19 Dec 2026). */
+.dh-lp-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.dh-lp-ways a { justify-content: center; text-align: center; text-decoration: none; }
+/* Contact buttons, strongest to lightest: Call (navy), WhatsApp (white, green), Send enquiry (soft grey-blue). */
+.dh-call-button, .dh-wa-button, .dh-enquiry-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.dh-btn-icon { flex: none; }
+.dh-call-button { background: #0b2545 !important; color: #fff !important; border: 1.5px solid #0b2545 !important; }
+.dh-call-button:hover { background: #13315c !important; }
+.dh-wa-button { background: #fff !important; color: #0c141e !important; border: 1.5px solid #1fa855 !important; }
+.dh-wa-button .dh-btn-icon { color: #1fa855; }
+.dh-wa-button:hover { background: #effaf3 !important; }
+.dh-enquiry-button { background: #e8eef5 !important; color: #0b2545 !important; border: 1.5px solid #c3d0df !important; box-shadow: none !important; }
+.dh-enquiry-button:hover { background: #dce5ef !important; }
+.dh-lp-ways-or { margin: 2px 0 -4px; text-align: center; font-size: 12px; font-weight: 700; color: #5a6673; text-transform: uppercase; letter-spacing: .06em; }
+@media (max-width: 640px) {
+  .dh-lp-mobilebar.has-ways .dh-lp-mb-actions { flex: 1; }
+  .dh-lp-mobilebar.has-ways .dh-lp-mb-actions .dh-button { flex: 1; justify-content: center; padding-left: 8px; padding-right: 8px; }
+}
+/* Phones: Call and WhatsApp live in the bottom bar only, so the contact card does not repeat them (19 Dec 2026). */
+.dh-lp-ways a { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@media (max-width: 640px) {
+  .dh-lp-contact .dh-lp-ways, .dh-lp-contact .dh-lp-ways-or { display: none; }
+  .dh-lp-mb-actions .dh-button { white-space: nowrap; }
+}
+.dh-lp-ways a { padding-left: 10px !important; padding-right: 10px !important; font-size: 14px; gap: 6px; }
+/* Icons beside fact labels and on facility / feature chips (19 Dec 2026). */
+.dh-fact-icon { width: 18px; height: 18px; flex: none; color: #0b2545; }
+.dh-fact-icon.is-blank { display: inline-block; }
+.dh-lp-group dt { display: flex; align-items: center; gap: 8px; }
+.dh-lp-tags li { display: inline-flex; align-items: center; gap: 6px; }
+.dh-lp-tags .dh-fact-icon { width: 16px; height: 16px; }
+.dh-lp-features + .dh-lp-features { margin-top: 18px; }
