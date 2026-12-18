@@ -1,5 +1,5 @@
 import { SORT_OPTIONS, budgetPresets, budgetValue, budgetError, selectedBudgetPreset, budgetSummary, rentalPeriod, filterHomeListings, sortHomeListings, locationSuggestions, locationQuery, budgetKind, priceForMonthly, monthlyForPrice, comparisonPriceLKR } from "./homepage-search.js?v=20261126-q1";
-import { createOwnerFeed, createSavedButton } from "./owner-listings-feed.js?v=20261219-sv1";
+import { createOwnerFeed, createSavedButton, showListings } from "./owner-listings-feed.js?v=20261219-tb1";
 import { createAgentProfiles } from "./agent-profiles.js?v=20261219-w1";
 import { AgentChip } from "./agent-chip.js?v=20261218-p1";
 // Homepage presentation only. Marketplace state, routes and integrations remain in app.js.
@@ -38,10 +38,12 @@ export function createHomepage(
     const [menuOpen, setMenuOpen] = React.useState(false);
     // The menu bar slides away while scrolling down and comes back on the first scroll up (never while the menu is open).
     const [hidden, setHidden] = React.useState(false);
+    const [scrolled, setScrolled] = React.useState(false);
     React.useEffect(() => {
       let last = window.scrollY;
       const onScroll = () => {
         const y = window.scrollY;
+        setScrolled(y > 8);
         if (y < 120 || y < last - 4) setHidden(false);
         else if (y > last + 4) setHidden(true);
         last = y;
@@ -49,13 +51,11 @@ export function createHomepage(
       window.addEventListener("scroll", onScroll, { passive: true });
       return () => window.removeEventListener("scroll", onScroll);
     }, []);
-    const browse = (purpose) => {
-      store.setFilters({ ...defaults, purpose, category: "apartment" });
-      go(store, "search");
-    };
+    // Buy and Rent open the real owner and agent listings, filtered (top-bar review, 19 Dec 2026).
+    const browse = (purpose) => showListings(purpose);
     return h(
       "header",
-      { className: "dh-home-header" + (hidden && !menuOpen ? " dh-header-hidden" : ""), onFocus: () => setHidden(false) },
+      { className: "dh-home-header dh-topbar" + (scrolled ? " is-scrolled" : "") + (menuOpen ? " is-menu-open" : "") + (hidden && !menuOpen ? " dh-header-hidden" : ""), onFocus: () => setHidden(false) },
       h(
         "a",
         {
@@ -67,12 +67,9 @@ export function createHomepage(
       ),
       h(AgentChip, { react: React }),
       h(SavedButton),
-      button(
-        menuOpen ? "Close menu" : "Menu",
-        () => setMenuOpen((open) => !open),
-        "dh-menu-button",
-        { "aria-expanded": menuOpen, "aria-controls": "dh-home-navigation" },
-      ),
+      h("button", { type: "button", className: "dh-menu-button", onClick: () => setMenuOpen((open) => !open),
+        "aria-expanded": menuOpen, "aria-controls": "dh-home-navigation", "aria-label": menuOpen ? "Close menu" : "Open menu" },
+        h("span", { className: "dh-menu-icon" + (menuOpen ? " is-open" : ""), "aria-hidden": "true" }, h("i"), h("i"), h("i"))),
       h(
         "nav",
         {
@@ -88,33 +85,12 @@ export function createHomepage(
         },
         button("Buy", () => browse("buy"), "dh-nav-link"),
         button("Rent", () => browse("rent"), "dh-nav-link"),
-        h(
-          "a",
-          { href: "#dh-listings", className: "dh-nav-link" },
-          "Explore properties",
-        ),
-        button("Agencies & agents", () => go(store, "agencies"), "dh-nav-link"),
+        button("Find an agent", () => go(store, "agencies"), "dh-nav-link"),
         button(agentSignedIn() ? "Agent portal" : "Agent sign in", () => {
           if (!agentSignedIn()) history.replaceState(null, "", "#agents=signin");
           go(store, "dashboard");
         }, "dh-nav-link"),
-        h(
-          "select",
-          {
-            "aria-label": "Display currency",
-            value: store.currency,
-            onChange: (e) => store.setCurrency(e.target.value),
-            className: "dh-currency",
-          },
-          ["LKR", "USD", "AED", "GBP"].map((code) =>
-            h("option", { key: code, value: code }, code),
-          ),
-        ),
-        h(
-          "a",
-          { href: "#dh-journeys", className: "dh-nav-link dh-guide-link" },
-          "How it works",
-        ),
+        h("a", { href: "#dh-journeys", className: "dh-nav-link dh-guide-link dh-menu-only" }, "How it works"),
         button("List a property", () => go(store, "list-property")),
       ),
     );
@@ -396,6 +372,13 @@ export function createHomepage(
             h("p", null, "To connect people with the right homes through accurate listings, thoughtful guidance and seamless property journeys."))))
     );
   }
+  /** Currency for the sample homes (real listings show their own price in LKR). Moved from the top bar. */
+  function FooterCurrency() {
+    const store = useMarketplace();
+    return h("label", { className: "dh-footer-currency" }, "Show sample prices in ",
+      h("select", { "aria-label": "Display currency", value: store.currency, onChange: (e) => store.setCurrency(e.target.value), className: "dh-currency" },
+        ["LKR", "USD", "AED", "GBP"].map((code) => h("option", { key: code, value: code }, code))));
+  }
   function Footer() {
     return h(
       "footer",
@@ -403,7 +386,9 @@ export function createHomepage(
       h("strong", null, "DwellHunt"),
       h("span", null, "A Higher Way Home."),
       h("span", null, "Thoughtful property search for Sri Lanka"),
+      h("a", { href: "#dh-journeys", className: "dh-footer-link" }, "How it works"),
       h("a", { href: "./guides/", className: "dh-footer-link" }, "Renting & buying guides"),
+      h(FooterCurrency),
       h("a", { href: "./privacy.html", className: "dh-footer-link" }, "Privacy Policy"),
       // DwellHunt's own social pages (opened in a new tab).
       h("nav", { className: "dh-footer-social", "aria-label": "DwellHunt on social media" },

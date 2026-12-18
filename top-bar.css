@@ -1,0 +1,51 @@
+/* Top bar (panel review, 19 Dec 2026): slim white bar, frosted on scroll, text links with a champagne underline,
+   one navy button; on phones a ☰ icon opens a sheet with one row per item. Loaded last so it wins over older rules. */
+header.dh-topbar { padding: 12px clamp(16px, 3vw, 48px); gap: 18px; background: #fff; border-bottom: 1px solid #e6ebf1;
+  transition: background .2s ease, box-shadow .2s ease, transform .25s ease; flex-wrap: nowrap; }
+header.dh-topbar.is-scrolled { background: #ffffffd9; -webkit-backdrop-filter: saturate(1.4) blur(12px); backdrop-filter: saturate(1.4) blur(12px); box-shadow: 0 6px 20px #0b25450f; }
+header.dh-topbar #dh-home-navigation { gap: 2px; align-items: center; flex-wrap: nowrap; }
+header.dh-topbar #dh-home-navigation .dh-nav-link { position: relative; border: 0; background: none; border-radius: 0; padding: 10px 12px; font-size: 14px; font-weight: 600; color: #0b2545; }
+header.dh-topbar #dh-home-navigation .dh-nav-link::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 4px; height: 2px; border-radius: 2px; background: #c8a96a; transform: scaleX(0); transition: transform .2s ease; }
+header.dh-topbar #dh-home-navigation .dh-nav-link:hover { background: none; }
+header.dh-topbar #dh-home-navigation .dh-nav-link:hover::after, header.dh-topbar #dh-home-navigation .dh-nav-link:focus-visible::after { transform: scaleX(1); }
+header.dh-topbar #dh-home-navigation .dh-button { margin-left: 10px; padding: 11px 20px; border-radius: 999px; box-shadow: 0 6px 16px #0b254526; }
+header.dh-topbar .dh-menu-button { width: 44px; height: 44px; min-height: 44px; padding: 0; border: 1px solid #d6e0ec; border-radius: 12px; background: #fff; display: none; place-items: center; }
+.dh-menu-icon { position: relative; width: 20px; height: 14px; display: block; }
+.dh-menu-icon i { position: absolute; left: 0; right: 0; height: 2px; border-radius: 2px; background: #0b2545; transition: transform .2s ease, opacity .2s ease, top .2s ease; }
+.dh-menu-icon i:nth-child(1) { top: 0; } .dh-menu-icon i:nth-child(2) { top: 6px; } .dh-menu-icon i:nth-child(3) { top: 12px; }
+.dh-menu-icon.is-open i:nth-child(1) { top: 6px; transform: rotate(45deg); }
+.dh-menu-icon.is-open i:nth-child(2) { opacity: 0; }
+.dh-menu-icon.is-open i:nth-child(3) { top: 6px; transform: rotate(-45deg); }
+.dh-footer-currency { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.dh-footer-currency .dh-currency { min-height: 36px; padding: 4px 8px; }
+.dh-feed-tabs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dh-feed-tabs .dh-chip[aria-pressed="true"] { background: #0b2545; color: #fff; border-color: #0b2545; }
+@media (min-width: 960px) {
+  header.dh-topbar #dh-home-navigation { display: flex !important; width: auto; padding: 0; }
+  header.dh-topbar .dh-menu-button { display: none !important; }
+  header.dh-topbar .dh-menu-only { display: none !important; }
+  header.dh-topbar .dh-saved-top { order: 3; margin-left: 4px; }
+  header.dh-topbar #dh-home-navigation { order: 2; margin-left: auto; }
+}
+@media (max-width: 959px) {
+  header.dh-topbar { flex-wrap: nowrap; }
+  header.dh-topbar .dh-menu-button { display: grid; }
+  header.dh-topbar .dh-saved-top { margin-left: auto; }
+  header.dh-topbar #dh-home-navigation { display: none; }
+  header.dh-topbar #dh-home-navigation.dh-navigation-open { display: flex; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; align-items: stretch;
+    gap: 0; padding: 8px 16px 18px; background: #fff; border-bottom: 1px solid #e6ebf1; box-shadow: 0 18px 30px #0b25451f; max-height: calc(100vh - 80px); overflow-y: auto; }
+  header.dh-topbar #dh-home-navigation.dh-navigation-open .dh-nav-link { display: flex; justify-content: flex-start; padding: 15px 4px; font-size: 16px; border-bottom: 1px solid #eef2f6; }
+  header.dh-topbar #dh-home-navigation.dh-navigation-open .dh-nav-link::after { display: none; }
+  header.dh-topbar #dh-home-navigation.dh-navigation-open .dh-button { margin: 14px 0 0; width: 100%; padding: 14px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { header.dh-topbar, .dh-menu-icon i, header.dh-topbar #dh-home-navigation .dh-nav-link::after { transition: none; } }
+@media (max-width: 959px) {
+  header.dh-topbar { gap: 10px; }
+  header.dh-topbar .dh-menu-button, header.dh-topbar .dh-saved-top { flex: none; }
+  header.dh-topbar .dh-menu-button { width: 44px; min-width: 44px; }
+  header.dh-topbar .dh-brand { min-width: 0; flex: 0 1 auto; }
+}
+@media (max-width: 400px) {
+  header.dh-topbar { gap: 8px; padding-left: 12px; padding-right: 12px; }
+  header.dh-topbar .dh-saved-top { padding: 0 9px; }
+}

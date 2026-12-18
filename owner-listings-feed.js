@@ -200,6 +200,16 @@ export const toggleSavedListing = (list, reference) => list.includes(reference) 
 /** One saved list shared by the top-bar heart and the listing cards: changes are announced with a window event. */
 const SAVED_EVENT = 'dh-saved-listings';
 export const OPEN_SAVED_EVENT = 'dh-open-saved';
+/** Buy / Rent in the top bar: filter the real listings and scroll to them. */
+const PURPOSE_EVENT = 'dh-listings-purpose';
+let pendingPurpose = '';
+export function showListings(purpose) {
+  pendingPurpose = purpose === 'buy' || purpose === 'rent' ? purpose : '';
+  window.dispatchEvent(new Event(PURPOSE_EVENT));
+  const go = () => { const el = document.getElementById('dh-owner-listings'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return !!el; };
+  if (!go()) setTimeout(go, 600);
+}
+export const listingsFor = (list, purpose) => purpose ? list.filter(l => l.purpose === purpose) : list;
 function readSaved() { try { return loadSavedListings(localStorage); } catch { return []; } }
 function writeSaved(list) {
   try { localStorage.setItem(SAVED_LISTINGS_KEY, JSON.stringify(list)); } catch { /* private mode: saved for this visit only */ }
@@ -355,6 +365,8 @@ export function createOwnerFeed(React) {
     const [saved, setSaved] = useSavedListings(React);
     const [savedOnly, setSavedOnly] = React.useState(false);
     const [panel, setPanel] = React.useState(false);
+    const [purpose, setPurpose] = React.useState(pendingPurpose);
+    React.useEffect(() => { const pick = () => { setPurpose(pendingPurpose); setSavedOnly(false); }; window.addEventListener(PURPOSE_EVENT, pick); return () => window.removeEventListener(PURPOSE_EVENT, pick); }, []);
     React.useEffect(() => { const openPanel = () => setPanel(true); window.addEventListener(OPEN_SAVED_EVENT, openPanel); return () => window.removeEventListener(OPEN_SAVED_EVENT, openPanel); }, []);
     // Listings that have ended drop out of the saved list once the live feed has loaded.
     React.useEffect(() => { if (listings.length && saved.some(ref => !listings.some(l => l.reference === ref))) setSaved(saved.filter(ref => listings.some(l => l.reference === ref))); }, [listings, saved]);
@@ -384,7 +396,10 @@ export function createOwnerFeed(React) {
     if (!listings.length) return null;
     const anyAgent = listings.some(isAgentListing);
     const savedHere = listings.filter(l => saved.includes(l.reference));
-    const shown = savedOnly && savedHere.length ? savedHere : listings;
+    const both = listings.some(l => l.purpose === 'buy') && listings.some(l => l.purpose === 'rent');
+    const shown = savedOnly && savedHere.length ? savedHere : listingsFor(listings, both ? purpose : '');
+    const tab = (value, label) => h('button', { type: 'button', className: 'dh-chip', 'aria-pressed': !savedOnly && purpose === value,
+      onClick: () => { setSavedOnly(false); setPurpose(value); } }, label);
     // The panel sits outside the section: the section's entrance animation would otherwise pin the panel inside it.
     const savedPanel = panel && h(SavedPanel, { items: savedHere, onClose: () => setPanel(false), onOpen: ref => { setPanel(false); show(ref); },
       onRemove: ref => setSaved(list => toggleSavedListing(list, ref)) });
@@ -392,8 +407,10 @@ export function createOwnerFeed(React) {
       h('div', { className: 'dh-section-heading' },
         h('div', null, h('p', { className: 'dh-eyebrow' }, anyAgent ? 'Owners and verified agents' : 'Direct from owners'),
           h('h2', { id: 'dh-owner-feed-title' }, anyAgent ? 'Listed by owners and DwellHunt Verified agents.' : 'Listed by owners, verified by DwellHunt.')),
+        h('div', { className: 'dh-feed-tabs', role: 'group', 'aria-label': 'Show' },
+          both && tab('', 'All'), both && tab('buy', 'For sale'), both && tab('rent', 'For rent'),
         savedHere.length > 0 && h('button', { type: 'button', className: 'dh-chip dh-saved-chip', 'aria-pressed': savedOnly && savedHere.length > 0,
-          onClick: () => setSavedOnly(v => !v) }, `♥ Saved (${savedHere.length})`)),
+          onClick: () => setSavedOnly(v => !v) }, `♥ Saved (${savedHere.length})`))),
       h('div', { className: 'dh-property-grid' }, shown.slice(0, 12).map(l => {
         const isSaved = saved.includes(l.reference), video = offersVideo(l), count = l.photos.length;
         return h('article', { key: l.reference, className: 'dh-property' },
