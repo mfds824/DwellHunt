@@ -68,6 +68,17 @@ const sale = d => d.selection.listingPurpose === 'buy';
 const shortStay = d => !sale(d) && d.rentalType === 'short-stay';
 
 /** Figures that are possible but unusual. The owner must confirm them; they never block on their own. */
+/** A floor area that looks too big for the number of bedrooms, usually square metres chosen instead of square feet
+ * (1,500 sqm is about 16,000 sqft). Shown under the field at once, and again with the other figures to confirm. */
+export function floorAreaWarning(d) {
+  if (!rulesFor(d.selection.propertyCategory).floorArea || !number(d.floorArea, 0.01)) return '';
+  const area = Number(d.floorArea), sqm = d.floorUnit === 'sqm', sqft = sqm ? area * 10.764 : area;
+  const beds = integer(d.bedrooms) ? Math.max(1, Number(d.bedrooms)) : 1;
+  if (sqft / beds <= 2_500) return '';
+  const shown = area.toLocaleString('en-US') + (sqm ? ' sqm' : ' sqft');
+  return `${shown} is very large for ${beds} bedroom${beds === 1 ? '' : 's'}` +
+    (sqm ? ` (about ${Math.round(sqft).toLocaleString('en-US')} sqft). Did you mean square feet?` : '. Please check the number.');
+}
 export function unusualFigures(d) {
   const warnings = [], price = Number(d.price), lkr = d.currency === 'LKR', rules = rulesFor(d.selection.propertyCategory);
   if (lkr && number(d.price, 0.01)) {
@@ -87,6 +98,8 @@ export function unusualFigures(d) {
     const sqft = d.floorUnit === 'sqm' ? Number(d.floorArea) * 10.764 : Number(d.floorArea);
     if (sqft < 150) warnings.push('The floor area is under 150 sqft.');
     if (sqft > 50_000) warnings.push('The floor area is over 50,000 sqft.');
+    const size = floorAreaWarning(d);
+    if (size) warnings.push(size);
   }
   if (!sale(d) && !shortStay(d) && integer(d.advanceMonths) && Number(d.advanceMonths) > 12) warnings.push('The advance is more than 12 months.');
   return warnings;

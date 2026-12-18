@@ -1,6 +1,6 @@
 import { OWNER_STEPS, CATEGORY_LABELS, APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_TYPES, TENANT_TYPES, ANNEX_POSITIONS, KITCHEN_TYPES, VIEWS, SALE_SCOPES, rulesFor, createOwnerDraft, validateOwnerStep,
-  validateOwnerDraft, publicOwnerListing, ownerSubmission, unusualFigures, saveOwnerDraft, loadOwnerDraft, OWNER_DRAFT_KEY, combineOwnerPhone,
-  validatePhotoCount, safeUploadUrl, titleProblem } from './owner-listing-model.js?v=20261127-vv1';
+  validateOwnerDraft, publicOwnerListing, ownerSubmission, unusualFigures, floorAreaWarning, saveOwnerDraft, loadOwnerDraft, OWNER_DRAFT_KEY, combineOwnerPhone,
+  validatePhotoCount, safeUploadUrl, titleProblem } from './owner-listing-model.js?v=20261218-q1';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { loadAgent } from './agent-profiles.js?v=20261219-w1';
@@ -292,7 +292,7 @@ export function createOwnerListing(React) {
       () => h(React.Fragment, null, grid(
         rules.rooms && field('bedrooms', 'Bedrooms', { type: 'number', min: 0, step: 1 }), rules.rooms && field('bathrooms', 'Bathrooms', { type: 'number', min: 0, step: 1 }),
         rules.roomOnly && field('bathroomType', 'Bathroom', { options: [['attached', 'Attached bathroom'], ['shared', 'Shared bathroom']] }),
-        rules.floorArea && field('floorArea', 'Floor area', { type: 'number', min: 1, step: 'any' }), rules.floorArea && field('floorUnit', 'Unit', { options: [['sqft', 'Square feet'], ['sqm', 'Square metres']] }),
+        rules.floorArea && field('floorArea', 'Floor area', { type: 'number', min: 1, step: 'any', hint: floorAreaWarning(d) ? '⚠ ' + floorAreaWarning(d) : undefined }), rules.floorArea && field('floorUnit', 'Unit', { options: [['sqft', 'Square feet'], ['sqm', 'Square metres']] }),
         rules.land && field('landArea', 'Land area', { type: 'number', min: 0.01, step: 'any' }), rules.land && field('landUnit', 'Unit', { options: [['perches', 'Perches'], ['acres', 'Acres'], ['sqft', 'Square feet'], ['sqm', 'Square metres']] }),
         rules.landOnly && field('landType', 'Land type', { options: LAND_TYPES }), rules.floors && field('floors', 'Number of floors', { type: 'number', min: 1, step: 1 }),
         !rules.landOnly && field('furnishing', 'Furnishing', { options: [['unfurnished', 'Unfurnished'], ['semi-furnished', 'Partly furnished'], ['fully-furnished', 'Fully furnished']] }),

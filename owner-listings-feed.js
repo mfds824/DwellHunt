@@ -1,6 +1,6 @@
 // Verified owner and agent listings on the homepage. Data comes from the Worker's read-only feed; contact always goes through DwellHunt.
 // Agent listings (listedBy "agent") get an enquiry form: the lead is saved and scored by DwellHunt and emailed to the agent.
-import { verifiedBadge, checkMark } from './verified-badge.js?v=20261126-sp3';
+import { isChecked, VERIFIED_MEANING } from './verified-badge.js?v=20261126-sp3';
 import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261219-w1';
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261218-c1";
@@ -281,6 +281,12 @@ export function createOwnerFeed(React) {
   const useSlots = reference => useOwnerSlots(React, reference);
   const ListingPage = createListingPage(React, { AgentEnquiry, VideoBooking, useSlots, hasEnquiryForm, loadAgent, dwellhuntPhone: DWELLHUNT_PHONE, CATEGORY, safeImage, ownerPriceText, ownerPlace, ownerFacts, ownerEnquiryUrl, isAgentListing });
 
+  // One quiet trust line for every card: the same small green ticks for agents and owners (panel review, 18 Dec 2026).
+  const trustLine = items => h('small', { className: 'dh-card-trust' }, items.filter(Boolean).map(([label, title], i) =>
+    h('span', { key: label, title }, (i ? ' · ' : '') + '✓ ' + label)));
+  const HOUSE_ICON = h('svg', { viewBox: '0 0 24 24', width: 20, height: 20, fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round' },
+    h('path', { d: 'M3 11l9-7 9 7' }), h('path', { d: 'M5 10v10h14V10' }), h('path', { d: 'M10 20v-6h4v6' }));
+
   return function OwnerFeed() {
     const [listings, setListings] = React.useState([]);
     const [open, setOpen] = React.useState(() => referenceFromHash(location.hash));
@@ -300,11 +306,12 @@ export function createOwnerFeed(React) {
       const name = (a && a.name) || (l.contact && l.contact.displayName) || (agent ? 'Verified agent' : 'Private owner');
       return h('div', { className: 'dh-card-lister' },
         h('span', { className: 'dh-card-avatar' + (agent ? '' : ' is-owner'), 'aria-hidden': 'true' },
-          a && safeImage(a.logo) ? h('img', { src: a.logo, alt: '', loading: 'lazy' }) : initials(name)),
+          a && safeImage(a.logo) ? h('img', { src: a.logo, alt: '', loading: 'lazy' }) : agent ? initials(name) : HOUSE_ICON),
         agent ? h('span', null,
           h('button', { type: 'button', className: 'dh-ap-link', onClick: () => { location.hash = 'agent=' + l.agentId; } }, name),
-          h('small', null, a && a.agency && a.agency !== name ? `Agent at ${a.agency} · ` : '', verifiedBadge(h, 'sm'), ' ', checkMark(h, l)))
-          : h('span', null, h('strong', null, name), h('small', null, '✓ Verified owner')));
+          a && a.agency && a.agency !== name && h('small', null, `Agent at ${a.agency}`),
+          trustLine([['Verified agent', VERIFIED_MEANING], isChecked(l) && ['Verified property', 'DwellHunt reviewed this listing before it went live.']]))
+          : h('span', null, h('strong', null, name), trustLine([['Verified owner', 'DwellHunt checked this owner and listing before it went live.']])));
     };
     const current = open && listings.find(l => l.reference === open);
     if (!listings.length) return null;
@@ -322,7 +329,8 @@ export function createOwnerFeed(React) {
           h('p', null, ownerPlace(l)),
           h('p', { className: 'dh-price' }, ownerPriceText(l)),
           l.purpose === 'buy' && (l.currency || 'LKR') === 'LKR' && Number(l.price) > 0 &&
-            h('p', { className: 'dh-monthly-estimate' }, `≈ LKR ${Math.round(monthlyPayment(Number(l.price) * 0.8, 12, 20)).toLocaleString('en-US')} / month with a home loan`),
+            h('p', { className: 'dh-monthly-estimate' }, `≈ LKR ${Math.round(monthlyPayment(Number(l.price) * 0.8, 12, 20)).toLocaleString('en-US')} / month with a home loan`,
+              h('small', { className: 'dh-loan-basis' }, 'Based on an 80% loan · 12% · 20 years')),
           ownerFacts(l).length > 0 && h('p', null, ownerFacts(l).join(' · ')),
           lister(l),
           h('div', { className: 'dh-card-actions' },
