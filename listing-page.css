@@ -183,6 +183,8 @@
   .dh-lp-mb-actions .dh-button { white-space: nowrap; }
 }
 .dh-lp-ways a { padding-left: 10px !important; padding-right: 10px !important; font-size: 14px; gap: 6px; }
+/* The sidebar is too narrow for two named buttons side by side: stack them, full width (19 Dec 2026). */
+.dh-lp-contact .dh-lp-ways { grid-template-columns: 1fr; }
 /* Icons beside fact labels and on facility / feature chips (19 Dec 2026). */
 .dh-fact-icon { width: 18px; height: 18px; flex: none; color: #0b2545; }
 .dh-fact-icon.is-blank { display: inline-block; }
