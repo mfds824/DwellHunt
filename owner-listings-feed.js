@@ -47,6 +47,13 @@ export function listerLabel(l) { return `Listed by ${(l.contact && l.contact.dis
  * where the owner offers video viewings, the form shows the owner's free times first. */
 export const hasEnquiryForm = l => !!l;
 /** The main button on a homepage card. Agent listings name the agent once their public profile has loaded. */
+/** Short monthly figure for cards: 1,057,043 → "1.06M", 176,174 → "176K". */
+export function shortLkr(n) {
+  const v = Math.round(Number(n) || 0);
+  if (v >= 1e6) return (Math.round(v / 1e4) / 100).toFixed(2).replace(/\.?0+$/, '') + 'M';
+  if (v >= 1e3) return Math.round(v / 1e3) + 'K';
+  return String(v);
+}
 export function cardAction(l, agent) {
   if (isAgentListing(l)) { const first = agent && agent.name ? String(agent.name).trim().split(/\s+/)[0] : ''; return first ? `Message ${first}` : 'Message agent'; }
   return l.purpose === 'buy' && l.videoViewing === true ? 'Enquire or book a video viewing' : 'Enquire';
@@ -338,8 +345,6 @@ export function createOwnerFeed(React) {
   const ListingPage = createListingPage(React, { AgentEnquiry, VideoBooking, useSlots, hasEnquiryForm, loadAgent, dwellhuntPhone: DWELLHUNT_PHONE, CATEGORY, safeImage, ownerPriceText, ownerPlace, ownerFacts, ownerEnquiryUrl, isAgentListing });
 
   // One quiet trust line for every card: the same small green ticks for agents and owners (panel review, 18 Dec 2026).
-  const trustLine = items => h('small', { className: 'dh-card-trust' }, items.filter(Boolean).map(([label, title], i) =>
-    h('span', { key: label, title }, (i ? ' · ' : '') + '✓ ' + label)));
   const chipSvg = (...paths) => h('svg', { viewBox: '0 0 24 24', width: 14, height: 14, fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' },
     ...paths.map((d, i) => h('path', { key: i, d })));
   const CHIP_ICON = { video: chipSvg('M15 10l5-3v10l-5-3', 'M3 7h12v10H3z'), camera: chipSvg('M4 8h3l2-3h6l2 3h3v11H4z', 'M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z') };
@@ -388,17 +393,17 @@ export function createOwnerFeed(React) {
     }, []);
     const show = (reference, contact = false) => { history.replaceState(null, '', reference ? '#owner-listing=' + reference : location.pathname + location.search); setToContact(contact); setOpen(reference); };
     const agentOf = l => isAgentListing(l) && l.agentId ? agents[l.agentId] || null : null;
+    // One line: small photo or house icon, "Kasun · Parakrama ✓ Verified" or "Private owner ✓ Verified".
     const lister = l => {
       const a = agentOf(l), agent = isAgentListing(l) && l.agentId;
       const name = (a && a.name) || (l.contact && l.contact.displayName) || (agent ? 'Verified agent' : 'Private owner');
-      return h('div', { className: 'dh-card-lister' },
+      const who = agent && a && a.agency && a.agency !== name ? name + ' · ' + a.agency : name;
+      const meaning = agent ? VERIFIED_MEANING + (isChecked(l) ? ' DwellHunt also reviewed this listing before it went live.' : '')
+        : 'DwellHunt checked this owner and listing before it went live.';
+      return h('div', { className: 'dh-card-lister dh-calm-lister' },
         h('span', { className: 'dh-card-avatar' + (agent ? '' : ' is-owner'), 'aria-hidden': 'true' },
           a && safeImage(a.logo) ? h('img', { src: a.logo, alt: '', loading: 'lazy' }) : agent ? initials(name) : HOUSE_ICON),
-        agent ? h('span', null,
-          h('button', { type: 'button', className: 'dh-ap-link', onClick: () => { location.hash = 'agent=' + l.agentId; } }, name),
-          a && a.agency && a.agency !== name && h('small', null, `Agent at ${a.agency}`),
-          trustLine([['Verified agent', VERIFIED_MEANING], isChecked(l) && ['Verified property', 'DwellHunt reviewed this listing before it went live.']]))
-          : h('span', null, h('strong', null, name), trustLine([['Verified owner', 'DwellHunt checked this owner and listing before it went live.']])));
+        h('span', { className: 'dh-calm-who' }, h('span', null, who), h('b', { className: 'dh-card-trust', title: meaning }, '✓ Verified')));
     };
     const current = open && listings.find(l => l.reference === open);
     if (!listings.length) return null;
@@ -433,18 +438,16 @@ export function createOwnerFeed(React) {
           (video || count > 1) && h('div', { className: 'dh-photo-chips' },
             video && h('span', { className: 'dh-photo-chip is-video' }, CHIP_ICON.video, 'Video viewing'),
             count > 1 && h('span', { className: 'dh-photo-chip', 'aria-label': count + ' photos' }, CHIP_ICON.camera, String(count)))),
-        h('div', { className: 'dh-property-body' },
-          h('h3', null, h('button', { type: 'button', className: 'dh-title-link', onClick: () => show(l.reference) }, l.title)),
-          h('p', null, ownerPlace(l)),
+        // Calm card (panel and psychologist review, 19 Dec 2026): price, place, size, who is selling, one quiet link.
+        // The whole card opens the listing; the full title, loan basis and contact buttons are on the listing page.
+        h('div', { className: 'dh-property-body dh-calm-body' },
           h('p', { className: 'dh-price' }, ownerPriceText(l)),
           l.purpose === 'buy' && (l.currency || 'LKR') === 'LKR' && Number(l.price) > 0 &&
-            h('p', { className: 'dh-monthly-estimate' }, `≈ LKR ${Math.round(monthlyPayment(Number(l.price) * 0.8, 12, 20)).toLocaleString('en-US')} / month with a home loan`,
-              h('small', { className: 'dh-loan-basis' }, 'Based on an 80% loan · 12% · 20 years')),
-          ownerFacts(l).length > 0 && h('p', null, ownerFacts(l).join(' · ')),
+            h('p', { className: 'dh-monthly-estimate', title: 'Based on an 80% loan at 12% over 20 years' }, `≈ LKR ${shortLkr(monthlyPayment(Number(l.price) * 0.8, 12, 20))} a month with a loan`),
+          h('h3', { className: 'dh-calm-place', title: l.title }, ownerPlace(l) || l.title),
+          ownerFacts(l).length > 0 && h('p', { className: 'dh-calm-facts' }, ownerFacts(l).join(' · ')),
           lister(l),
-          h('div', { className: 'dh-card-actions' },
-            h('button', { type: 'button', className: 'dh-button dh-card-cta', onClick: () => show(l.reference, true) }, cardAction(l, agentOf(l))),
-            h('button', { type: 'button', className: 'dh-text-button', onClick: () => show(l.reference) }, 'View details'))));
+          h('button', { type: 'button', className: 'dh-calm-open', onClick: () => show(l.reference), 'aria-label': 'View home: ' + l.title }, 'View home →')));
       })),
       current && h(ListingPage, { listing: current, agentInfo: agentOf(current), toContact, others: listings.filter(o => o.reference !== current.reference), onClose: () => show(''), onOpen: show }),
       open && !current && h('p', { className: 'dh-results-note', role: 'status' }, 'That listing is no longer available. Browse the other owner listings above.')));
