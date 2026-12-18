@@ -93,3 +93,27 @@
 .dh-photo-chip.is-video { background: #15803d; }
 .dh-owner-feed .dh-section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .dh-saved-chip[aria-pressed="true"] { background: #0b2545; color: #fff; border-color: #0b2545; }
+/* Saved homes: top-bar heart and panel (panel review, 19 Dec 2026). */
+.dh-saved-top { display: inline-flex; align-items: center; gap: 5px; height: 38px; padding: 0 12px; margin-left: auto; border: 1px solid #f3c7c7; border-radius: 999px; background: #fff5f5; color: #dc2626; font: inherit; font-size: 16px; cursor: pointer; flex: none; }
+.dh-saved-top b { font-size: 13px; color: #0b2545; }
+.dh-saved-top:hover { background: #fee2e2; }
+.dh-saved-top:focus-visible { outline: 3px solid #c8a96a; outline-offset: 2px; }
+.dh-saved-top.is-pop span { animation: dh-heart-pop .45s ease; display: inline-block; }
+@keyframes dh-heart-pop { 0% { transform: scale(1); } 40% { transform: scale(1.45); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .dh-saved-top.is-pop span { animation: none; } }
+.dh-saved-top + .dh-menu-button { margin-left: 0; }
+.dh-saved-backdrop { position: fixed; inset: 0; z-index: 90; background: #0b254566; display: flex; justify-content: flex-end; }
+.dh-saved-panel { width: min(400px, 100vw); height: 100%; overflow-y: auto; background: #fff; padding: 20px; box-shadow: -12px 0 32px #0b254533; display: flex; flex-direction: column; gap: 14px; }
+.dh-saved-head { display: flex; align-items: center; justify-content: space-between; }
+.dh-saved-head h2 { margin: 0; font-size: 22px; color: #0b2545; }
+.dh-saved-close, .dh-saved-remove { width: 36px; height: 36px; border: 1px solid #d6e0ec; border-radius: 50%; background: #fff; color: #3d4d61; cursor: pointer; flex: none; }
+.dh-saved-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.dh-saved-list li { display: flex; align-items: center; gap: 8px; }
+.dh-saved-item { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; padding: 8px; border: 1px solid #e3e9f1; border-radius: 12px; background: #fff; text-align: left; font: inherit; cursor: pointer; }
+.dh-saved-item:hover { border-color: #0b2545; }
+.dh-saved-item img { width: 96px; height: 72px; object-fit: cover; border-radius: 8px; flex: none; }
+.dh-saved-item > span { display: grid; gap: 2px; min-width: 0; }
+.dh-saved-item strong { color: #0b2545; font-size: 15px; }
+.dh-saved-item span span { font-size: 13px; color: #3d4d61; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dh-saved-item small { font-size: 12px; color: #627082; }
+.dh-saved-empty, .dh-saved-note { margin: 0; font-size: 13px; color: #627082; }

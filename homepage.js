@@ -1,5 +1,5 @@
 import { SORT_OPTIONS, budgetPresets, budgetValue, budgetError, selectedBudgetPreset, budgetSummary, rentalPeriod, filterHomeListings, sortHomeListings, locationSuggestions, locationQuery, budgetKind, priceForMonthly, monthlyForPrice, comparisonPriceLKR } from "./homepage-search.js?v=20261126-q1";
-import { createOwnerFeed } from "./owner-listings-feed.js?v=20261218-h1";
+import { createOwnerFeed, createSavedButton } from "./owner-listings-feed.js?v=20261219-sv1";
 import { createAgentProfiles } from "./agent-profiles.js?v=20261219-w1";
 import { AgentChip } from "./agent-chip.js?v=20261218-p1";
 // Homepage presentation only. Marketplace state, routes and integrations remain in app.js.
@@ -16,6 +16,7 @@ export function createHomepage(
 ) {
   const h = React.createElement;
   const OwnerFeed = createOwnerFeed(React);
+  const SavedButton = createSavedButton(React);
   const { AgentStrip, AgentProfileOverlay } = createAgentProfiles(React);
   const labels = {
     apartment: "Apartments & Condominiums",
@@ -65,6 +66,7 @@ export function createHomepage(
         h(OriginalBrand),
       ),
       h(AgentChip, { react: React }),
+      h(SavedButton),
       button(
         menuOpen ? "Close menu" : "Menu",
         () => setMenuOpen((open) => !open),

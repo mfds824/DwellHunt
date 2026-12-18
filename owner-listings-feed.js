@@ -197,6 +197,40 @@ export function loadSavedListings(storage) {
   catch { return []; }
 }
 export const toggleSavedListing = (list, reference) => list.includes(reference) ? list.filter(x => x !== reference) : [...list, reference];
+/** One saved list shared by the top-bar heart and the listing cards: changes are announced with a window event. */
+const SAVED_EVENT = 'dh-saved-listings';
+export const OPEN_SAVED_EVENT = 'dh-open-saved';
+function readSaved() { try { return loadSavedListings(localStorage); } catch { return []; } }
+function writeSaved(list) {
+  try { localStorage.setItem(SAVED_LISTINGS_KEY, JSON.stringify(list)); } catch { /* private mode: saved for this visit only */ }
+  memorySaved = list; window.dispatchEvent(new Event(SAVED_EVENT));
+}
+let memorySaved = null;
+export function useSavedListings(React) {
+  const [saved, setSaved] = React.useState(() => memorySaved || readSaved());
+  React.useEffect(() => {
+    const sync = () => setSaved(memorySaved || readSaved());
+    window.addEventListener(SAVED_EVENT, sync); window.addEventListener('storage', sync);
+    return () => { window.removeEventListener(SAVED_EVENT, sync); window.removeEventListener('storage', sync); };
+  }, []);
+  return [saved, change => writeSaved(typeof change === 'function' ? change(memorySaved || readSaved()) : change)];
+}
+/** The top-bar heart: shown once something is saved; opens the Saved homes panel. */
+export function createSavedButton(React) {
+  const h = React.createElement;
+  return function SavedButton() {
+    const [saved] = useSavedListings(React);
+    const [pop, setPop] = React.useState(false);
+    const count = React.useRef(saved.length);
+    React.useEffect(() => {
+      if (saved.length > count.current) { setPop(true); const t = setTimeout(() => setPop(false), 450); count.current = saved.length; return () => clearTimeout(t); }
+      count.current = saved.length; return undefined;
+    }, [saved.length]);
+    if (!saved.length) return null;
+    return h('button', { type: 'button', className: 'dh-saved-top' + (pop ? ' is-pop' : ''), 'aria-label': `Saved homes (${saved.length})`, title: 'Saved homes',
+      onClick: () => window.dispatchEvent(new Event(OPEN_SAVED_EVENT)) }, h('span', { 'aria-hidden': 'true' }, '♥'), h('b', null, String(saved.length)));
+  };
+}
 /** Same rule as the booking form: video viewings are offered on owner listings that switched them on. */
 export const offersVideo = l => !!l && !isAgentListing(l) && l.videoViewing === true;
 
@@ -294,13 +328,36 @@ export function createOwnerFeed(React) {
   const HOUSE_ICON = h('svg', { viewBox: '0 0 24 24', width: 20, height: 20, fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round' },
     h('path', { d: 'M3 11l9-7 9 7' }), h('path', { d: 'M5 10v10h14V10' }), h('path', { d: 'M10 20v-6h4v6' }));
 
+  /** Saved homes, opened from the top-bar heart. */
+  function SavedPanel({ items, onClose, onOpen, onRemove }) {
+    const closeRef = React.useRef(null);
+    React.useEffect(() => {
+      const back = document.activeElement; closeRef.current && closeRef.current.focus();
+      const esc = e => { if (e.key === 'Escape') onClose(); };
+      document.addEventListener('keydown', esc); return () => { document.removeEventListener('keydown', esc); back && back.focus && back.focus(); };
+    }, []);
+    return h('div', { className: 'dh-saved-backdrop', onClick: e => { if (e.target === e.currentTarget) onClose(); } },
+      h('aside', { className: 'dh-saved-panel', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dh-saved-title' },
+        h('div', { className: 'dh-saved-head' }, h('h2', { id: 'dh-saved-title' }, '♥ Saved homes'),
+          h('button', { type: 'button', className: 'dh-saved-close', ref: closeRef, onClick: onClose, 'aria-label': 'Close saved homes' }, '✕')),
+        items.length ? h('ul', { className: 'dh-saved-list' }, items.map(l => h('li', { key: l.reference },
+          h('button', { type: 'button', className: 'dh-saved-item', onClick: () => onOpen(l.reference) },
+            h('img', { src: safeImage(l.photos[0].url), alt: '', loading: 'lazy', width: 96, height: 72 }),
+            h('span', null, h('strong', null, ownerPriceText(l)), h('span', null, l.title), h('small', null, ownerPlace(l)))),
+          h('button', { type: 'button', className: 'dh-saved-remove', onClick: () => onRemove(l.reference), 'aria-label': 'Remove ' + l.title + ' from saved' }, '✕'))))
+          : h('p', { className: 'dh-saved-empty' }, 'Nothing saved yet. Tap ♡ on any home to keep it here.'),
+        h('p', { className: 'dh-saved-note' }, 'Saved on this phone or computer only.')));
+  }
   return function OwnerFeed() {
     const [listings, setListings] = React.useState([]);
     const [open, setOpen] = React.useState(() => referenceFromHash(location.hash));
     const [toContact, setToContact] = React.useState(false);
-    const [saved, setSaved] = React.useState(() => { try { return loadSavedListings(localStorage); } catch { return []; } });
+    const [saved, setSaved] = useSavedListings(React);
     const [savedOnly, setSavedOnly] = React.useState(false);
-    React.useEffect(() => { try { localStorage.setItem(SAVED_LISTINGS_KEY, JSON.stringify(saved)); } catch { /* private mode: saved for this visit only */ } }, [saved]);
+    const [panel, setPanel] = React.useState(false);
+    React.useEffect(() => { const openPanel = () => setPanel(true); window.addEventListener(OPEN_SAVED_EVENT, openPanel); return () => window.removeEventListener(OPEN_SAVED_EVENT, openPanel); }, []);
+    // Listings that have ended drop out of the saved list once the live feed has loaded.
+    React.useEffect(() => { if (listings.length && saved.some(ref => !listings.some(l => l.reference === ref))) setSaved(saved.filter(ref => listings.some(l => l.reference === ref))); }, [listings, saved]);
     // Public agent profiles (one request, shared with the "Verified agents" strip) give each agent card a photo and name.
     const [agents, setAgents] = React.useState({});
     React.useEffect(() => { let live = true; loadFeed().then(list => { if (live) setListings(list); }); return () => { live = false; }; }, []);
@@ -328,7 +385,10 @@ export function createOwnerFeed(React) {
     const anyAgent = listings.some(isAgentListing);
     const savedHere = listings.filter(l => saved.includes(l.reference));
     const shown = savedOnly && savedHere.length ? savedHere : listings;
-    return h('section', { className: 'dh-section dh-owner-feed', id: 'dh-owner-listings', 'aria-labelledby': 'dh-owner-feed-title' },
+    // The panel sits outside the section: the section's entrance animation would otherwise pin the panel inside it.
+    const savedPanel = panel && h(SavedPanel, { items: savedHere, onClose: () => setPanel(false), onOpen: ref => { setPanel(false); show(ref); },
+      onRemove: ref => setSaved(list => toggleSavedListing(list, ref)) });
+    return h(React.Fragment, null, savedPanel, h('section', { className: 'dh-section dh-owner-feed', id: 'dh-owner-listings', 'aria-labelledby': 'dh-owner-feed-title' },
       h('div', { className: 'dh-section-heading' },
         h('div', null, h('p', { className: 'dh-eyebrow' }, anyAgent ? 'Owners and verified agents' : 'Direct from owners'),
           h('h2', { id: 'dh-owner-feed-title' }, anyAgent ? 'Listed by owners and DwellHunt Verified agents.' : 'Listed by owners, verified by DwellHunt.')),
@@ -362,6 +422,6 @@ export function createOwnerFeed(React) {
             h('button', { type: 'button', className: 'dh-text-button', onClick: () => show(l.reference) }, 'View details'))));
       })),
       current && h(ListingPage, { listing: current, agentInfo: agentOf(current), toContact, others: listings.filter(o => o.reference !== current.reference), onClose: () => show(''), onOpen: show }),
-      open && !current && h('p', { className: 'dh-results-note', role: 'status' }, 'That listing is no longer available. Browse the other owner listings above.'));
+      open && !current && h('p', { className: 'dh-results-note', role: 'status' }, 'That listing is no longer available. Browse the other owner listings above.')));
   };
 }
