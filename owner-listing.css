@@ -103,3 +103,10 @@
 .dh-location-choice span { display: grid; gap: 2px; min-width: 0; }
 .dh-location-choice strong { font-size: 13px; color: #0b2a4a; }
 .dh-location-choice small { font-size: 12px; color: #5a6673; overflow-wrap: anywhere; }
+/* Spelling suggestion under a field (18 Dec 2026). */
+.dh-spell { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border-radius: 10px;
+  background: #fff8e6; border: 1px solid #f3d98b; color: #5c4400; font-size: 13px; line-height: 1.4; }
+.dh-spell strong { color: #3d2e00; }
+.dh-spell s { color: #8a6d1f; }
+.dh-spell-use { border: 1px solid #0b2545; background: #0b2545; color: #fff; border-radius: 999px; padding: 4px 12px; font: inherit; font-weight: 700; cursor: pointer; }
+.dh-spell-keep { border: 0; background: none; padding: 4px 2px; font: inherit; color: #5c4400; text-decoration: underline; cursor: pointer; }

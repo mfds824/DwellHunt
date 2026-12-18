@@ -1,4 +1,4 @@
-import { createOwnerListing, createOwnerStart } from "./owner-listing.js?v=20261218-q1";
+import { createOwnerListing, createOwnerStart } from "./owner-listing.js?v=20261218-s1";
 import { createOwnerDraft } from "./owner-listing-model.js?v=20261218-q1";
 import { createListPropertyPage } from "./agent-portal.js?v=20261218-c1";
 import { createHomepage } from "./homepage.js?v=20261218-q1";

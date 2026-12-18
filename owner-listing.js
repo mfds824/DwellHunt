@@ -3,6 +3,7 @@ import { OWNER_STEPS, CATEGORY_LABELS, APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_T
   validatePhotoCount, safeUploadUrl, titleProblem } from './owner-listing-model.js?v=20261218-q1';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
 import { placeLine } from './place-line.js?v=20261218-n1';
+import { spellingFixes, applySpellingFixes } from './spelling.js?v=20261218-s1';
 import { loadAgent } from './agent-profiles.js?v=20261219-w1';
 import { COLOMBO_AREAS } from './homepage-search.js?v=20261126-q1';
 import { createCountryCodePicker } from './country-code-picker.js?v=20261123-cc1';
@@ -146,10 +147,26 @@ export function createOwnerListing(React) {
       return () => { cancelled = true; try { if (widget.current !== null && window.turnstile) window.turnstile.remove(widget.current); } catch { /* ignore */ } widget.current = null; setToken(''); };
     }, [d.step, send.phase === 'done']);
 
+    // Spelling help on the words buyers read: the browser underlines mistakes, and common property words get a
+    // "Did you mean…?" the lister can accept or dismiss. Nothing changes without a tap.
+    const [keepSpelling, setKeepSpelling] = React.useState([]);
+    const SPELL_KEYS = ['title', 'building', 'description'];
+    const spelling = key => {
+      if (!SPELL_KEYS.includes(key)) return null;
+      const fixes = spellingFixes(d[key]).filter(f => !keepSpelling.includes(f.from));
+      if (!fixes.length) return null;
+      const whole = key !== 'description';
+      return h('div', { className: 'dh-spell', role: 'status' },
+        h('span', null, 'Did you mean ', whole ? h('strong', null, `“${applySpellingFixes(d[key], fixes)}”`)
+          : fixes.map((f, i) => h(React.Fragment, { key: f.from }, i ? ', ' : '', h('s', null, f.from), ' → ', h('strong', null, f.to))), '?'),
+        h('button', { type: 'button', className: 'dh-spell-use', onClick: () => change(key, applySpellingFixes(d[key], fixes)) }, whole ? 'Use this' : 'Fix spelling'),
+        h('button', { type: 'button', className: 'dh-spell-keep', onClick: () => setKeepSpelling(old => [...old, ...fixes.map(f => f.from)]) }, 'Keep as typed'));
+    };
     const field = (key, label, { type = 'text', optional = false, options, hint, action, ...extra } = {}) => {
       const id = `dh-owner-${key}`, error = errors[key];
       const props = { id, name: key, value: d[key], required: !optional, className: control, 'aria-invalid': !!error,
-        'aria-describedby': [hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined, onChange: event => change(key, event.target.value), ...extra };
+        'aria-describedby': [hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined, onChange: event => change(key, event.target.value),
+        ...(SPELL_KEYS.includes(key) ? { spellCheck: true, lang: 'en' } : {}), ...extra };
       const labelText = `${label}${optional ? ' (optional)' : ''}`;
       return h('div', { key, className: 'dh-owner-field' },
         action ? h('div', { className: 'dh-owner-title-heading' }, h('label', { htmlFor: id, className: 'block text-xs font-bold text-stone-700' }, labelText), action)
@@ -164,7 +181,7 @@ export function createOwnerListing(React) {
               change(key, decimal ? text.replace(/(\..*)\./g, '$1') : text);
             } }))(props)
           : h('input', { ...props, type }),
-        hint && h('p', { id: `${id}-hint`, className: 'dh-owner-hint' }, hint), error && h('p', { id: `${id}-error`, className: 'dh-owner-error' }, error));
+        hint && h('p', { id: `${id}-hint`, className: 'dh-owner-hint' }, hint), spelling(key), error && h('p', { id: `${id}-error`, className: 'dh-owner-error' }, error));
     };
     const check = (key, label, hint) => h('div', { key, className: 'dh-owner-field' },
       h('label', { className: 'dh-owner-checkbox' }, h('input', { type: 'checkbox', name: key, checked: !!d[key], onChange: e => change(key, e.target.checked) }), h('span', null, label)),
