@@ -291,9 +291,9 @@ export function createHomepage(
       h("section", { className: "dh-hero", "aria-labelledby": "dh-motto" },
         h("img", {
           className: "dh-hero-photo",
-          src: "./assets/colombo-condo-hero.png",
-          alt: "A golden-hour Colombo condominium interior overlooking the skyline, with a couple and their realtor on the right",
-          fetchPriority: "high", width: 1671, height: 941,
+          src: "./assets/colombo-home-hero.webp",
+          alt: "A happy couple and their agent in a bright Colombo apartment at sunset, looking out at the skyline and the Lotus Tower",
+          fetchPriority: "high", width: 1672, height: 941,
         }),
         h("div", { className: "dh-hero-content" },
           h("h1", { id: "dh-motto" }, "A Higher Way Home."),
