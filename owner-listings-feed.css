@@ -82,3 +82,14 @@
 .dh-card-trust span { white-space: nowrap; }
 .dh-loan-basis { display: block; margin-top: 1px; font-size: 11px; font-weight: 500; color: #6b7785; }
 .dh-card-avatar.is-owner svg { color: #0b2a4a; }
+/* Card photo (panel review, 18 Dec 2026): photo opens the listing; save heart, video chip and photo count. */
+.dh-owner-feed .dh-photo-open { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.dh-owner-feed .dh-photo-open img { width: 100%; height: 100%; object-fit: cover; transition: transform .3s ease; }
+.dh-owner-feed .dh-photo-open:hover img { transform: scale(1.03); }
+.dh-owner-feed .dh-photo-open:focus-visible { outline: 3px solid #c8a96a; outline-offset: -3px; }
+.dh-owner-feed .dh-icon-button[aria-pressed="true"] { background: #fff; color: #dc2626; }
+.dh-photo-chips { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 6px; pointer-events: none; }
+.dh-photo-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 999px; background: #0b2545d9; color: #fff; font-size: 12px; font-weight: 700; line-height: 1; }
+.dh-photo-chip.is-video { background: #15803d; }
+.dh-owner-feed .dh-section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.dh-saved-chip[aria-pressed="true"] { background: #0b2545; color: #fff; border-color: #0b2545; }

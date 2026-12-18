@@ -190,6 +190,16 @@ function loadFeed() {
   return feedPromise;
 }
 
+/** Hearted owner and agent listings, kept on this browser only (the older Explore pages keep their own list). */
+export const SAVED_LISTINGS_KEY = 'dwellhunt_saved_listings';
+export function loadSavedListings(storage) {
+  try { const list = JSON.parse(storage.getItem(SAVED_LISTINGS_KEY) || '[]'); return Array.isArray(list) ? list.filter(x => typeof x === 'string').slice(0, 200) : []; }
+  catch { return []; }
+}
+export const toggleSavedListing = (list, reference) => list.includes(reference) ? list.filter(x => x !== reference) : [...list, reference];
+/** Same rule as the booking form: video viewings are offered on owner listings that switched them on. */
+export const offersVideo = l => !!l && !isAgentListing(l) && l.videoViewing === true;
+
 export function createOwnerFeed(React) {
   const h = React.createElement;
   const PhoneField = createPhoneField(React);
@@ -278,6 +288,9 @@ export function createOwnerFeed(React) {
   // One quiet trust line for every card: the same small green ticks for agents and owners (panel review, 18 Dec 2026).
   const trustLine = items => h('small', { className: 'dh-card-trust' }, items.filter(Boolean).map(([label, title], i) =>
     h('span', { key: label, title }, (i ? ' · ' : '') + '✓ ' + label)));
+  const chipSvg = (...paths) => h('svg', { viewBox: '0 0 24 24', width: 14, height: 14, fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' },
+    ...paths.map((d, i) => h('path', { key: i, d })));
+  const CHIP_ICON = { video: chipSvg('M15 10l5-3v10l-5-3', 'M3 7h12v10H3z'), camera: chipSvg('M4 8h3l2-3h6l2 3h3v11H4z', 'M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z') };
   const HOUSE_ICON = h('svg', { viewBox: '0 0 24 24', width: 20, height: 20, fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round' },
     h('path', { d: 'M3 11l9-7 9 7' }), h('path', { d: 'M5 10v10h14V10' }), h('path', { d: 'M10 20v-6h4v6' }));
 
@@ -285,6 +298,9 @@ export function createOwnerFeed(React) {
     const [listings, setListings] = React.useState([]);
     const [open, setOpen] = React.useState(() => referenceFromHash(location.hash));
     const [toContact, setToContact] = React.useState(false);
+    const [saved, setSaved] = React.useState(() => { try { return loadSavedListings(localStorage); } catch { return []; } });
+    const [savedOnly, setSavedOnly] = React.useState(false);
+    React.useEffect(() => { try { localStorage.setItem(SAVED_LISTINGS_KEY, JSON.stringify(saved)); } catch { /* private mode: saved for this visit only */ } }, [saved]);
     // Public agent profiles (one request, shared with the "Verified agents" strip) give each agent card a photo and name.
     const [agents, setAgents] = React.useState({});
     React.useEffect(() => { let live = true; loadFeed().then(list => { if (live) setListings(list); }); return () => { live = false; }; }, []);
@@ -310,14 +326,28 @@ export function createOwnerFeed(React) {
     const current = open && listings.find(l => l.reference === open);
     if (!listings.length) return null;
     const anyAgent = listings.some(isAgentListing);
+    const savedHere = listings.filter(l => saved.includes(l.reference));
+    const shown = savedOnly && savedHere.length ? savedHere : listings;
     return h('section', { className: 'dh-section dh-owner-feed', id: 'dh-owner-listings', 'aria-labelledby': 'dh-owner-feed-title' },
       h('div', { className: 'dh-section-heading' },
         h('div', null, h('p', { className: 'dh-eyebrow' }, anyAgent ? 'Owners and verified agents' : 'Direct from owners'),
-          h('h2', { id: 'dh-owner-feed-title' }, anyAgent ? 'Listed by owners and DwellHunt Verified agents.' : 'Listed by owners, verified by DwellHunt.'))),
-      h('div', { className: 'dh-property-grid' }, listings.slice(0, 12).map(l => h('article', { key: l.reference, className: 'dh-property' },
+          h('h2', { id: 'dh-owner-feed-title' }, anyAgent ? 'Listed by owners and DwellHunt Verified agents.' : 'Listed by owners, verified by DwellHunt.')),
+        savedHere.length > 0 && h('button', { type: 'button', className: 'dh-chip dh-saved-chip', 'aria-pressed': savedOnly && savedHere.length > 0,
+          onClick: () => setSavedOnly(v => !v) }, `♥ Saved (${savedHere.length})`)),
+      h('div', { className: 'dh-property-grid' }, shown.slice(0, 12).map(l => {
+        const isSaved = saved.includes(l.reference), video = offersVideo(l), count = l.photos.length;
+        return h('article', { key: l.reference, className: 'dh-property' },
+        // Panel review (18 Dec 2026): the photo opens the listing; save heart, video chip and photo count sit on it.
         h('div', { className: 'dh-property-photo' },
-          h('img', { src: safeImage(l.photos[0].url), alt: l.title, loading: 'lazy', width: 600, height: 450 }),
-          h('span', { className: 'dh-purpose-badge' }, l.purpose === 'buy' ? 'For sale' : 'For rent')),
+          h('button', { type: 'button', className: 'dh-photo-open', onClick: () => show(l.reference), 'aria-label': 'Open ' + l.title },
+            h('img', { src: safeImage(l.photos[0].url), alt: l.title, loading: 'lazy', width: 600, height: 450 })),
+          h('span', { className: 'dh-purpose-badge' }, l.purpose === 'buy' ? 'For sale' : 'For rent'),
+          h('div', { className: 'dh-photo-actions' },
+            h('button', { type: 'button', className: 'dh-icon-button', 'aria-pressed': isSaved, title: isSaved ? 'Saved on this browser' : 'Save',
+              'aria-label': (isSaved ? 'Remove from saved: ' : 'Save ') + l.title, onClick: () => setSaved(list => toggleSavedListing(list, l.reference)) }, isSaved ? '♥' : '♡')),
+          (video || count > 1) && h('div', { className: 'dh-photo-chips' },
+            video && h('span', { className: 'dh-photo-chip is-video' }, CHIP_ICON.video, 'Video viewing'),
+            count > 1 && h('span', { className: 'dh-photo-chip', 'aria-label': count + ' photos' }, CHIP_ICON.camera, String(count)))),
         h('div', { className: 'dh-property-body' },
           h('h3', null, h('button', { type: 'button', className: 'dh-title-link', onClick: () => show(l.reference) }, l.title)),
           h('p', null, ownerPlace(l)),
@@ -329,7 +359,8 @@ export function createOwnerFeed(React) {
           lister(l),
           h('div', { className: 'dh-card-actions' },
             h('button', { type: 'button', className: 'dh-button dh-card-cta', onClick: () => show(l.reference, true) }, cardAction(l, agentOf(l))),
-            h('button', { type: 'button', className: 'dh-text-button', onClick: () => show(l.reference) }, 'View details')))))),
+            h('button', { type: 'button', className: 'dh-text-button', onClick: () => show(l.reference) }, 'View details'))));
+      })),
       current && h(ListingPage, { listing: current, agentInfo: agentOf(current), toContact, others: listings.filter(o => o.reference !== current.reference), onClose: () => show(''), onOpen: show }),
       open && !current && h('p', { className: 'dh-results-note', role: 'status' }, 'That listing is no longer available. Browse the other owner listings above.'));
   };
