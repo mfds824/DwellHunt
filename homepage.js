@@ -1,7 +1,7 @@
 import { SORT_OPTIONS, budgetPresets, budgetValue, budgetError, selectedBudgetPreset, budgetSummary, rentalPeriod, filterHomeListings, sortHomeListings, locationSuggestions, locationQuery, budgetKind, priceForMonthly, monthlyForPrice, comparisonPriceLKR } from "./homepage-search.js?v=20261126-q1";
-import { createOwnerFeed, createSavedButton, showListings } from "./owner-listings-feed.js?v=20261219-tb1";
-import { createAgentProfiles } from "./agent-profiles.js?v=20261219-w1";
-import { AgentChip } from "./agent-chip.js?v=20261218-p1";
+import { createOwnerFeed, createSavedButton, showListings, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261219-tb2";
+import { createAgentProfiles } from "./agent-profiles.js?v=20261219-tb2";
+import { AgentChip } from "./agent-chip.js?v=20261219-tb2";
 // Homepage presentation only. Marketplace state, routes and integrations remain in app.js.
 /** Whether an agent sign-in is saved in this browser (agent-portal.js owns the value). */
 function agentSignedIn() {
@@ -52,7 +52,9 @@ export function createHomepage(
       return () => window.removeEventListener("scroll", onScroll);
     }, []);
     // Buy and Rent open the real owner and agent listings, filtered (top-bar review, 19 Dec 2026).
-    const browse = (purpose) => showListings(purpose);
+    // The same top bar shows on every page; items that live on the homepage switch to it first.
+    const home = (then) => { if (store.currentView !== "home") go(store, "home"); if (then) then(); };
+    const browse = (purpose) => home(() => showListings(purpose));
     return h(
       "header",
       { className: "dh-home-header dh-topbar" + (scrolled ? " is-scrolled" : "") + (menuOpen ? " is-menu-open" : "") + (hidden && !menuOpen ? " dh-header-hidden" : ""), onFocus: () => setHidden(false) },
@@ -61,12 +63,13 @@ export function createHomepage(
         {
           href: "#dh-home",
           className: "dh-brand",
+          onClick: (e) => { if (store.currentView !== "home") { e.preventDefault(); go(store, "home"); } },
           "aria-label": "DwellHunt home",
         },
         h(OriginalBrand),
       ),
       h(AgentChip, { react: React }),
-      h(SavedButton),
+      h(SavedButton, { onOpen: () => home(openSaved) }),
       h("button", { type: "button", className: "dh-menu-button", onClick: () => setMenuOpen((open) => !open),
         "aria-expanded": menuOpen, "aria-controls": "dh-home-navigation", "aria-label": menuOpen ? "Close menu" : "Open menu" },
         h("span", { className: "dh-menu-icon" + (menuOpen ? " is-open" : ""), "aria-hidden": "true" }, h("i"), h("i"), h("i"))),
@@ -85,12 +88,12 @@ export function createHomepage(
         },
         button("Buy", () => browse("buy"), "dh-nav-link"),
         button("Rent", () => browse("rent"), "dh-nav-link"),
-        button("Find an agent", () => go(store, "agencies"), "dh-nav-link"),
+        button("Find an agent", () => home(() => scrollToSection("dh-agents")), "dh-nav-link"),
         button(agentSignedIn() ? "Agent portal" : "Agent sign in", () => {
           if (!agentSignedIn()) history.replaceState(null, "", "#agents=signin");
           go(store, "dashboard");
         }, "dh-nav-link"),
-        h("a", { href: "#dh-journeys", className: "dh-nav-link dh-guide-link dh-menu-only" }, "How it works"),
+        h("a", { href: "#dh-journeys", className: "dh-nav-link dh-guide-link dh-menu-only", onClick: (e) => { e.preventDefault(); home(() => scrollToSection("dh-journeys")); } }, "How it works"),
         button("List a property", () => go(store, "list-property")),
       ),
     );

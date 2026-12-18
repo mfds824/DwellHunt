@@ -105,7 +105,7 @@ export function createAgentProfiles(React) {
     React.useEffect(() => { let live = true; loadAgents().then(list => { if (live) setAgents(list); }); return () => { live = false; }; }, []);
     const shown = agents.filter(a => a.listingCount > 0).slice(0, 20);
     if (!shown.length) return null;
-    return h('section', { className: 'dh-section dh-ap-strip', 'aria-labelledby': 'dh-ap-strip-title' },
+    return h('section', { className: 'dh-section dh-ap-strip', id: 'dh-agents', 'aria-labelledby': 'dh-ap-strip-title' },
       h('div', { className: 'dh-ap-strip-head' }, h('p', { className: 'dh-eyebrow' }, 'Verified agents'), h('h2', { id: 'dh-ap-strip-title' }, 'Agents on DwellHunt')),
       h('div', { className: 'dh-ap-strip-row' }, shown.map(a => h('button', { key: a.id, type: 'button', className: 'dh-ap-strip-item',
         onClick: () => openAgent(a.id), 'aria-label': `View ${a.agency}’s profile` }, avatar(a), h('span', null, a.agency)))));

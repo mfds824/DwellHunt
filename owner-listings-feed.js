@@ -1,7 +1,7 @@
 // Verified owner and agent listings on the homepage. Data comes from the Worker's read-only feed; contact always goes through DwellHunt.
 // Agent listings (listedBy "agent") get an enquiry form: the lead is saved and scored by DwellHunt and emailed to the agent.
 import { isChecked, VERIFIED_MEANING } from './verified-badge.js?v=20261126-sp3';
-import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261219-w1';
+import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261219-tb2';
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261218-c1";
 import { createPhoneField, phoneWithCode } from "./phone-field.js?v=20261218-p1";
@@ -206,9 +206,17 @@ let pendingPurpose = '';
 export function showListings(purpose) {
   pendingPurpose = purpose === 'buy' || purpose === 'rent' ? purpose : '';
   window.dispatchEvent(new Event(PURPOSE_EVENT));
-  const go = () => { const el = document.getElementById('dh-owner-listings'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return !!el; };
-  if (!go()) setTimeout(go, 600);
+  scrollToSection('dh-owner-listings');
 }
+/** Scrolls to a homepage section, waiting up to 5 seconds for it to appear (after switching page or while loading). */
+export function scrollToSection(id) {
+  let tries = 0;
+  const go = () => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); else if (tries++ < 25) setTimeout(go, 200); };
+  go();
+}
+/** Opens the Saved homes panel, also when the listings are still loading. */
+let pendingOpenSaved = false;
+export function openSaved() { pendingOpenSaved = true; window.dispatchEvent(new Event(OPEN_SAVED_EVENT)); }
 export const listingsFor = (list, purpose) => purpose ? list.filter(l => l.purpose === purpose) : list;
 function readSaved() { try { return loadSavedListings(localStorage); } catch { return []; } }
 function writeSaved(list) {
@@ -228,7 +236,7 @@ export function useSavedListings(React) {
 /** The top-bar heart: shown once something is saved; opens the Saved homes panel. */
 export function createSavedButton(React) {
   const h = React.createElement;
-  return function SavedButton() {
+  return function SavedButton({ onOpen } = {}) {
     const [saved] = useSavedListings(React);
     const [pop, setPop] = React.useState(false);
     const count = React.useRef(saved.length);
@@ -238,7 +246,7 @@ export function createSavedButton(React) {
     }, [saved.length]);
     if (!saved.length) return null;
     return h('button', { type: 'button', className: 'dh-saved-top' + (pop ? ' is-pop' : ''), 'aria-label': `Saved homes (${saved.length})`, title: 'Saved homes',
-      onClick: () => window.dispatchEvent(new Event(OPEN_SAVED_EVENT)) }, h('span', { 'aria-hidden': 'true' }, '♥'), h('b', null, String(saved.length)));
+      onClick: () => (onOpen ? onOpen() : openSaved()) }, h('span', { 'aria-hidden': 'true' }, '♥'), h('b', null, String(saved.length)));
   };
 }
 /** Same rule as the booking form: video viewings are offered on owner listings that switched them on. */
@@ -364,10 +372,10 @@ export function createOwnerFeed(React) {
     const [toContact, setToContact] = React.useState(false);
     const [saved, setSaved] = useSavedListings(React);
     const [savedOnly, setSavedOnly] = React.useState(false);
-    const [panel, setPanel] = React.useState(false);
+    const [panel, setPanel] = React.useState(() => { const v = pendingOpenSaved; pendingOpenSaved = false; return v; });
     const [purpose, setPurpose] = React.useState(pendingPurpose);
     React.useEffect(() => { const pick = () => { setPurpose(pendingPurpose); setSavedOnly(false); }; window.addEventListener(PURPOSE_EVENT, pick); return () => window.removeEventListener(PURPOSE_EVENT, pick); }, []);
-    React.useEffect(() => { const openPanel = () => setPanel(true); window.addEventListener(OPEN_SAVED_EVENT, openPanel); return () => window.removeEventListener(OPEN_SAVED_EVENT, openPanel); }, []);
+    React.useEffect(() => { const openPanel = () => { pendingOpenSaved = false; setPanel(true); }; window.addEventListener(OPEN_SAVED_EVENT, openPanel); return () => window.removeEventListener(OPEN_SAVED_EVENT, openPanel); }, []);
     // Listings that have ended drop out of the saved list once the live feed has loaded.
     React.useEffect(() => { if (listings.length && saved.some(ref => !listings.some(l => l.reference === ref))) setSaved(saved.filter(ref => listings.some(l => l.reference === ref))); }, [listings, saved]);
     // Public agent profiles (one request, shared with the "Verified agents" strip) give each agent card a photo and name.
