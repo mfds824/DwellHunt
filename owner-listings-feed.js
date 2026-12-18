@@ -3,7 +3,7 @@
 import { verifiedBadge, checkMark } from './verified-badge.js?v=20261126-sp3';
 import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261219-w1';
 import { placeLine } from './place-line.js?v=20261218-n1';
-import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261219-w5";
+import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261218-c1";
 import { createCountryCodePicker } from "./country-code-picker.js?v=20261123-cc1";
 const DWELLHUNT_PHONE = '94770153678';
 const WHATSAPP = 'https://wa.me/' + DWELLHUNT_PHONE + '?text=';
@@ -145,7 +145,7 @@ export function createVideoBooking(React) {
         setState({ phase: 'done', message: '' });
       } catch (error) { setState({ phase: 'error', message: VR_ERRORS[error.message] || 'Your request could not be sent. Please try again, or send an enquiry instead.' }); }
     };
-    if (state.phase === 'done') return h('div', { className: 'dh-ol-enquiry dh-ol-enquiry-done', role: 'status' },
+    if (state.phase === 'done') return h('div', { className: 'dh-ol-enquiry dh-ol-enquiry-done dh-confirm-done', role: 'status' },
       h('strong', null, visit ? 'Visit requested' : 'Video viewing requested'),
       h('p', null, visit ? `You asked to visit on ${when(f.slot)}. The owner will answer within 12 hours. If they accept, we will email you the address and directions. We've emailed you a confirmation.`
         : `You asked for ${when(f.slot)}. The owner will answer within 12 hours, and we will email you the video call link if they accept. We've emailed you a confirmation.`));
@@ -179,7 +179,7 @@ export function createVideoBooking(React) {
       h('label', { className: 'dh-ol-enquiry-consent' }, h('input', { type: 'checkbox', checked: f.consent, onChange: set('consent') }),
         h('span', null, 'I agree that DwellHunt may use these details to arrange the viewing. The owner sees my first name and answers, not my phone or email.')),
       h('div', { className: 'dh-hp', 'aria-hidden': 'true' }, h('label', null, 'Leave empty', h('input', { ref: honeypot, type: 'text', tabIndex: -1, autoComplete: 'off', defaultValue: '' }))),
-      state.message && h('p', { className: 'dh-ol-enquiry-error', role: 'alert' }, state.message),
+      state.message && h('p', { className: 'dh-ol-enquiry-error dh-confirm is-error', role: 'alert' }, state.message),
       h('button', { type: 'submit', className: 'dh-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : 'Request this time'),
       onBack && h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: onBack }, 'None of these times work? Send an enquiry instead'));
   };
@@ -251,7 +251,7 @@ export function createOwnerFeed(React) {
         setState({ phase: 'done', message: '' });
       } catch (error) { setState({ phase: 'error', message: error.message === 'busy' ? 'DwellHunt is busy for a moment, so your enquiry was not sent. Please press Send enquiry again.' : 'Your enquiry could not be sent. Please try again, or use WhatsApp.' }); }
     };
-    if (state.phase === 'done') return h('div', { className: 'dh-ol-enquiry dh-ol-enquiry-done', role: 'status' },
+    if (state.phase === 'done') return h('div', { className: 'dh-ol-enquiry dh-ol-enquiry-done dh-confirm-done', role: 'status' },
       h('strong', null, 'Enquiry sent'), h('p', null, owner
         ? 'DwellHunt will check your enquiry and ask the owner if it’s still available, then contact you. We’ve emailed you a confirmation.'
         : `${agency} will contact you soon. We’ve emailed you a confirmation.`),
@@ -275,7 +275,7 @@ export function createOwnerFeed(React) {
         h('span', null, 'Also email or WhatsApp me about other properties and DwellHunt updates. Optional; you can stop this at any time.')),
       h('p', { className: 'dh-ol-enquiry-note' }, 'You can withdraw consent at any time. ', h('a', { href: './privacy.html', target: '_blank', rel: 'noopener' }, 'Privacy policy')),
       h('div', { className: 'dh-hp', 'aria-hidden': 'true' }, h('label', null, 'Leave empty', h('input', { ref: honeypot, type: 'text', tabIndex: -1, autoComplete: 'off', defaultValue: '' }))),
-      state.message && h('p', { className: 'dh-ol-enquiry-error', role: 'alert' }, state.message),
+      state.message && h('p', { className: 'dh-ol-enquiry-error dh-confirm is-error', role: 'alert' }, state.message),
       h('button', { type: 'submit', className: 'dh-button dh-enquiry-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : 'Send enquiry'));
   }
   const useSlots = reference => useOwnerSlots(React, reference);

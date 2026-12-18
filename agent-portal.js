@@ -2,7 +2,7 @@
  * sign-in and the agent dashboard. Agents send listings through the owner form (owner-listing.js) with their session,
  * so every listing joins the same DwellHunt review. The backend is the Worker's /api/dwellhunt/agents/* routes. */
 import { passwordKey, passwordProblem } from './password-strength.js?v=20261124-pw1';
-import { createLeadInbox } from './agent-leads.js?v=20261217-l1';
+import { createLeadInbox } from './agent-leads.js?v=20261218-c1';
 import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
 
@@ -304,7 +304,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
     };
     const bad = key => state.fields.includes(key) || undefined;
     if (state.done) return shell(h('section', { className: 'dh-agent-card dh-agent-center' },
-      h('div', { className: 'dh-agent-icon', 'aria-hidden': 'true' }, '✓'),
+      h('div', { className: 'dh-agent-icon is-ok', 'aria-hidden': 'true' }, '✓'),
       h('h1', null, state.already ? 'You’ve already applied' : 'Application received'),
       h('p', { className: 'dh-agent-lead' }, state.already
         ? `Your application for ${f.email.trim()} is waiting for approval. We’ll email you as soon as it’s approved, usually within 1 working day.`
@@ -391,7 +391,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       h('label', { className: 'dh-agent-check' },
         h('input', { type: 'checkbox', checked: f.videoViewings, onChange: e => setF(o => ({ ...o, videoViewings: e.target.checked })) }),
         h('span', null, h('strong', null, 'Offer video viewings'), h('span', { className: 'dh-agent-check-note' }, 'Host live video tours for buyers who are unable to visit in person. A “Video viewings” badge will appear on your public profile.'))),
-      state.message && h('p', { role: 'status', className: state.ok ? 'dh-agent-notice' : 'dh-agent-error' }, state.message),
+      state.message && h('p', { role: state.ok || state.busy ? 'status' : 'alert', className: state.ok ? 'dh-confirm is-ok' : state.busy ? 'dh-confirm is-busy' : 'dh-confirm is-error' }, state.message),
       h('label', { className: 'dh-agent-check' },
         h('input', { type: 'checkbox', checked: f.showWhatsApp, onChange: e => setF(o => ({ ...o, showWhatsApp: e.target.checked })) }),
         h('span', null, h('strong', null, 'Let buyers WhatsApp or call me from my listings'), h('span', { className: 'dh-agent-check-note' }, 'Your listings show WhatsApp and Call buttons next to the enquiry form. The numbers become visible to the public. Chats and calls are not saved in Your leads; enquiries sent through the form are.'))),
@@ -461,7 +461,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
           h('span', { className: 'dh-agent-meta' }, [chosen.city, chosen.reference].filter(Boolean).join(' · ')),
           f.caption.trim() && h('p', null, f.caption.trim()))),
       h('p', { className: 'dh-agent-meta' }, 'Posts go live straight away. Links are removed, and DwellHunt may take down anything that breaks the rules.'),
-      state.message && h('p', { role: 'status', className: state.ok ? 'dh-agent-notice' : 'dh-agent-error' }, state.message),
+      state.message && h('p', { role: state.ok || state.busy ? 'status' : 'alert', className: state.ok ? 'dh-confirm is-ok' : state.busy ? 'dh-confirm is-busy' : 'dh-confirm is-error' }, state.message),
       h('button', { type: 'submit', className: primary, disabled: state.busy }, state.busy ? 'Publishing…' : 'Publish post'));
   }
 
@@ -478,7 +478,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
     };
     return h(React.Fragment, null,
       h('button', { type: 'button', className: 'dh-agent-link', disabled: state.busy, onClick: ask }, state.busy ? 'Sending…' : 'Request verification'),
-      state.message && h('small', { role: 'alert', className: 'dh-agent-error-text' }, state.message));
+      state.message && h('small', { role: 'alert', className: 'dh-agent-error-text' }, '⚠ ', state.message));
   }
 
   function MyPosts({ session, posts, onChanged }) {
@@ -499,8 +499,8 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
     const getLink = reconnect => {
       setState({ busy: true, link: '', message: '' });
       agentCall('telegram', { session: session.session, reconnect })
-        .then(r => setState({ busy: false, link: r.link || '', message: r.status === 'connected' ? 'Telegram is already connected.' : r.link ? '' : 'Telegram is not available right now.' }))
-        .catch(error => setState({ busy: false, link: '', message: error.message }));
+        .then(r => setState({ busy: false, link: r.link || '', ok: r.status === 'connected', message: r.status === 'connected' ? 'Telegram is already connected.' : r.link ? '' : 'Telegram is not available right now.' }))
+        .catch(error => setState({ busy: false, link: '', ok: false, message: error.message }));
     };
     return h('div', { className: 'dh-agent-telegram' },
       h('p', null, telegram.connected ? '✅ Telegram connected. New enquiries and listing updates arrive in the DwellHunt Agents bot.'
@@ -510,7 +510,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         : h('button', { type: 'button', className: telegram.connected ? 'dh-agent-link' : secondary, disabled: state.busy, onClick: () => getLink(telegram.connected) },
             state.busy ? 'Getting your link…' : telegram.connected ? 'Connect a different Telegram account' : 'Connect Telegram'),
       state.link && h('p', { className: 'dh-agent-meta' }, 'Tap Start in Telegram. The link works once and expires in 7 days.'),
-      state.message && h('p', { className: 'dh-agent-meta', role: 'status' }, state.message));
+      state.message && h('p', { className: state.ok ? 'dh-confirm is-ok' : 'dh-confirm is-error', role: 'status' }, state.message));
   }
 
   const LeadInbox = createLeadInbox(React, agentCall);

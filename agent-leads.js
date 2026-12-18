@@ -30,9 +30,9 @@ export function createLeadInbox(React, agentCall) {
     const [followUp, setFollowUp] = React.useState(lead.followUp || '');
     const [state, setState] = React.useState({ busy: false, message: '' });
     const send = async (body, done) => {
-      setState({ busy: true, message: '' });
-      try { await agentCall('leads/update', { session: session.session, leadId: lead.id, ...body }); setState({ busy: false, message: done }); onChanged(); }
-      catch (error) { setState({ busy: false, message: error.message }); }
+      setState({ busy: true, message: '', ok: false });
+      try { await agentCall('leads/update', { session: session.session, leadId: lead.id, ...body }); setState({ busy: false, message: done, ok: true }); onChanged(); }
+      catch (error) { setState({ busy: false, message: error.message || 'Not saved. Please try again.', ok: false }); }
     };
     const wa = whatsappLink(lead.phone);
     return h('li', { className: 'dh-lead', 'data-due': isDue(lead) || undefined },
@@ -54,7 +54,7 @@ export function createLeadInbox(React, agentCall) {
         h('label', null, 'Private note', h('textarea', { rows: 2, maxLength: 1000, value: note, onChange: e => setNote(e.target.value) })),
         h('label', null, 'Follow up on', h('input', { type: 'date', value: followUp, onChange: e => setFollowUp(e.target.value) })),
         h('button', { type: 'button', className: 'dh-agent-secondary', disabled: state.busy, onClick: () => send({ note, followUp }, 'Note saved.') }, 'Save note')),
-      state.message && h('p', { className: 'dh-agent-meta', role: 'status' }, state.message));
+      state.message && h('p', { className: state.ok ? 'dh-confirm is-ok' : 'dh-confirm is-error', role: state.ok ? 'status' : 'alert' }, state.message));
   }
 
   return function LeadInbox({ session }) {

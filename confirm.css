@@ -1,0 +1,27 @@
+/* One look for every "it worked" / "it didn't" message after a save or send (18 Dec 2026).
+   .dh-confirm.is-ok    green tick   (Saved, Sent, Published)
+   .dh-confirm.is-error red warning  (not saved, try again)
+   .dh-confirm.is-busy  grey clock   (Uploading…)
+   .dh-confirm-done     big green tick above a "Sent" panel's heading */
+.dh-confirm { display: flex !important; align-items: flex-start; gap: 10px; margin: 0; padding: 10px 12px !important; border-radius: 12px !important;
+  font-size: 14px !important; line-height: 1.45; font-weight: 600; text-align: left; max-width: none !important; }
+.dh-confirm::before { content: ""; flex: none; width: 20px; height: 20px; margin-top: 0; background: center / 20px 20px no-repeat; }
+.dh-confirm.is-ok { background: #ecfdf3 !important; border: 1px solid #a6e9c1 !important; color: #05603a !important; }
+.dh-confirm.is-ok::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%2316a34a'/%3E%3Cpath d='M7 12.5l3.2 3.2L17 9' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.dh-confirm.is-error { background: #fef2f2 !important; border: 1px solid #fecaca !important; color: #b42318 !important; }
+.dh-confirm.is-error::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%23dc2626'/%3E%3Cpath d='M12 6.5v7' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='17.2' r='1.4' fill='%23fff'/%3E%3C/svg%3E"); }
+.dh-confirm.is-busy { background: #f3f5f8 !important; border: 1px solid #dbe1e8 !important; color: #3d4d61 !important; }
+.dh-confirm.is-busy::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='10' fill='none' stroke='%2364748b' stroke-width='2'/%3E%3Cpath d='M12 7v5l3 2' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); }
+/* A small inline version for quiet notes such as "Saved on this browser at 6:40 PM". */
+.dh-confirm-inline { display: inline-flex !important; align-items: center; gap: 6px; color: #05603a !important; font-weight: 700; }
+.dh-confirm-inline::before { content: ""; width: 16px; height: 16px; flex: none; background: center / 16px 16px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%2316a34a'/%3E%3Cpath d='M7 12.5l3.2 3.2L17 9' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+/* Sent / requested panels: a large green tick, then the heading. */
+.dh-confirm-done { border-color: #a6e9c1 !important; background: #f3fdf7 !important; }
+.dh-confirm-done::before { content: ""; display: block; width: 40px; height: 40px; margin-bottom: 8px; background: center / 40px 40px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%2316a34a'/%3E%3Cpath d='M7 12.5l3.2 3.2L17 9' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.dh-confirm-done > strong { color: #05603a; font-size: 17px; }
+/* The big round tick on full-page "done" screens is green, not navy. */
+.dh-agent-icon.is-ok { background: #16a34a !important; }
+/* The older viewing-request dialog and its closing note. */
+#dh-viewing .dh-result[data-kind=success] { border-color: #a6e9c1 !important; background: #ecfdf3 !important; color: #05603a !important; }
+#dh-viewing .dh-result[data-kind=success] [role=status]::before, #dh-viewing-toast p::before { content: ""; display: inline-block; vertical-align: -4px; width: 18px; height: 18px; margin-right: 8px;
+  background: center / 18px 18px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%2316a34a'/%3E%3Cpath d='M7 12.5l3.2 3.2L17 9' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }

@@ -141,7 +141,7 @@ export function createListingPage(React, d) {
     const [state, setState] = React.useState({ phase: 'idle', message: '' });
     const honeypot = React.useRef(null);
     if (!open) return h('button', { type: 'button', className: 'dh-lp-report-link', onClick: () => setOpen(true) }, '🚩 Report this listing');
-    if (state.phase === 'done') return h('div', { className: 'dh-lp-report', role: 'status' }, h('strong', null, 'Thank you, report sent'),
+    if (state.phase === 'done') return h('div', { className: 'dh-lp-report dh-confirm-done', role: 'status' }, h('strong', null, 'Thank you, report sent'),
       h('p', null, 'DwellHunt will check this listing with the lister. We don’t share who reported it.'));
     const submit = async e => {
       e.preventDefault();
@@ -168,7 +168,7 @@ export function createListingPage(React, d) {
       h('label', { className: 'dh-lp-report-note' }, f.reason === 'other' ? 'What’s wrong?' : 'Anything else? (optional)',
         h('textarea', { rows: 3, maxLength: 500, value: f.note, onChange: e => setF(o => ({ ...o, note: e.target.value })) })),
       h('div', { className: 'dh-hp', 'aria-hidden': 'true' }, h('label', null, 'Leave empty', h('input', { ref: honeypot, type: 'text', tabIndex: -1, autoComplete: 'off', defaultValue: '' }))),
-      state.message && h('p', { className: 'dh-ol-enquiry-error', role: 'alert' }, state.message),
+      state.message && h('p', { className: 'dh-ol-enquiry-error dh-confirm is-error', role: 'alert' }, state.message),
       h('div', { className: 'dh-lp-report-actions' },
         h('button', { type: 'submit', className: 'dh-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : 'Send report'),
         h('button', { type: 'button', className: 'dh-text-button', onClick: () => { setOpen(false); setState({ phase: 'idle', message: '' }); } }, 'Cancel')));

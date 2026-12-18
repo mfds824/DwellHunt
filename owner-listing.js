@@ -378,7 +378,7 @@ export function createOwnerListing(React) {
           check('consent', 'DwellHunt may use my details to verify this listing and contact me about enquiries, as described in the privacy policy.')),
         h('div', { className: 'dh-hp', 'aria-hidden': 'true' }, h('label', null, 'Leave empty', h('input', { ref: honeypot, type: 'text', tabIndex: -1, autoComplete: 'off', defaultValue: '' }))),
         h('div', { ref: captcha, className: 'dh-captcha', 'aria-label': 'Security check' }),
-        send.message && h('p', { role: 'alert', className: send.phase === 'error' ? 'dh-owner-error-summary' : 'dh-owner-note' }, send.message)),
+        send.message && h('p', { role: send.phase === 'error' ? 'alert' : 'status', className: send.phase === 'error' ? 'dh-owner-error-summary dh-confirm is-error' : 'dh-owner-note dh-confirm is-busy' }, send.message)),
     ];
     const sendForReview = async () => {
       const problems = validateOwnerDraft({ ...latest.current }, true);
@@ -427,7 +427,7 @@ export function createOwnerListing(React) {
 
     if (send.phase === 'done') return h('div', { className: 'dh-owner py-12 bg-stone-50 min-h-screen' }, h('div', { className: 'max-w-2xl mx-auto px-4 sm:px-6 lg:px-8' },
       h('section', { className: 'bg-white rounded-3xl p-6 sm:p-10 border border-stone-200/90 shadow-sm space-y-5 text-center' },
-        h('div', { className: 'text-4xl', 'aria-hidden': true }, '✅'),
+        h('div', { className: 'dh-agent-icon is-ok', 'aria-hidden': true }, '✓'),
         h('h1', { ref: heading, tabIndex: -1, className: 'text-2xl sm:text-3xl font-black text-stone-900' }, send.live ? 'Your listing is live' : 'Your listing has been sent'),
         h('p', null, 'Your reference number is'), h('p', { className: 'text-2xl font-black text-emerald-900 tracking-wider' }, send.reference),
         h('div', { className: 'dh-owner-note text-left space-y-1' }, h('strong', null, 'What happens next'),
@@ -462,7 +462,7 @@ export function createOwnerListing(React) {
       h('div', { className: 'mt-6 text-center' }, h('label', { className: 'dh-owner-checkbox inline-flex' },
         h('input', { type: 'checkbox', checked: saveEnabled, onChange: e => { setSaveEnabled(e.target.checked); patch({ deviceSavingEnabled: e.target.checked }); if (!e.target.checked) { try { localStorage.removeItem(OWNER_DRAFT_KEY); } catch { /* ignore */ } setSaveState(''); } } }),
         'Save my progress on this browser'),
-        h('p', { className: 'dh-owner-hint', role: 'status' }, saveState || 'Anyone using this browser could open it. Photos need to be added again if you come back later.'))));
+        h('p', { className: 'dh-owner-hint', role: 'status' }, saveState.startsWith('Saved') ? h('span', { className: 'dh-confirm-inline' }, saveState) : saveState || 'Anyone using this browser could open it. Photos need to be added again if you come back later.'))));
   };
 }
 

@@ -1,6 +1,6 @@
 // "My profile" in the top bar: a signed-in agent's photo, opening a small menu: dashboard, edit profile, public page and
 // sign out. Shown only while an agent is signed in on this device. A waiting applicant has no public page yet.
-import { loadAgentSession, clearAgentSession, agentCall } from './agent-portal.js?v=20261219-w2';
+import { loadAgentSession, clearAgentSession, agentCall } from './agent-portal.js?v=20261218-c1';
 import { loadAgent, initials, openAgentDashboard } from './agent-profiles.js?v=20261219-w1';
 
 const safePhoto = url => typeof url === 'string' && /^https:\/\/res\.cloudinary\.com\//.test(url) ? url : '';
