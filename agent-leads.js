@@ -1,6 +1,6 @@
 /* The "Your leads" panel on the agent dashboard: enquiries about the agent's own listings and profile, the stage of
  * each, one-tap contact, and a private note with a follow-up date. Backend: AgentLeads.gs via agents/leads. */
-export const LEAD_STAGES = { new: 'New', 'follow-up': 'New again', contacted: 'Contacted', 'viewing booked': 'Viewing booked',
+export const LEAD_STAGES = { new: 'New', 'follow-up': 'New again', contacted: 'Contacted', 'no answer': 'No answer', 'viewing booked': 'Viewing booked',
   'viewing done': 'Viewing done', deal: 'Deal / offer', 'not interested': 'Not interested' };
 const STEP_LABELS = { c: 'Contacted', v: 'Viewing done', d: 'Deal / offer', n: 'Not interested' };
 const CLOSED = ['deal', 'not interested'];
@@ -53,6 +53,7 @@ export function createLeadInbox(React, agentCall) {
         h('summary', null, lead.note || lead.followUp ? 'Note and follow-up' + (lead.followUp ? ' · ' + niceDate(lead.followUp) : '') : 'Add a note or follow-up date'),
         h('label', null, 'Private note', h('textarea', { rows: 2, maxLength: 1000, value: note, onChange: e => setNote(e.target.value) })),
         h('label', null, 'Follow up on', h('input', { type: 'date', value: followUp, onChange: e => setFollowUp(e.target.value) })),
+        h('p', { className: 'dh-agent-meta' }, 'With Telegram connected, you get a reminder that morning.'),
         h('button', { type: 'button', className: 'dh-agent-secondary', disabled: state.busy, onClick: () => send({ note, followUp }, 'Note saved.') }, 'Save note')),
       state.message && h('p', { className: state.ok ? 'dh-confirm is-ok' : 'dh-confirm is-error', role: state.ok ? 'status' : 'alert' }, state.message));
   }
