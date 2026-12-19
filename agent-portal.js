@@ -409,7 +409,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
           h('input', { type: 'checkbox', checked: f.languages.includes(l), onChange: () => toggleLanguage(l) }), l)))),
       h('label', { className: 'dh-agent-check' },
         h('input', { type: 'checkbox', checked: f.videoViewings, onChange: e => setF(o => ({ ...o, videoViewings: e.target.checked })) }),
-        h('span', null, h('strong', null, 'Offer video viewings'), h('span', { className: 'dh-agent-check-note' }, 'Host live video tours for buyers who are unable to visit in person. A “Video viewings” badge will appear on your public profile.'))),
+        h('span', null, h('strong', null, 'Offer video viewings'), h('span', { className: 'dh-agent-check-note' }, 'Show homes live to buyers who can’t visit. Buyers can choose “Video call” when they enquire about your listings, and your profile shows a “Video viewings” badge.'))),
       state.message && h('p', { role: state.ok || state.busy ? 'status' : 'alert', className: state.ok ? 'dh-confirm is-ok' : state.busy ? 'dh-confirm is-busy' : 'dh-confirm is-error' }, state.message),
       h('label', { className: 'dh-agent-check' },
         h('input', { type: 'checkbox', checked: f.showWhatsApp, onChange: e => setF(o => ({ ...o, showWhatsApp: e.target.checked })) }),

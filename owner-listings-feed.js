@@ -60,13 +60,14 @@ export function cardAction(l, agent) {
 }
 /** The lead the listing enquiry form sends (same shape as the property-page enquiry form). A chosen date makes it a viewing request;
  * a video choice (only on listings whose owner offers video viewings) makes it a video viewing request. On an agent's listing the
- * "I would like to view" tick does, with or without a date, and the buyer may say when they plan to move. */
+ * "I would like to view" tick does, with or without a date, and the buyer may say when they plan to move. There the buyer may choose a
+ * video call only when the agent offers video viewings (f.agentVideo). */
 export const ENQUIRY_TIMELINES = [['now', 'Within a month'], ['1-3', 'In 1 to 3 months'], ['later', 'Later']];
 export function agentEnquiryPayload(l, f, at = new Date()) {
   const agentListing = isAgentListing(l), view = agentListing && f.view === true;
   const date = (!agentListing || view) && /^\d{4}-\d{2}-\d{2}$/.test(String(f.date || '')) ? f.date : '';
   const timeline = agentListing && ENQUIRY_TIMELINES.some(([value]) => value === f.timeline) ? f.timeline : '';
-  const video = !!(l && l.videoViewing) && !agentListing && f.viewing === 'video';
+  const video = f.viewing === 'video' && (agentListing ? view && f.agentVideo === true : !!(l && l.videoViewing));
   return { customer_name: f.name.trim(), email: f.email.trim(), phone: phoneWithCode(f.phoneCode, f.phone), enquiry_type: video ? 'video_viewing' : date || view ? 'schedule_tour' : 'general', property: l.title,
     property_id: l.reference, agency_id: '', location: (l.location && l.location.city) || '', budget: '', message: f.message.trim(),
     preferred_date: date, timeline, source: 'DwellHunt Website', submittedAt: at.toISOString(), lead_id: 'enq-' + at.getTime(), consent: true, consent_at: at.toISOString(),
@@ -287,7 +288,7 @@ export function createOwnerFeed(React) {
       h('span', null, h('strong', null, personName), h('small', null, (person.agency || agency) && (person.agency || agency) !== personName ? `Agent at ${person.agency || agency}` : 'Independent agent'),
         h('button', { type: 'button', className: 'dh-ap-link', onClick: () => { location.hash = 'agent=' + l.agentId; } }, 'View profile')));
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-    const video = owner && l.videoViewing === true;
+    const video = owner && l.videoViewing === true, agentVideo = !owner && !!person && person.videoViewings === true;
     const [f, setF] = React.useState({ name: '', email: '', phoneCountry: 'LK', phoneCode: '+94', phone: '', date: '', view: false, timeline: '', viewing: video ? 'video' : 'in-person', consent: false, marketing: false,
       message: owner && l.purpose !== 'buy' ? `Hello, I'm interested in renting "${l.title}". Is it still available?` : `Hello, I'm interested in "${l.title}". Please send me more details.` });
     const [state, setState] = React.useState({ phase: 'idle', message: '' });
@@ -300,6 +301,7 @@ export function createOwnerFeed(React) {
     if (video && f.viewing === 'video' && pickTimes && times.slots.length) return h('div', null,
       h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: () => setPickTimes(false) }, '← Ask a question instead'),
       h(VideoBooking, { listing: l, slots: times.slots, onBack: () => setPickTimes(false) }));
+    const byVideo = agentVideo && f.view && f.viewing === 'video';
     const submit = async event => {
       event.preventDefault();
       if (honeypot.current && honeypot.current.value) { setState({ phase: 'done', message: '' }); return; }
@@ -312,7 +314,7 @@ export function createOwnerFeed(React) {
       try { localStorage.setItem('dwellhunt_enquiry_times', JSON.stringify([...times, Date.now()])); } catch { /* no storage */ }
       setState({ phase: 'sending', message: '' });
       try {
-        const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(agentEnquiryPayload(l, f)) });
+        const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(agentEnquiryPayload(l, { ...f, agentVideo })) });
         if (!response.ok) throw new Error(response.status === 503 ? 'busy' : 'send');
         setState({ phase: 'done', message: '' });
       } catch (error) { setState({ phase: 'error', message: error.message === 'busy' ? 'DwellHunt is busy for a moment, so your enquiry was not sent. Please press Send enquiry again.' : 'Your enquiry could not be sent. Please try again, or use WhatsApp.' }); }
@@ -320,7 +322,8 @@ export function createOwnerFeed(React) {
     if (state.phase === 'done') return h('div', { className: 'dh-ol-enquiry dh-ol-enquiry-done dh-confirm-done', role: 'status' },
       h('strong', null, 'Enquiry sent'), h('p', null, owner
         ? 'DwellHunt will check your enquiry and ask the owner if it’s still available, then contact you. We’ve emailed you a confirmation.'
-        : `${agency} will contact you soon. We’ve emailed you a confirmation.`),
+        : byVideo ? `${personName} will contact you to agree a time for the video call. We’ve emailed you a confirmation.`
+          : `${personName} will contact you soon. We’ve emailed you a confirmation.`),
       chat && h('a', { className: 'dh-button dh-wa-button', href: chat, target: '_blank', rel: 'noopener noreferrer' }, `WhatsApp ${first}`));
     return h('form', { className: 'dh-ol-enquiry', onSubmit: submit, noValidate: true, 'aria-labelledby': 'dh-ol-enquiry-title' },
       video && times.slots.length > 0 && h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: () => setPickTimes(true) }, '← Book a video viewing instead'),
@@ -334,9 +337,13 @@ export function createOwnerFeed(React) {
       owner && h('label', null, f.viewing === 'video' ? 'Preferred video call date (optional)' : 'Preferred viewing date (optional)',
         h('input', { type: 'date', min: today, value: f.date, onChange: set('date') })),
       // Optional, and only for agents' listings: they decide how soon the agent should reply.
-      !owner && h('label', { className: 'dh-ol-enquiry-consent dh-ol-enquiry-view' }, h('input', { type: 'checkbox', checked: f.view, onChange: set('view') }), h('span', null, 'I would like to view this home')),
+      !owner && h('label', { className: 'dh-ol-enquiry-consent dh-ol-enquiry-view' }, h('input', { type: 'checkbox', checked: f.view, onChange: set('view') }), h('span', null, agentVideo ? 'I would like to view this home, in person or by video call' : 'I would like to view this home')),
+      agentVideo && f.view && h('fieldset', { className: 'dh-ol-enquiry-viewing dh-ol-enquiry-how' }, h('legend', null, 'How would you like to view it?'),
+        [['in-person', 'Visit in person'], ['video', 'Video call']].map(([value, label]) => h('label', { key: value },
+          h('input', { type: 'radio', name: 'dh-ol-how', value, checked: f.viewing === value, onChange: set('viewing') }), h('span', null, label)))),
+      byVideo && h('p', { className: 'dh-ol-enquiry-note' }, `${first} will agree a time with you, then show you the home live, on WhatsApp or a meeting link.${f.phone.trim() ? '' : ' Adding your WhatsApp number above makes this easier.'}`),
       !owner && h('div', { className: 'dh-ol-enquiry-row' },
-        f.view && h('label', null, 'Preferred date (optional)', h('input', { type: 'date', min: today, value: f.date, onChange: set('date') })),
+        f.view && h('label', null, byVideo ? 'Preferred call date (optional)' : 'Preferred date (optional)', h('input', { type: 'date', min: today, value: f.date, onChange: set('date') })),
         h('label', null, l.purpose === 'buy' ? 'When do you plan to buy? (optional)' : 'When do you plan to move in? (optional)',
           h('select', { value: f.timeline, onChange: set('timeline') }, h('option', { value: '' }, 'Choose if you like'),
             ENQUIRY_TIMELINES.map(([value, label]) => h('option', { key: value, value }, label))))),
