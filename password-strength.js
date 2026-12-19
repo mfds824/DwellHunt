@@ -13,6 +13,11 @@ export function passwordProblem(password, email) {
       low === lower(email) || word === lower(email).split('@')[0]) return 'That password is too easy to guess. Try three unrelated words.';
   return '';
 }
+/** Checks the password typed twice; '' when both boxes match. */
+export function repeatProblem(password, again) {
+  if (!again) return 'Type your password again in the second box.';
+  return String(password).normalize('NFKC') === String(again).normalize('NFKC') ? '' : 'The two passwords are different. Check them and try again.';
+}
 /** 64 hex characters sent to DwellHunt instead of the password. */
 export async function passwordKey(password, email) {
   const enc = new TextEncoder();

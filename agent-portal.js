@@ -1,7 +1,7 @@
 /* "List a property" page: a "Who's listing today?" chooser with agents first, the agent application, email-code
  * sign-in and the agent dashboard. Agents send listings through the owner form (owner-listing.js) with their session,
  * so every listing joins the same DwellHunt review. The backend is the Worker's /api/dwellhunt/agents/* routes. */
-import { passwordKey, passwordProblem } from './password-strength.js?v=20261124-pw1';
+import { passwordKey, passwordProblem, repeatProblem } from './password-strength.js?v=20261221-pw2';
 import { createLeadInbox } from './agent-leads.js?v=20261221-ls1';
 import { hasAgency, agencyText } from './agent-profiles.js?v=20261221-ia1';
 import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
@@ -171,15 +171,17 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       hint && h('p', { id: id + '-hint', className: 'dh-agent-hint' }, hint));
   }
 
-  /** start: "password" (normal) or "email" (an emailed code, used first time, as a backup and to change the password). */
-  function SignIn({ onSignedIn, onApply, onBack, start = 'password' }) {
-    const [email, setEmail] = React.useState('');
+  /** start: "password" (normal), "first" (no password yet) or "email" (reset or change it). The last two begin with an emailed code. */
+  function SignIn({ onSignedIn, onApply, onBack, start = 'password', knownEmail = '' }) {
+    const [email, setEmail] = React.useState(knownEmail);
     const [password, setPassword] = React.useState('');
     const [newPassword, setNewPassword] = React.useState('');
+    const [again, setAgain] = React.useState('');
     const [remember, setRemember] = React.useState(true);
     const [code, setCode] = React.useState('');
-    const [step, setStep] = React.useState(start);
-    const [choose, setChoose] = React.useState(start === 'email'); // offer a new password after the code
+    const [step, setStep] = React.useState(start === 'password' ? 'password' : 'email');
+    // Why the code is sent: 'first' creates a password, 'reset' replaces one, '' only signs in.
+    const [reason, setReason] = React.useState({ first: 'first', email: 'reset' }[start] || '');
     const [pending, setPending] = React.useState(null);
     const [state, setState] = React.useState({ busy: false, message: '' });
     const check = React.useRef(null);
@@ -191,7 +193,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
     const login = async event => {
       event.preventDefault();
       if (!emailOk()) return problem('Enter the email address you applied with.');
-      if (!password) return problem('Enter your password, or use an email code.');
+      if (!password) return problem('Enter your DwellHunt password. If you have not made one yet, choose “Create my password” above.');
       if (!token) return problem('Please complete the security check.');
       setState({ busy: true, message: '' });
       try { onSignedIn(keep(await agentCall('login', { email: email.trim(), passwordKey: await passwordKey(password, email), remember, turnstile_token: token }))); }
@@ -212,12 +214,12 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       try {
         const r = await agentCall('verify', { email: email.trim(), code: code.replace(/\s/g, ''), remember });
         const session = keep(r);
-        if (r.passwordSet === false || choose) { setPending(session); go('create'); } else onSignedIn(session);
+        if (r.passwordSet === false || reason) { setPending(session); go('create'); } else onSignedIn(session);
       } catch (error) { problem(error.message); if (['CODE_EXPIRED', 'CODE_LOCKED'].includes(error.code)) { setCode(''); setStep('email'); } }
     };
     const create = async event => {
       event.preventDefault();
-      const weak = passwordProblem(newPassword, email);
+      const weak = passwordProblem(newPassword, email) || repeatProblem(newPassword, again);
       if (weak) return problem(weak);
       setState({ busy: true, message: '' });
       try { await agentCall('password', { session: pending.session, email: email.trim(), passwordKey: await passwordKey(newPassword, email) }); onSignedIn(pending); }
@@ -244,29 +246,40 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
     const submit = (busy, label) => h('button', { type: 'submit', className: primary, disabled: state.busy }, state.busy ? busy : label);
     const notice = h('p', { className: 'dh-agent-notice' }, 'No account yet? ', link('Apply first', onApply), '. DwellHunt usually approves within 1 working day.');
     const waiting = held && h('p', { role: 'status', className: 'dh-agent-hint' }, 'Google is ready. You’ll be signed in as soon as the security check finishes.');
+    const toCode = why => { setReason(why); go('email'); };
     const form = {
       password: () => h('form', { key: 'password', onSubmit: login, noValidate: true, className: 'dh-agent-form' },
+        h('div', { className: 'dh-agent-first' },
+          h('div', null, h('strong', null, 'First time signing in?'), h('span', null, 'You don’t have a password yet. Create one now.')),
+          h('button', { type: 'button', className: secondary, onClick: () => toCode('first') }, 'Create my password')),
         emailField,
-        h(PasswordField, { id: 'dh-agent-password', label: 'Password', value: password, onChange: setPassword, autoComplete: 'current-password' }),
-        h('div', { className: 'dh-agent-row' }, link('Forgot password?', () => { setChoose(true); go('email'); })),
+        h(PasswordField, { id: 'dh-agent-password', label: 'Your DwellHunt password', value: password, onChange: setPassword, autoComplete: 'current-password',
+          hint: 'The password you created for DwellHunt, not your email password.' }),
+        h('div', { className: 'dh-agent-row' }, link('Forgot password?', () => toCode('reset'))),
         keepBox, captcha, error, submit('Signing in…', 'Sign in'), h(GoogleButton, { onCredential: google }), waiting,
-        h('button', { type: 'button', className: secondary, onClick: () => { setChoose(false); go('email'); } }, 'Email me a code instead'),
-        h('p', { className: 'dh-agent-hint' }, 'First time here? Use an email code, then create your password.'), notice),
+        h('button', { type: 'button', className: secondary, onClick: () => toCode('') }, 'Email me a code instead'), notice),
       email: () => h('form', { key: 'email', onSubmit: askCode, noValidate: true, className: 'dh-agent-form' },
-        h('p', { className: 'dh-agent-lead' }, choose ? 'We’ll email you a 6-digit code. After you enter it, you can create a new password.' : 'We’ll email you a 6-digit code.'),
-        emailField, keepBox, captcha, error, submit('Sending…', 'Email me a code'), !choose && h(GoogleButton, { onCredential: google }), waiting,
-        link('Sign in with a password', () => { setChoose(false); go('password'); }), notice),
+        h('p', { className: 'dh-agent-lead' }, reason ? 'Two short steps:' : 'We’ll email you a 6-digit code.'),
+        reason && h('ol', { className: 'dh-agent-two' },
+          h('li', null, 'We email you a 6-digit code, to check it’s really you.'),
+          h('li', null, reason === 'first' ? 'You choose a password. Next time, sign in with your email and that password.' : 'You choose a new password.')),
+        emailField, keepBox, captcha, error, submit('Sending…', 'Email me a code'), reason !== 'reset' && h(GoogleButton, { onCredential: google }), waiting,
+        link(reason === 'first' ? 'I already have a password' : 'Sign in with a password', () => { setReason(''); go('password'); }), notice),
       code: () => h('form', { key: 'code', onSubmit: verify, noValidate: true, className: 'dh-agent-form' },
         h('p', { className: 'dh-agent-lead' }, `If you have applied with ${email.trim()}, a 6-digit code arrives within a minute. Check your spam folder too. The code expires in 10 minutes.`),
         h('p', { className: 'dh-agent-notice' }, 'No email? Codes go only to the email you applied with, so you may need to ', link('apply first', onApply), '.'),
         input('dh-agent-code', '6-digit code', code, setCode, { inputMode: 'numeric', autoComplete: 'one-time-code', maxLength: 7, required: true }),
+        reason && h('p', { className: 'dh-agent-hint' }, 'Next, you’ll choose your password.'),
         error, submit('Checking…', 'Continue'),
         link('Use a different email or send a new code', () => { setCode(''); go('email'); })),
       create: () => h('form', { key: 'create', onSubmit: create, noValidate: true, className: 'dh-agent-form' },
-        h('p', { className: 'dh-agent-lead' }, 'You’re signed in. Next time you can use this password instead of an email code.'),
+        h('p', { className: 'dh-agent-lead' }, 'Your email is confirmed. Choose a password just for DwellHunt. Next time, sign in with your email and this password.'),
         h('input', { type: 'email', name: 'username', value: email.trim(), readOnly: true, autoComplete: 'username', className: 'dh-agent-hidden-user', tabIndex: -1, 'aria-hidden': 'true' }),
-        h(PasswordField, { id: 'dh-agent-new-password', label: 'New password', value: newPassword, onChange: setNewPassword, autoComplete: 'new-password',
-          hint: 'At least 10 characters. Your browser may offer to save it. Saving signs out your other devices.' }),
+        h(PasswordField, { id: 'dh-agent-new-password', label: reason === 'reset' ? 'New password' : 'Create a password', value: newPassword, onChange: v => { setNewPassword(v); problem(''); }, autoComplete: 'new-password',
+          hint: 'At least 10 characters. Three unrelated words work well.' }),
+        h(PasswordField, { id: 'dh-agent-again', label: 'Type the password again', value: again, onChange: v => { setAgain(v); problem(''); }, autoComplete: 'new-password' }),
+        again && h('p', { role: 'status', className: 'dh-agent-match' + (repeatProblem(newPassword, again) ? '' : ' is-ok') }, repeatProblem(newPassword, again) ? 'The passwords don’t match yet' : '✓ The passwords match'),
+        h('p', { className: 'dh-agent-hint' }, 'Your browser may offer to save it. Saving signs out your other devices.'),
         error, submit('Saving…', 'Save password'),
         h('button', { type: 'button', className: secondary, disabled: state.busy, onClick: () => onSignedIn(pending) }, 'Skip for now')),
     };
@@ -275,11 +288,11 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       h('section', { className: 'dh-agent-card' },
         h('p', { className: 'dh-agent-eyebrow' }, 'Agent portal'),
         step !== 'create' && tabs('signin', onApply, () => {}),
-        h('h1', null, { password: 'Sign in as an agent', email: choose ? 'Create a new password' : 'Sign in with an email code', code: 'Check your email', create: 'Create your password' }[step]),
+        h('h1', null, { password: 'Sign in as an agent', email: { first: 'Create your password', reset: 'Reset your password' }[reason] || 'Sign in with an email code', code: 'Check your email', create: reason === 'reset' ? 'Choose a new password' : 'Create your password' }[step]),
         form[step]()));
   }
 
-  function Apply({ onSignIn, onBack }) {
+  function Apply({ onSignIn, onFirst, onBack }) {
     const [f, setF] = React.useState({ name: '', agency: '', independent: false, email: '', phoneCountry: 'LK', countryCode: '+94', phoneNumber: '', registrationNo: '', consent: false });
     const [state, setState] = React.useState({ busy: false, message: '', fields: [], done: false });
     const check = React.useRef(null), honeypot = React.useRef(null);
@@ -312,8 +325,9 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       h('p', { className: 'dh-agent-lead' }, state.already
         ? `Your application for ${f.email.trim()} is waiting for approval. We’ll email you as soon as it’s approved, usually within 1 working day.`
         : `Thank you, ${f.name.trim()}. Our team will check your details, usually within 1 working day, and may call or WhatsApp you. We’ll email ${f.email.trim()} as soon as your account is approved.`),
-      h('p', { className: 'dh-agent-notice' }, 'You don’t have to wait to get ready: sign in now with that email and set up your profile. Nothing is shown publicly until you’re approved.'),
-      h('button', { type: 'button', className: secondary, onClick: onSignIn }, 'Sign in and set up my profile')));
+      h('p', { className: 'dh-agent-notice' }, state.already ? 'You don’t have to wait to get ready: sign in now with that email and set up your profile. Nothing is shown publicly until you’re approved.'
+        : 'You don’t have to wait to get ready: create your password now and set up your profile. Nothing is shown publicly until you’re approved.'),
+      h('button', { type: 'button', className: secondary, onClick: state.already ? onSignIn : () => onFirst(f.email.trim()) }, state.already ? 'Sign in and set up my profile' : 'Create my password')));
     return shell(
       h('button', { type: 'button', className: 'dh-agent-back', onClick: onBack }, '← Back'),
       h('section', { className: 'dh-agent-card' },
@@ -538,7 +552,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
     }, [!!data.profile]);
     const signOut = () => { agentCall('signout', { session: session.session }).catch(() => {}); clearAgentSession(); onSignedOut(); };
     // Setting a password always needs a fresh emailed code, so this starts the code sign-in.
-    const changePassword = () => { agentCall('signout', { session: session.session }).catch(() => {}); clearAgentSession(); onChangePassword(); };
+    const changePassword = () => { agentCall('signout', { session: session.session }).catch(() => {}); clearAgentSession(); onChangePassword(data.passwordSet); };
     const a = session.agent || {};
     // Waiting for approval: only the profile and password work (the backend refuses everything else).
     const pending = (data.status || a.status) === 'pending';
@@ -580,7 +594,8 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
     const [draft, setDraft] = React.useState(null);
     const [start, setStart] = React.useState('password');
     React.useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }, [view, !!draft]);
-    const signedOut = (next = 'password') => { setStart(next); setSession(null); setDraft(null); setView('signin'); };
+    const [knownEmail, setKnownEmail] = React.useState('');
+    const signedOut = (next = 'password', email = '') => { setStart(next); setKnownEmail(email); setSession(null); setDraft(null); setView('signin'); };
     if (session && draft) return h(OwnerListing, { draft, onDraftChange: setDraft, agent: session, onStart: () => { setDraft(null); setView('dashboard'); } });
     if (session && view === 'create') return h(OwnerStart, { agent: session.agent, onAgencyPortal: () => setView('dashboard'),
       onContinue: (purpose, category) => {
@@ -589,9 +604,9 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         setDraft({ ...createOwnerDraft({ listingRole: 'owner', listingPurpose: purpose, propertyCategory: category }),
           ownerName: a.name || '', email: a.email || '', ...phoneParts(a.phone), preferredContact: 'whatsapp', step: 1 });
       } });
-    if (session && view === 'dashboard') return h(Dashboard, { session, onCreate: () => setView('create'), onSignedOut: () => signedOut(), onChangePassword: () => signedOut('email') });
-    if (view === 'apply') return h(Apply, { onSignIn: () => setView('signin'), onBack });
-    return h(SignIn, { start, onBack, onApply: () => setView('apply'), onSignedIn: s => { setSession(s); setView('dashboard'); } });
+    if (session && view === 'dashboard') return h(Dashboard, { session, onCreate: () => setView('create'), onSignedOut: () => signedOut(), onChangePassword: had => signedOut(had ? 'email' : 'first', (session.agent || {}).email || '') });
+    if (view === 'apply') return h(Apply, { onSignIn: () => { setStart('password'); setView('signin'); }, onFirst: email => { setStart('first'); setKnownEmail(email); setView('signin'); }, onBack });
+    return h(SignIn, { start, knownEmail, onBack, onApply: () => setView('apply'), onSignedIn: s => { setSession(s); setView('dashboard'); } });
   }
 
   function Chooser({ onAgent, onOwner }) {

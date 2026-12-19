@@ -146,3 +146,11 @@
 .dh-lead-notes label { display: grid; gap: 4px; font-size: 12px; margin: 8px 0; }
 .dh-lead-notes textarea, .dh-lead-notes input { border: 1px solid #dce1e6; border-radius: 10px; padding: 8px; font: inherit; }
 .dh-agent #dh-agent-profile { scroll-margin-top: 90px; }
+/* Creating the first password */
+.dh-agent-first { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid #bcd5f5; border-radius: 14px; background: #eef5fe; color: #0b2a4a; }
+.dh-agent-first > div { flex: 1 1 200px; }
+.dh-agent-first strong { display: block; font-size: 15px; }
+.dh-agent-first span { font-size: 13px; line-height: 1.5; }
+.dh-agent-two { margin: 0; padding-left: 20px; list-style: decimal; font-size: 14px; line-height: 1.6; color: #363f4a; }
+.dh-agent-match { margin: 0; font-size: 13px; font-weight: 700; color: #b45309; }
+.dh-agent-match.is-ok { color: #047857; }
