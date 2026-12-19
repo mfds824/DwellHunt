@@ -4,6 +4,8 @@
   const config = window.DWELLHUNT_VIEWING || {};
   const originalFetch = window.fetch.bind(window);
   let loader;
+  /** Forms read dhCheck to tell the buyer that the security check, not their enquiry, was the problem. */
+  const failed = (dhCheck, message) => Object.assign(new Error(message), { dhCheck });
 
   function loadTurnstile() {
     if (window.turnstile) return Promise.resolve(window.turnstile);
@@ -46,21 +48,21 @@
         dialog.remove();
         if (error) reject(error); else resolve(token);
       };
-      cancel.addEventListener('click', () => finish(new Error('Verification was cancelled.')));
-      dialog.addEventListener('cancel', event => { event.preventDefault(); finish(new Error('Verification was cancelled.')); });
+      cancel.addEventListener('click', () => finish(failed('cancelled', 'Verification was cancelled.')));
+      dialog.addEventListener('cancel', event => { event.preventDefault(); finish(failed('cancelled', 'Verification was cancelled.')); });
       document.body.append(dialog);
       dialog.showModal();
-      timer = setTimeout(() => finish(new Error('Verification timed out.')), 120_000);
+      timer = setTimeout(() => finish(failed('human', 'Verification timed out.')), 120_000);
       loadTurnstile().then(api => {
         if (settled) return;
         widget = api.render(widgetHost, {
           sitekey: config.turnstileSiteKey,
           action: kind.action,
           callback: token => finish(null, token),
-          'error-callback': () => finish(new Error('Verification failed. Please retry.')),
+          'error-callback': () => finish(failed('human', 'Verification failed. Please retry.')),
           'expired-callback': () => { message.textContent = 'Verification expired. Please close and retry your enquiry.'; }
         });
-      }).catch(error => finish(error));
+      }).catch(error => finish(failed('human', error.message)));
     });
   }
 

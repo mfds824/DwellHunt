@@ -71,7 +71,13 @@ export function agentEnquiryPayload(l, f, at = new Date()) {
   return { customer_name: f.name.trim(), email: f.email.trim(), phone: phoneWithCode(f.phoneCode, f.phone), enquiry_type: video ? 'video_viewing' : date || view ? 'schedule_tour' : 'general', property: l.title,
     property_id: l.reference, agency_id: '', location: (l.location && l.location.city) || '', budget: '', message: f.message.trim(),
     preferred_date: date, timeline, source: 'DwellHunt Website', submittedAt: at.toISOString(), lead_id: 'enq-' + at.getTime(), consent: true, consent_at: at.toISOString(),
-    consent_version: 'enquiry-2026-12-listing', marketing_consent: f.marketing === true };
+    consent_version: 'enquiry-2026-12-listing', marketing_consent: f.marketing === true, ...(f.hiddenBox ? { hidden_box: true } : {}) };
+}
+/** What to tell a buyer when the security check stopped a form, or '' when something else went wrong. */
+export function securityCheckMessage(error, what) {
+  if (error.dhCheck === 'cancelled') return `You closed the security check, so your ${what} was not sent. Press the button again when you’re ready.`;
+  if (error.dhCheck === 'human' || error.message === 'human') return `The security check didn’t work in this browser, so your ${what} was not sent. Please try again, or open this page in another browser such as Chrome or Safari.`;
+  return '';
 }
 /* Video viewing booking (owner listings that offer video viewings). The owner's free 30-minute times come from the Worker
  * as UTC start times and are shown in the buyer's own time zone, with the Sri Lanka time alongside. */
@@ -134,7 +140,6 @@ export function createVideoBooking(React) {
     const [day, setDay] = React.useState(0);
     const [f, setF] = React.useState({ slot: '', name: '', email: '', country: 'LK', code: '+94', whatsapp: '', timeline: '', payment: '', occupants: '', budget: '', message: '', rules: false, consent: false });
     const [state, setState] = React.useState({ phase: 'idle', message: '' });
-    const honeypot = React.useRef(null);
     const set = key => event => setF(old => ({ ...old, [key]: key === 'rules' || key === 'consent' ? event.target.checked : event.target.value }));
     const when = iso => `${slotDay(iso, zone)}, ${slotTime(iso, zone)}${colombo ? '' : ` your time (${slotTime(iso, 'Asia/Colombo')} in Sri Lanka)`}`;
     const submit = async event => {
@@ -148,11 +153,11 @@ export function createVideoBooking(React) {
       if (!url) { setState({ phase: 'error', message: VR_ERRORS.NOT_OPEN }); return; }
       setState({ phase: 'sending', message: '' });
       try {
-        const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(videoRequestPayload(l, { ...f, website: honeypot.current ? honeypot.current.value : '' }, zone, kind)) });
+        const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(videoRequestPayload(l, f, zone, kind)) });
         const body = await response.json().catch(() => ({}));
         if (!response.ok || body.ok !== true) { if (body.code === 'SLOT_TAKEN') delete slotCache[l.reference]; throw new Error(body.code || 'send'); }
         setState({ phase: 'done', message: '' });
-      } catch (error) { setState({ phase: 'error', message: VR_ERRORS[error.message] || 'Your request could not be sent. Please try again, or send an enquiry instead.' }); }
+      } catch (error) { setState({ phase: 'error', message: securityCheckMessage(error, 'request') || VR_ERRORS[error.message] || 'Your request could not be sent. Please try again, or send an enquiry instead.' }); }
     };
     if (state.phase === 'done') return h('div', { className: 'dh-ol-enquiry dh-ol-enquiry-done dh-confirm-done', role: 'status' },
       h('strong', null, visit ? 'Visit requested' : 'Video viewing requested'),
@@ -182,7 +187,6 @@ export function createVideoBooking(React) {
           : 'I will keep my camera on and will not record the call. I understand DwellHunt never asks for an advance or deposit before I (or someone I trust) visit in person and a lawyer checks the deed.')),
       h('label', { className: 'dh-ol-enquiry-consent' }, h('input', { type: 'checkbox', checked: f.consent, onChange: set('consent') }),
         h('span', null, 'I agree that DwellHunt may use these details to arrange the viewing. The owner sees my first name and answers, not my phone or email.')),
-      h('div', { className: 'dh-hp', 'aria-hidden': 'true' }, h('label', null, 'Leave empty', h('input', { ref: honeypot, type: 'text', tabIndex: -1, autoComplete: 'off', defaultValue: '' }))),
       state.message && h('p', { className: 'dh-ol-enquiry-error dh-confirm is-error', role: 'alert' }, state.message),
       h('button', { type: 'submit', className: 'dh-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : 'Request this time'),
       onBack && h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: onBack }, 'None of these times work? Send an enquiry instead'));
@@ -304,7 +308,6 @@ export function createOwnerFeed(React) {
     const byVideo = agentVideo && f.view && f.viewing === 'video';
     const submit = async event => {
       event.preventDefault();
-      if (honeypot.current && honeypot.current.value) { setState({ phase: 'done', message: '' }); return; }
       if (!f.name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim()) || !f.consent) { setState({ phase: 'error', message: 'Please add your name and email, and tick the consent box.' }); return; }
       const url = (window.DWELLHUNT_VIEWING || {}).leadUrl;
       if (!url) { setState({ phase: 'error', message: 'Enquiries are being set up. Please use WhatsApp for now.' }); return; }
@@ -314,10 +317,10 @@ export function createOwnerFeed(React) {
       try { localStorage.setItem('dwellhunt_enquiry_times', JSON.stringify([...times, Date.now()])); } catch { /* no storage */ }
       setState({ phase: 'sending', message: '' });
       try {
-        const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(agentEnquiryPayload(l, { ...f, agentVideo })) });
-        if (!response.ok) throw new Error(response.status === 503 ? 'busy' : 'send');
+        const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(agentEnquiryPayload(l, { ...f, agentVideo, hiddenBox: !!(honeypot.current && honeypot.current.value) })) });
+        if (!response.ok) throw new Error(response.status === 503 ? 'busy' : response.status === 403 ? 'human' : 'send');
         setState({ phase: 'done', message: '' });
-      } catch (error) { setState({ phase: 'error', message: error.message === 'busy' ? 'DwellHunt is busy for a moment, so your enquiry was not sent. Please press Send enquiry again.' : 'Your enquiry could not be sent. Please try again, or use WhatsApp.' }); }
+      } catch (error) { setState({ phase: 'error', message: securityCheckMessage(error, 'enquiry') || (error.message === 'busy' ? 'DwellHunt is busy for a moment, so your enquiry was not sent. Please press Send enquiry again.' : 'Your enquiry could not be sent. Please try again, or use WhatsApp.') }); }
     };
     if (state.phase === 'done') return h('div', { className: 'dh-ol-enquiry dh-ol-enquiry-done dh-confirm-done', role: 'status' },
       h('strong', null, 'Enquiry sent'), h('p', null, owner
