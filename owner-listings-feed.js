@@ -1,9 +1,9 @@
 // Verified owner and agent listings on the homepage. Data comes from the Worker's read-only feed; contact always goes through DwellHunt.
 // Agent listings (listedBy "agent") get an enquiry form: the lead is saved and scored by DwellHunt and emailed to the agent.
 import { isChecked, VERIFIED_MEANING } from './verified-badge.js?v=20261126-sp3';
-import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261221-ia1';
+import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261221-fb1';
 import { placeLine } from './place-line.js?v=20261218-n1';
-import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261218-c1";
+import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261221-fb1";
 import { createPhoneField, phoneWithCode } from "./phone-field.js?v=20261218-p1";
 const DWELLHUNT_PHONE = '94770153678';
 const WHATSAPP = 'https://wa.me/' + DWELLHUNT_PHONE + '?text=';
@@ -272,11 +272,11 @@ export function createOwnerFeed(React) {
     const owner = !isAgentListing(l);
     const agency = (l.contact && l.contact.displayName) || (owner ? 'the owner' : 'the agent');
     // Agent listings show who the buyer is writing to. The number is present only if the agent switched it on.
-    const [person, setPerson] = React.useState(null);
+    const [person, setPerson] = React.useState((!owner && l.agentContact) || null);
     React.useEffect(() => {
       if (owner || !l.agentId) return;
       let live = true;
-      loadAgent(l.agentId).then(a => { if (live) setPerson(a); });
+      loadAgent(l.agentId).then(a => { if (live && a) setPerson(a); });
       return () => { live = false; };
     }, [l.agentId, owner]);
     const personName = (person && person.name) || agency, first = String(personName).split(/\s+/)[0];
@@ -403,7 +403,7 @@ export function createOwnerFeed(React) {
       window.addEventListener('hashchange', sync); return () => window.removeEventListener('hashchange', sync);
     }, []);
     const show = (reference, contact = false) => { history.replaceState(null, '', reference ? '#owner-listing=' + reference : location.pathname + location.search); setToContact(contact); setOpen(reference); };
-    const agentOf = l => isAgentListing(l) && l.agentId ? agents[l.agentId] || null : null;
+    const agentOf = l => isAgentListing(l) && l.agentId ? agents[l.agentId] || l.agentContact || null : null;
     // One line: small photo or house icon, "Kasun · Parakrama ✓ Verified" or "Private owner ✓ Verified".
     const lister = l => {
       const a = agentOf(l), agent = isAgentListing(l) && l.agentId;

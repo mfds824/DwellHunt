@@ -4,7 +4,7 @@ import { OWNER_STEPS, CATEGORY_LABELS, APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_T
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { spellingFixes, applySpellingFixes } from './spelling.js?v=20261218-s1';
-import { loadAgent } from './agent-profiles.js?v=20261221-ia1';
+import { loadAgent } from './agent-profiles.js?v=20261221-fb1';
 import { COLOMBO_AREAS } from './homepage-search.js?v=20261126-q1';
 import { createPhoneField } from './phone-field.js?v=20261218-p1';
 import { createPriceInput } from './price-input.js?v=20261126-pw2';

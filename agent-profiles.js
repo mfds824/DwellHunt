@@ -38,10 +38,25 @@ export function loadAgents(fetchImpl = fetch) {
     .catch(() => { listPromise = null; return []; });
   return listPromise;
 }
-export function loadAgent(id, fetchImpl = fetch) {
+const loading = new Map();
+/** One agent's public profile, or null. Requests made together share one reply, and a failed one is tried twice more. */
+export function loadAgent(id, fetchImpl = fetch, pause = ms => new Promise(r => setTimeout(r, ms))) {
   if (!base() || !isAgentId(id)) return Promise.resolve(null);
-  return fetchImpl(base() + '/public/one?id=' + encodeURIComponent(id), { headers: { Accept: 'application/json' } })
-    .then(r => r.ok ? r.json() : null).then(b => b && b.ok && b.agent ? b.agent : null).catch(() => null);
+  if (loading.has(id)) return loading.get(id);
+  const load = async () => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const r = await fetchImpl(base() + '/public/one?id=' + encodeURIComponent(id), { headers: { Accept: 'application/json' } });
+        if (r.ok) { const b = await r.json(); return b && b.ok && b.agent ? b.agent : null; }
+        if (r.status === 404) return null; // not a public agent: asking again will not change it
+      } catch { /* offline for a moment */ }
+      if (attempt >= 2) return null;
+      await pause(1000 * (attempt + 1));
+    }
+  };
+  const reply = load().finally(() => loading.delete(id));
+  loading.set(id, reply);
+  return reply;
 }
 const POST_TOPIC_LABELS = { listed: 'Just listed', price: 'Price reduced', viewing: 'Viewing slots open', closed: 'Rented / sold', tip: 'Market tip' };
 const PERIOD = { night: ' / night', quarter: ' / quarter', year: ' / year' };

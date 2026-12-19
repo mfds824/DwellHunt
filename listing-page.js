@@ -271,7 +271,8 @@ export function createListingPage(React, d) {
       if (!agent || !l.agentId || !d.loadAgent) return undefined;
       let live = true; d.loadAgent(l.agentId).then(a => { if (live) setFull(a); }); return () => { live = false; };
     }, [l.reference]);
-    const who = agent ? full || agentInfo : null;
+    // The listing brings the agent's name, photo and numbers with it; the full profile follows a few seconds later.
+    const who = agent ? full || l.agentContact || agentInfo : null;
     const whoName = (who && who.name) || lister;
     const ways = contactWays(l, who);
     const place = titleCase(d.ownerPlace(l, true));
