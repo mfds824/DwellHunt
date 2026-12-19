@@ -27,10 +27,12 @@
 .dh-ol-enquiry { display: grid; gap: 10px; background: #f6f7f8; border: 1px solid #d6e0ec; border-radius: 16px; padding: 16px; margin: 14px 0; }
 .dh-ol-enquiry h3 { margin: 0; font-size: 15px; color: #0b2a4a; }
 .dh-ol-enquiry label { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: #3d4d61; }
-.dh-ol-enquiry input:not([type="checkbox"]), .dh-ol-enquiry textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid #c9d6e6; background: #fff; font: inherit; font-weight: 400; font-size: 14px; color: #0f1e33; }
+.dh-ol-enquiry input:not([type="checkbox"]), .dh-ol-enquiry select, .dh-ol-enquiry textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid #c9d6e6; background: #fff; font: inherit; font-weight: 400; font-size: 14px; color: #0f1e33; }
 .dh-ol-enquiry-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
 .dh-ol-enquiry-consent { display: flex !important; gap: 8px; align-items: flex-start; font-weight: 400 !important; }
 .dh-ol-enquiry-consent input { margin-top: 3px; accent-color: #0b2a4a; }
+.dh-ol-enquiry .dh-ol-enquiry-view { font-size: 14px; color: #0f1e33; align-items: center; min-height: 32px; }
+.dh-ol-enquiry-view input { margin-top: 0; width: 18px; height: 18px; }
 .dh-ol-enquiry-error { color: #b91c1c; font-size: 13px; margin: 0; }
 .dh-ol-enquiry-done p { margin: 4px 0 0; color: #3d4d61; font-size: 14px; }
 .dh-ol-enquiry .dh-button { justify-self: start; }

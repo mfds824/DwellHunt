@@ -2,7 +2,7 @@
  * sign-in and the agent dashboard. Agents send listings through the owner form (owner-listing.js) with their session,
  * so every listing joins the same DwellHunt review. The backend is the Worker's /api/dwellhunt/agents/* routes. */
 import { passwordKey, passwordProblem } from './password-strength.js?v=20261124-pw1';
-import { createLeadInbox } from './agent-leads.js?v=20261220-lm1';
+import { createLeadInbox } from './agent-leads.js?v=20261221-ls1';
 import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
 import { createPhoneField, phoneWithCode, splitPhone } from './phone-field.js?v=20261218-p1';

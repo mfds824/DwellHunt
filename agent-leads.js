@@ -5,16 +5,30 @@ export const LEAD_STAGES = { new: 'New', 'follow-up': 'New again', contacted: 'C
 const STEP_LABELS = { c: 'Contacted', v: 'Viewing done', d: 'Deal / offer', n: 'Not interested' };
 const CLOSED = ['deal', 'not interested'];
 const PRIORITY_ORDER = { HOT: 0, WARM: 1, COLD: 2 };
+/** COLD is shown as "Later", so a quiet lead is not read as a bad one. */
+export const priorityLabel = p => p === 'COLD' ? 'Later' : p;
+const dayColombo = v => { const t = Date.parse(v); return Number.isFinite(t) ? todayColombo(new Date(t)) : ''; };
+const daysBefore = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') - n * 864e5).toISOString().slice(0, 10);
 
 /** Today in Sri Lanka as YYYY-MM-DD, the form follow-up dates are saved in. */
 export const todayColombo = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(now);
 export const isDue = (lead, today = todayColombo()) => !!lead.followUp && lead.followUp <= today && !CLOSED.includes(lead.status);
 export const needsReply = lead => lead.status === 'new' || lead.status === 'follow-up';
 
-/** Due follow-ups first, then unanswered ones by priority; otherwise the newest-first order from the backend. */
+/** The same order as the Agents bot: due follow-ups, asked to view today, then unanswered leads: HOT, WARM, Later, the longest
+ * wait first. A Later lead past 2 days counts as WARM. Unanswered for over 14 days, answered and closed ones follow, newest first. */
 export function sortLeads(leads, today = todayColombo()) {
-  const rank = l => isDue(l, today) ? 0 : needsReply(l) ? 1 + (PRIORITY_ORDER[l.priority] ?? 3) / 10 : CLOSED.includes(l.status) ? 3 : 2;
-  return leads.map((l, i) => [l, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
+  const rank = l => {
+    if (isDue(l, today)) return 0;
+    if (CLOSED.includes(l.status)) return 5;
+    if (l.preferredDate === today && l.status !== 'viewing done') return 1;
+    if (!needsReply(l)) return 4;
+    const day = dayColombo(l.date);
+    if (day && day < daysBefore(today, 14)) return 3;
+    return 2 + (l.priority === 'COLD' && day && day < daysBefore(today, 2) ? 1 : PRIORITY_ORDER[l.priority] ?? 3) / 10;
+  };
+  const waiting = r => r >= 2 && r < 3;
+  return leads.map((l, i) => [l, i, rank(l)]).sort((a, b) => a[2] - b[2] || (waiting(a[2]) ? b[1] - a[1] : a[1] - b[1])).map(x => x[0]);
 }
 export const whatsappLink = phone => {
   const digits = String(phone || '').replace(/\D/g, '').replace(/^0(?=\d{9}$)/, '94');
@@ -38,7 +52,7 @@ export function createLeadInbox(React, agentCall) {
     return h('li', { className: 'dh-lead', 'data-due': isDue(lead) || undefined },
       h('div', { className: 'dh-lead-top' },
         h('strong', null, lead.erased ? 'Details erased' : lead.name || 'No name'),
-        lead.priority && h('span', { className: 'dh-lead-priority', 'data-priority': lead.priority }, lead.priority),
+        lead.priority && h('span', { className: 'dh-lead-priority', 'data-priority': lead.priority }, priorityLabel(lead.priority)),
         h('span', { className: 'dh-lead-stage' }, LEAD_STAGES[lead.status] || lead.status),
         h('span', { className: 'dh-agent-meta' }, niceDate(lead.date))),
       h('p', { className: 'dh-agent-meta' }, [lead.about, lead.budget && 'Budget: ' + lead.budget, lead.preferredDate && 'Wants: ' + lead.preferredDate].filter(Boolean).join(' · ')),

@@ -59,13 +59,17 @@ export function cardAction(l, agent) {
   return l.purpose === 'buy' && l.videoViewing === true ? 'Enquire or book a video viewing' : 'Enquire';
 }
 /** The lead the listing enquiry form sends (same shape as the property-page enquiry form). A chosen date makes it a viewing request;
- * a video choice (only on listings whose owner offers video viewings) makes it a video viewing request. */
+ * a video choice (only on listings whose owner offers video viewings) makes it a video viewing request. On an agent's listing the
+ * "I would like to view" tick does, with or without a date, and the buyer may say when they plan to move. */
+export const ENQUIRY_TIMELINES = [['now', 'Within a month'], ['1-3', 'In 1 to 3 months'], ['later', 'Later']];
 export function agentEnquiryPayload(l, f, at = new Date()) {
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(f.date || '')) ? f.date : '';
-  const video = !!(l && l.videoViewing) && !isAgentListing(l) && f.viewing === 'video';
-  return { customer_name: f.name.trim(), email: f.email.trim(), phone: phoneWithCode(f.phoneCode, f.phone), enquiry_type: video ? 'video_viewing' : date ? 'schedule_tour' : 'general', property: l.title,
+  const agentListing = isAgentListing(l), view = agentListing && f.view === true;
+  const date = (!agentListing || view) && /^\d{4}-\d{2}-\d{2}$/.test(String(f.date || '')) ? f.date : '';
+  const timeline = agentListing && ENQUIRY_TIMELINES.some(([value]) => value === f.timeline) ? f.timeline : '';
+  const video = !!(l && l.videoViewing) && !agentListing && f.viewing === 'video';
+  return { customer_name: f.name.trim(), email: f.email.trim(), phone: phoneWithCode(f.phoneCode, f.phone), enquiry_type: video ? 'video_viewing' : date || view ? 'schedule_tour' : 'general', property: l.title,
     property_id: l.reference, agency_id: '', location: (l.location && l.location.city) || '', budget: '', message: f.message.trim(),
-    preferred_date: date, source: 'DwellHunt Website', submittedAt: at.toISOString(), lead_id: 'enq-' + at.getTime(), consent: true, consent_at: at.toISOString(),
+    preferred_date: date, timeline, source: 'DwellHunt Website', submittedAt: at.toISOString(), lead_id: 'enq-' + at.getTime(), consent: true, consent_at: at.toISOString(),
     consent_version: 'enquiry-2026-12-listing', marketing_consent: f.marketing === true };
 }
 /* Video viewing booking (owner listings that offer video viewings). The owner's free 30-minute times come from the Worker
@@ -284,7 +288,7 @@ export function createOwnerFeed(React) {
         h('button', { type: 'button', className: 'dh-ap-link', onClick: () => { location.hash = 'agent=' + l.agentId; } }, 'View profile')));
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
     const video = owner && l.videoViewing === true;
-    const [f, setF] = React.useState({ name: '', email: '', phoneCountry: 'LK', phoneCode: '+94', phone: '', date: '', viewing: video ? 'video' : 'in-person', consent: false, marketing: false,
+    const [f, setF] = React.useState({ name: '', email: '', phoneCountry: 'LK', phoneCode: '+94', phone: '', date: '', view: false, timeline: '', viewing: video ? 'video' : 'in-person', consent: false, marketing: false,
       message: owner && l.purpose !== 'buy' ? `Hello, I'm interested in renting "${l.title}". Is it still available?` : `Hello, I'm interested in "${l.title}". Please send me more details.` });
     const [state, setState] = React.useState({ phase: 'idle', message: '' });
     const honeypot = React.useRef(null);
@@ -292,7 +296,7 @@ export function createOwnerFeed(React) {
     // come back to this form. There is no direct in-person option: visits are booked only after a video call (feedback page).
     const times = useOwnerSlots(React, video ? l.reference : '');
     const [pickTimes, setPickTimes] = React.useState(true);
-    const set = key => event => { if (key === 'viewing') setPickTimes(true); setF(old => ({ ...old, [key]: key === 'consent' || key === 'marketing' ? event.target.checked : event.target.value })); };
+    const set = key => event => { if (key === 'viewing') setPickTimes(true); setF(old => ({ ...old, [key]: key === 'consent' || key === 'marketing' || key === 'view' ? event.target.checked : event.target.value })); };
     if (video && f.viewing === 'video' && pickTimes && times.slots.length) return h('div', null,
       h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: () => setPickTimes(false) }, '← Ask a question instead'),
       h(VideoBooking, { listing: l, slots: times.slots, onBack: () => setPickTimes(false) }));
@@ -329,6 +333,13 @@ export function createOwnerFeed(React) {
         onChange: v => setF(old => ({ ...old, phoneCountry: v.country, phoneCode: v.code, phone: v.number })) }),
       owner && h('label', null, f.viewing === 'video' ? 'Preferred video call date (optional)' : 'Preferred viewing date (optional)',
         h('input', { type: 'date', min: today, value: f.date, onChange: set('date') })),
+      // Optional, and only for agents' listings: they decide how soon the agent should reply.
+      !owner && h('label', { className: 'dh-ol-enquiry-consent dh-ol-enquiry-view' }, h('input', { type: 'checkbox', checked: f.view, onChange: set('view') }), h('span', null, 'I would like to view this home')),
+      !owner && h('div', { className: 'dh-ol-enquiry-row' },
+        f.view && h('label', null, 'Preferred date (optional)', h('input', { type: 'date', min: today, value: f.date, onChange: set('date') })),
+        h('label', null, l.purpose === 'buy' ? 'When do you plan to buy? (optional)' : 'When do you plan to move in? (optional)',
+          h('select', { value: f.timeline, onChange: set('timeline') }, h('option', { value: '' }, 'Choose if you like'),
+            ENQUIRY_TIMELINES.map(([value, label]) => h('option', { key: value, value }, label))))),
       video && h('p', { className: 'dh-ol-enquiry-note' }, 'Viewings start with a video call: the owner walks you through the home on Google Meet. After the call you can book an in-person visit. DwellHunt agrees the time with the owner and emails you the link.'),
       h('label', null, 'Message', h('textarea', { rows: 3, value: f.message, onChange: set('message') })),
       h('label', { className: 'dh-ol-enquiry-consent' }, h('input', { type: 'checkbox', checked: f.consent, onChange: set('consent') }),
