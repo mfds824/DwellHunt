@@ -312,7 +312,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       setState({ busy: true, message: '', fields: [], done: false });
       try {
         const r = await agentCall('signup', { name: f.name.trim(), agency: f.independent ? f.name.trim() : f.agency.trim(), email: f.email.trim(), phone, registrationNo: f.registrationNo.trim(),
-          consent: true, turnstile_token: token, website: honeypot.current?.value || '' });
+          consent: true, showPhone: true, turnstile_token: token, website: honeypot.current?.value || '' });
         markKnown();
         if (r.duplicate && r.status === 'approved') { reset(); setState({ busy: false, message: '', fields: [], done: false, approved: true }); return; }
         setState({ busy: false, message: '', fields: [], done: true, already: !!r.duplicate });
@@ -348,10 +348,11 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
           h(PhoneField, { id: 'dh-agent-phone', label: 'Phone / WhatsApp', className: 'dh-agent-field', invalid: !!bad('phone'),
             value: { country: f.phoneCountry, code: f.countryCode, number: f.phoneNumber },
             onChange: v => setF(old => ({ ...old, phoneCountry: v.country, countryCode: v.code, phoneNumber: v.number })) }),
+          h('p', { className: 'dh-agent-hint' }, 'Buyers will see this number on your listings once you’re approved, so they can call or WhatsApp you.'),
           input('dh-agent-reg', 'Agent registration number (optional)', f.registrationNo, set('registrationNo'), { maxLength: 40 }),
           h('label', { className: 'dh-agent-consent', 'data-invalid': bad('consent') },
             h('input', { type: 'checkbox', checked: f.consent, onChange: e => set('consent')(e.target.checked) }),
-            h('span', null, 'DwellHunt may use these details to check my application and contact me, as described in the ', h('a', { href: './privacy.html', target: '_blank', rel: 'noopener noreferrer' }, 'privacy policy'), '.')),
+            h('span', null, 'DwellHunt may use these details to check my application and contact me, and may show my phone number to buyers on my listings and profile, as described in the ', h('a', { href: './privacy.html', target: '_blank', rel: 'noopener noreferrer' }, 'privacy policy'), '.')),
           h('div', { className: 'dh-hp', 'aria-hidden': 'true' }, h('label', null, 'Leave empty', h('input', { ref: honeypot, type: 'text', tabIndex: -1, autoComplete: 'off', defaultValue: '' }))),
           h('div', { ref: check, className: 'dh-captcha', 'aria-label': 'Security check' }),
           state.approved && h('p', { role: 'alert', className: 'dh-agent-notice' }, 'This email already has an approved agent account. ',
@@ -421,6 +422,24 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         f.callOther && h(PhoneField, { id: 'dh-agent-call-phone', label: 'Number for calls', className: 'dh-agent-field',
           value: f.callPhone, onChange: v => setF(o => ({ ...o, callPhone: v })) })),
       h('button', { type: 'submit', className: primary, disabled: state.busy }, state.busy ? 'Saving…' : 'Save profile'));
+  }
+
+  /** Agents who joined before numbers were shown by default: one tap puts Call and WhatsApp on their listings. */
+  function ShowNumber({ session, profile, onSaved }) {
+    const [state, setState] = React.useState({ busy: false, message: '' });
+    const a = session.agent || {};
+    const turnOn = async () => {
+      setState({ busy: true, message: '' });
+      // The profile is saved as a whole, so everything already on it is sent back unchanged.
+      try { await agentCall('profile', { session: session.session, bio: profile.bio || '', areas: profile.areas || [], logo: profile.logo || '', videoViewings: profile.videoViewings === true,
+        languages: profile.languages || [], showWhatsApp: true, callPhone: '' }); onSaved(); }
+      catch (error) { setState({ busy: false, message: error.message }); }
+    };
+    return h('div', { className: 'dh-agent-first dh-agent-number' },
+      h('div', null, h('strong', null, 'Buyers can’t call or WhatsApp you yet'),
+        h('span', null, `Show ${a.phone || 'your number'} on your listings and profile. Everyone who visits DwellHunt will be able to see it.`)),
+      h('button', { type: 'button', className: primary, disabled: state.busy, onClick: turnOn }, state.busy ? 'Saving…' : 'Show my number'),
+      state.message && h('p', { role: 'alert', className: 'dh-agent-error' }, state.message));
   }
 
   /** New post: a topic, then (for property posts) one of the agent's own listings whose approved details fill the post. */
@@ -566,6 +585,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
             !data.loading && h('button', { type: 'button', className: secondary, onClick: changePassword }, data.passwordSet ? 'Change password' : 'Create password'),
             h('button', { type: 'button', className: secondary, onClick: signOut }, 'Sign out'))),
         pending && h('p', { className: 'dh-agent-notice', role: 'status' }, 'We’re checking your application, usually within 1 working day. Set up your profile below while you wait. Nothing is public yet, and listings and posts unlock when you’re approved.'),
+        !data.loading && !pending && !data.message && data.profile && data.profile.showWhatsApp !== true && h(ShowNumber, { session, profile: data.profile, onSaved: refresh }),
         !data.loading && !pending && h(TelegramConnect, { session, telegram: data.telegram }),
         !pending && h(LeadInbox, { session }),
         !pending && h('h2', { className: 'dh-agent-h2' }, 'Your listings'),
@@ -584,7 +604,8 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       !data.loading && data.profile && h('div', { className: 'dh-agent-panels' },
         !pending && h(PostComposer, { session, listings: data.listings, onPosted: refresh }),
         !pending && h(MyPosts, { session, posts: data.posts, onChanged: refresh }),
-        h(ProfileEditor, { key: 'profile', session, profile: data.profile, pending, onSaved: refresh })));
+        // Turning the number on above reloads this form, so its next save does not switch it off again.
+        h(ProfileEditor, { key: 'profile' + (data.profile.showWhatsApp === true), session, profile: data.profile, pending, onSaved: refresh })));
   }
 
   function AgentPortal({ onBack }) {
