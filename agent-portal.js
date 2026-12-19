@@ -3,6 +3,7 @@
  * so every listing joins the same DwellHunt review. The backend is the Worker's /api/dwellhunt/agents/* routes. */
 import { passwordKey, passwordProblem } from './password-strength.js?v=20261124-pw1';
 import { createLeadInbox } from './agent-leads.js?v=20261221-ls1';
+import { hasAgency, agencyText } from './agent-profiles.js?v=20261221-ia1';
 import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
 import { createPhoneField, phoneWithCode, splitPhone } from './phone-field.js?v=20261218-p1';
@@ -279,7 +280,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
   }
 
   function Apply({ onSignIn, onBack }) {
-    const [f, setF] = React.useState({ name: '', agency: '', email: '', phoneCountry: 'LK', countryCode: '+94', phoneNumber: '', registrationNo: '', consent: false });
+    const [f, setF] = React.useState({ name: '', agency: '', independent: false, email: '', phoneCountry: 'LK', countryCode: '+94', phoneNumber: '', registrationNo: '', consent: false });
     const [state, setState] = React.useState({ busy: false, message: '', fields: [], done: false });
     const check = React.useRef(null), honeypot = React.useRef(null);
     const [token, reset] = useHumanCheck(check, 'agent_signup', !state.done);
@@ -289,7 +290,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       event.preventDefault();
       const missing = [];
       if (f.name.trim().length < 2) missing.push('name');
-      if (f.agency.trim().length < 2) missing.push('agency');
+      if (!f.independent && f.agency.trim().length < 2) missing.push('agency');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) missing.push('email');
       if (!/^\+[1-9]\d{6,14}$/.test(phone)) missing.push('phone');
       if (!f.consent) missing.push('consent');
@@ -297,7 +298,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       if (!token) { setState({ busy: false, message: 'Please complete the security check.', fields: [], done: false }); return; }
       setState({ busy: true, message: '', fields: [], done: false });
       try {
-        const r = await agentCall('signup', { name: f.name.trim(), agency: f.agency.trim(), email: f.email.trim(), phone, registrationNo: f.registrationNo.trim(),
+        const r = await agentCall('signup', { name: f.name.trim(), agency: f.independent ? f.name.trim() : f.agency.trim(), email: f.email.trim(), phone, registrationNo: f.registrationNo.trim(),
           consent: true, turnstile_token: token, website: honeypot.current?.value || '' });
         markKnown();
         if (r.duplicate && r.status === 'approved') { reset(); setState({ busy: false, message: '', fields: [], done: false, approved: true }); return; }
@@ -326,7 +327,9 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
           h('li', null, h('strong', null, 'Go live'), h('span', null, 'After we approve you, usually 1 working day'))),
         h('form', { onSubmit: submit, noValidate: true, className: 'dh-agent-form' },
           input('dh-agent-name', 'Your full name', f.name, set('name'), { autoComplete: 'name', 'aria-invalid': bad('name') }),
-          input('dh-agent-agency', 'Agency or company name', f.agency, set('agency'), { autoComplete: 'organization', 'aria-invalid': bad('agency') }),
+          !f.independent && input('dh-agent-agency', 'Agency or company name', f.agency, set('agency'), { autoComplete: 'organization', 'aria-invalid': bad('agency') }),
+          h('label', { className: 'dh-agent-check' }, h('input', { type: 'checkbox', checked: f.independent, onChange: e => set('independent')(e.target.checked) }),
+            h('span', null, 'I work independently, without an agency')),
           input('dh-agent-email', 'Work email', f.email, set('email'), { type: 'email', autoComplete: 'email', 'aria-invalid': bad('email') }),
           h(PhoneField, { id: 'dh-agent-phone', label: 'Phone / WhatsApp', className: 'dh-agent-field', invalid: !!bad('phone'),
             value: { country: f.phoneCountry, code: f.countryCode, number: f.phoneNumber },
@@ -382,7 +385,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         h('input', { ref: pick, type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true, onChange: upload }),
         h('button', { type: 'button', className: secondary, onClick: () => pick.current && pick.current.click(), disabled: state.busy }, f.logo ? 'Change profile photo' : 'Add profile photo'),
         f.logo && h('button', { type: 'button', className: 'dh-agent-link', onClick: () => setF(o => ({ ...o, logo: '' })) }, 'Remove')),
-      h('div', { className: 'dh-agent-field' }, h('label', { htmlFor: 'dh-agent-bio' }, 'About your agency'),
+      h('div', { className: 'dh-agent-field' }, h('label', { htmlFor: 'dh-agent-bio' }, hasAgency(a) ? 'About your agency' : 'About you and your work'),
         h('textarea', { id: 'dh-agent-bio', rows: 3, maxLength: 600, value: f.bio, onChange: e => setF(o => ({ ...o, bio: e.target.value })), placeholder: 'What you specialise in and how long you have worked…' })),
       h('div', { className: 'dh-agent-field' }, h('label', { htmlFor: 'dh-agent-areas' }, 'Areas you specialise in (separate with commas)'),
         h('input', { id: 'dh-agent-areas', value: f.areas, onChange: e => setF(o => ({ ...o, areas: e.target.value })), placeholder: 'Colombo 05, Colombo 07, Rajagiriya' })),
@@ -543,7 +546,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       h('section', { className: 'dh-agent-card' },
         h('div', { className: 'dh-agent-dash-head' },
           h('div', null, h('p', { className: 'dh-agent-eyebrow' }, 'Agent portal · ', pending ? 'Waiting for approval' : verifiedBadge(h, 'sm')),
-            h('h1', null, a.name || 'Your dashboard'), h('p', { className: 'dh-agent-lead' }, `${a.agency || ''}${a.id ? ' · ' + a.id : ''}`)),
+            h('h1', null, a.name || 'Your dashboard'), h('p', { className: 'dh-agent-lead' }, `${agencyText(a)}${a.id ? ' · ' + a.id : ''}`)),
           h('div', { className: 'dh-agent-dash-actions' },
             h('button', { type: 'button', className: primary, onClick: onCreate, disabled: pending }, pending ? 'New listing (after approval)' : '+ New listing'),
             !data.loading && h('button', { type: 'button', className: secondary, onClick: changePassword }, data.passwordSet ? 'Change password' : 'Create password'),

@@ -93,6 +93,10 @@ export function profileBadges(h, agent) {
   ].filter(Boolean);
 }
 
+/** Independent agents are stored under their own name (Agents.gs), so an agency equal to the name means there is none. */
+export const hasAgency = a => !!(a && a.agency) && String(a.agency).trim().toLowerCase() !== String(a.name || '').trim().toLowerCase();
+export const agencyText = a => hasAgency(a) ? a.agency : 'Independent agent';
+
 export function createAgentProfiles(React) {
   const h = React.createElement;
   const openAgent = id => { location.hash = 'agent=' + id; };
@@ -209,7 +213,7 @@ export function createAgentProfiles(React) {
           avatar(agent, 'xl'),
           h('div', { className: 'dh-ap-hero-text' },
             h('h2', { id: 'dh-ap-name' }, agent.name || agent.agency),
-            agent.name && agent.agency && h('p', { className: 'dh-ap-agency' }, agent.agency),
+            agent.name && h('p', { className: 'dh-ap-agency' }, agencyText(agent)),
             h('p', { className: 'dh-ap-stats' }, h('b', null, listings.length), ` active ${listings.length === 1 ? 'property' : 'properties'}`,
               [rent ? ` · ${rent} for rent` : '', sale ? ` · ${sale} for sale` : ''].join('')),
             h('div', { className: 'dh-ap-badges' }, profileBadges(h, agent)))),
@@ -219,7 +223,7 @@ export function createAgentProfiles(React) {
               agent.bio ? h(AboutText, { text: agent.bio }) : h('p', { className: 'dh-ap-muted' }, 'This agent has not added an introduction yet.'),
               languageLine(agent.languages) && h('p', { className: 'dh-ap-speaks' }, languageLine(agent.languages)),
               h('dl', { className: 'dh-ap-facts' },
-                [['Agency', agent.agency], ['Specialises in', areas.join(', ')],
+                [['Agency', hasAgency(agent) ? agent.agency : 'Works independently'], ['Specialises in', areas.join(', ')],
                  ['Video viewings', agent.videoViewings ? 'Available on a live video call' : ''], ['Verification', 'DwellHunt Verified agent']]
                   .filter(([, v]) => v).flatMap(([k, v]) => [h('dt', { key: k + 't' }, k), h('dd', { key: k + 'd' }, v)]))),
             h('section', { className: 'dh-ap-box' }, h('h3', null, 'Active properties'), h(ProfileListings, { listings, onOpen: openListing })),
