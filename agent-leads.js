@@ -35,6 +35,18 @@ export const whatsappLink = phone => {
   return digits.length >= 9 ? 'https://wa.me/' + digits : '';
 };
 
+/** Calls back when the agent returns to the page (another app, tab or window), at most once every `gap` ms. Returns a stop function. */
+export function onReturn(callback, gap = 10000, doc = document, win = window, clock = Date.now) {
+  let last = clock();
+  const back = () => { if (doc.visibilityState !== 'visible' || clock() - last < gap) return; last = clock(); callback(); };
+  doc.addEventListener('visibilitychange', back); win.addEventListener('focus', back);
+  return () => { doc.removeEventListener('visibilitychange', back); win.removeEventListener('focus', back); };
+}
+/** Only what the agent changed is sent, so saving a note never wipes a reminder set in Telegram meanwhile. */
+export function noteChanges(lead, note, followUp) {
+  return { ...(note !== (lead.note || '') && { note }), ...(followUp !== (lead.followUp || '') && { followUp }) };
+}
+
 export function createLeadInbox(React, agentCall) {
   const h = React.createElement;
   const niceDate = v => { const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Colombo' }) : ''; };
@@ -43,6 +55,17 @@ export function createLeadInbox(React, agentCall) {
     const [note, setNote] = React.useState(lead.note || '');
     const [followUp, setFollowUp] = React.useState(lead.followUp || '');
     const [state, setState] = React.useState({ busy: false, message: '' });
+    // A newer saved value replaces what is in the box, unless the agent is part-way through changing it.
+    const saved = React.useRef({ note: lead.note || '', followUp: lead.followUp || '' });
+    React.useEffect(() => {
+      const was = saved.current, is = { note: lead.note || '', followUp: lead.followUp || '' };
+      setNote(v => v === was.note ? is.note : v); setFollowUp(v => v === was.followUp ? is.followUp : v);
+      saved.current = is;
+    }, [lead.note, lead.followUp]);
+    const saveNote = () => {
+      const body = noteChanges(lead, note, followUp);
+      if (Object.keys(body).length) send(body, 'Saved.'); else setState({ busy: false, message: 'Already saved.', ok: true });
+    };
     const send = async (body, done) => {
       setState({ busy: true, message: '', ok: false });
       try { await agentCall('leads/update', { session: session.session, leadId: lead.id, ...body }); setState({ busy: false, message: done, ok: true }); onChanged(); }
@@ -68,19 +91,22 @@ export function createLeadInbox(React, agentCall) {
         h('label', null, 'Private note', h('textarea', { rows: 2, maxLength: 1000, value: note, onChange: e => setNote(e.target.value) })),
         h('label', null, 'Follow up on', h('input', { type: 'date', value: followUp, onChange: e => setFollowUp(e.target.value) })),
         h('p', { className: 'dh-agent-meta' }, 'With Telegram connected, you get a reminder that morning.'),
-        h('button', { type: 'button', className: 'dh-agent-secondary', disabled: state.busy, onClick: () => send({ note, followUp }, 'Note saved.') }, 'Save note')),
+        h('button', { type: 'button', className: 'dh-agent-secondary', disabled: state.busy, onClick: saveNote }, 'Save note')),
       state.message && h('p', { className: state.ok ? 'dh-confirm is-ok' : 'dh-confirm is-error', role: state.ok ? 'status' : 'alert' }, state.message));
   }
 
   return function LeadInbox({ session }) {
     const [data, setData] = React.useState({ loading: true, leads: [], message: '' });
     const [filter, setFilter] = React.useState('open');
-    const [tick, setTick] = React.useState(0);
+    const [tick, setTick] = React.useState({ n: 0, quiet: false });
+    const reload = quiet => setTick(t => ({ n: t.n + 1, quiet }));
+    React.useEffect(() => onReturn(() => reload(true)), []);
     React.useEffect(() => {
       let live = true;
       agentCall('leads', { session: session.session })
         .then(r => { if (live) setData({ loading: false, leads: r.leads || [], message: '' }); })
-        .catch(error => { if (live) setData(o => ({ ...o, loading: false, message: error.message })); });
+        // A failed refresh in the background keeps the leads already on screen.
+        .catch(error => { if (live) setData(o => tick.quiet && o.leads.length && error.code !== 'SIGNED_OUT' ? o : { ...o, loading: false, message: error.message }); });
       return () => { live = false; };
     }, [session.session, tick]);
     const groups = {
@@ -95,7 +121,7 @@ export function createLeadInbox(React, agentCall) {
         : h(React.Fragment, null,
             h('div', { className: 'dh-lead-filters' }, Object.entries(groups).map(([key, [label, test]]) =>
               h('button', { key, type: 'button', 'aria-pressed': filter === key, onClick: () => setFilter(key) }, `${label} (${data.leads.filter(test).length})`))),
-            shown.length ? h('ul', { className: 'dh-lead-list' }, shown.map(lead => h(LeadCard, { key: lead.id, session, lead, onChanged: () => setTick(t => t + 1) })))
+            shown.length ? h('ul', { className: 'dh-lead-list' }, shown.map(lead => h(LeadCard, { key: lead.id, session, lead, onChanged: () => reload(false) })))
               : h('p', { className: 'dh-agent-meta' }, 'Nothing here.')));
   };
 }
