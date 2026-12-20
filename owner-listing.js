@@ -33,11 +33,11 @@ export function submissionMessage(code) {
   })[code] || 'We could not send your listing just now. Your details are still here — please try again in a few minutes.';
 }
 /** Sends the reviewed listing to DwellHunt. Throws an Error whose message is safe to show. */
-export async function sendOwnerListing(url, submission, token, honeypot, fetchImpl = fetch) {
+export async function sendOwnerListing(url, submission, token, fetchImpl = fetch) {
   let response;
   try {
     response = await fetchImpl(url, { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-      body: JSON.stringify({ ...submission, turnstile_token: token, website: honeypot }) });
+      body: JSON.stringify({ ...submission, turnstile_token: token }) });
   } catch { throw Object.assign(new Error(submissionMessage('NETWORK')), { code: 'NETWORK' }); }
   let body = {};
   try { body = await response.json(); } catch { /* handled below */ }
@@ -109,7 +109,7 @@ export function createOwnerListing(React) {
     }, [agentId]);
     const [token, setToken] = React.useState('');
     const files = React.useRef(new Map());
-    const heading = React.useRef(null), captcha = React.useRef(null), widget = React.useRef(null), honeypot = React.useRef(null);
+    const heading = React.useRef(null), captcha = React.useRef(null), widget = React.useRef(null);
     const photoPicker = React.useRef(null), floorPlanPicker = React.useRef(null);
     const latest = React.useRef(d); latest.current = d;
     const patch = changes => onDraftChange(value => ({ ...value, ...changes }));
@@ -392,7 +392,6 @@ export function createOwnerListing(React) {
           check('authorized', 'I own this property, or I have the owner’s permission to list it.'), check('accurate', 'The details are accurate to the best of my knowledge.'),
           check('photoPermission', 'The photos are of this property and I have the right to use them.'),
           check('consent', 'DwellHunt may use my details to verify this listing and contact me about enquiries, as described in the privacy policy.')),
-        h('div', { className: 'dh-hp', 'aria-hidden': 'true' }, h('label', null, 'Leave empty', h('input', { ref: honeypot, type: 'text', tabIndex: -1, autoComplete: 'off', defaultValue: '' }))),
         h('div', { ref: captcha, className: 'dh-captcha', 'aria-label': 'Security check' }),
         send.message && h('p', { role: send.phase === 'error' ? 'alert' : 'status', className: send.phase === 'error' ? 'dh-owner-error-summary dh-confirm is-error' : 'dh-owner-note dh-confirm is-busy' }, send.message)),
     ];
@@ -422,7 +421,7 @@ export function createOwnerListing(React) {
           onDraftChange(old => ({ ...old, photos: old.photos.map(done), floorPlan: old.floorPlan && done(old.floorPlan) }));
         }
         setSend({ phase: 'sending', message: 'Sending your listing to DwellHunt…', reference: '' });
-        const result = await sendOwnerListing(sendUrl, agent ? { ...ownerSubmission(current), session: agent.session, publishNow } : ownerSubmission(current), token, honeypot.current?.value || '');
+        const result = await sendOwnerListing(sendUrl, agent ? { ...ownerSubmission(current), session: agent.session, publishNow } : ownerSubmission(current), token);
         try { localStorage.removeItem(OWNER_DRAFT_KEY); } catch { /* nothing saved */ }
         setSaveEnabled(false); patch({ status: 'sent', deviceSavingEnabled: false });
         setSend({ phase: 'done', message: '', reference: result.reference, live: result.status === 'published' });
