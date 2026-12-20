@@ -3,6 +3,7 @@
  * so every listing joins the same DwellHunt review. The backend is the Worker's /api/dwellhunt/agents/* routes. */
 import { passwordKey, passwordProblem, repeatProblem } from './password-strength.js?v=20261221-pw2';
 import { createLeadInbox } from './agent-leads.js?v=20261221-lo1';
+import { createAgentTimes } from './agent-times.js?v=20261221-dw1';
 import { hasAgency, agencyText } from './agent-profiles.js?v=20261221-fb1';
 import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
@@ -68,7 +69,7 @@ export function agentMessage(code) {
   })[code] || 'Something went wrong on our side. Please try again in a few minutes, or message us on WhatsApp.';
 }
 
-const RETRYABLE = new Set(['leads', 'leads/update', 'verify', 'password', 'listings/check', 'me', 'signout', 'profile', 'posts', 'posts/delete', 'telegram']);
+const RETRYABLE = new Set(['leads', 'leads/update', 'times', 'verify', 'password', 'listings/check', 'me', 'signout', 'profile', 'posts', 'posts/delete', 'telegram']);
 /** POSTs to an agent route and returns the JSON body. Calls without a one-time human-check token are retried
  * a few times when the backend is briefly busy. Throws an Error whose message is safe to show. */
 export async function agentCall(path, body, fetchImpl = fetch, pause = ms => new Promise(r => setTimeout(r, ms))) {
@@ -552,6 +553,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
   }
 
   const LeadInbox = createLeadInbox(React, agentCall);
+  const AgentTimes = createAgentTimes(React, agentCall);
 
   function Dashboard({ session, onCreate, onSignedOut, onChangePassword }) {
     const [data, setData] = React.useState({ loading: true, listings: [], posts: [], profile: null, telegram: null, passwordSet: false, message: '' });
@@ -589,6 +591,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         !data.loading && !pending && !data.message && data.profile && data.profile.showWhatsApp !== true && h(ShowNumber, { session, profile: data.profile, onSaved: refresh }),
         !data.loading && !pending && h(TelegramConnect, { session, telegram: data.telegram }),
         !pending && h(LeadInbox, { session }),
+        !pending && h(AgentTimes, { session }),
         !pending && h('h2', { className: 'dh-agent-h2' }, 'Your listings'),
         pending && !data.message ? null : data.loading ? h('p', { className: 'dh-agent-lead', role: 'status' }, 'Loading your listings…')
           : data.message ? h('p', { role: 'alert', className: 'dh-agent-error' }, data.message)
