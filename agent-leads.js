@@ -91,7 +91,7 @@ export function createLeadInbox(React, agentCall) {
         badge && h('span', { className: 'dh-lead-priority', 'data-priority': badge[0] }, badge[1]),
         h('span', { className: 'dh-lead-stage' }, LEAD_STAGES[lead.status] || lead.status),
         h('span', { className: 'dh-agent-meta' }, niceDate(lead.date))),
-      h('p', { className: 'dh-agent-meta' }, [lead.about, lead.budget && 'Budget: ' + lead.budget, lead.preferredDate && 'Wants: ' + lead.preferredDate].filter(Boolean).join(' · ')),
+      h('p', { className: 'dh-agent-meta' }, [lead.about, lead.budget && 'Budget: ' + lead.budget, lead.preferredDate && 'Wants: ' + lead.preferredDate + (lead.preferredTime ? ', ' + lead.preferredTime : '')].filter(Boolean).join(' · ')),
       lead.message && h('p', { className: 'dh-lead-message' }, lead.message),
       !lead.erased && h('div', { className: 'dh-lead-actions' },
         lead.phone && h('a', { className: 'dh-agent-secondary', href: 'tel:' + lead.phone }, 'Call'),

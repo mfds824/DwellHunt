@@ -186,20 +186,10 @@
 .dh-at-big { display: grid; gap: 2px; text-align: left; padding: 12px 16px; }
 .dh-at-big small { font-size: 13px; font-weight: 500; opacity: .85; }
 .dh-at-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
-.dh-at-day { display: grid; gap: 6px; }
-.dh-at-day > div { display: grid; gap: 6px; }
-.dh-at-time { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; align-items: center; gap: 4px 6px; color: #0b2a4a; font-size: 15px; }
-.dh-at-time.is-edit { border: 1px solid #cdd3da; border-radius: 14px; padding: 8px 2px 8px 12px; }
-.dh-at-time > span { font-weight: 500; overflow-wrap: anywhere; }
-.dh-at-time .dh-at-x { width: 44px; min-height: 48px; border: 0; border-radius: 12px; background: none; color: #46515f; font-size: 24px; cursor: pointer; }
 .dh-at-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .dh-at-choices button { min-width: 50px; padding: 8px 14px; }
-.dh-at-more { border: 1px solid #e2e5e9; border-radius: 14px; padding: 0 16px; }
-.dh-at-more summary { cursor: pointer; color: #0b2a4a; font-size: 15px; padding: 14px 0; }
-.dh-at-more summary small { display: block; font-size: 13px; color: #46515f; }
-.dh-at-more > :not(summary) { margin-bottom: 14px; }
-.dh-at-text { width: 100%; box-sizing: border-box; border: 1px solid #cdd3da; border-radius: 12px; padding: 12px; font: inherit; font-size: 15px; }
-.dh-at-wa { display: grid; place-items: center; text-decoration: none; }
+.dh-at-list { border-top: 1px solid #e1e5ea; }
+.dh-at-free { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; padding: 10px 0; border-bottom: 1px solid #e1e5ea; font-size: 15px; }
 .dh-at-link { justify-self: start; border: 0; background: none; padding: 10px 0; min-height: 44px; font: inherit; font-size: 14px; font-weight: 700; color: #1a5fb8; text-decoration: underline; cursor: pointer; }
 .dh-at-foot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
 .dh-at button:focus-visible, .dh-at a:focus-visible, .dh-at-head:focus-visible, .dh-at select:focus-visible, .dh-at summary:focus-visible { outline: 3px solid #c98a1a; outline-offset: 2px; }

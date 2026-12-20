@@ -66,6 +66,12 @@
 .dh-vb-time[aria-pressed="true"] { background: #1d6fd8; border-color: #1d6fd8; color: #fff; font-weight: 800; }
 .dh-vb-picked { margin: 0; font-size: 13px; font-weight: 700; color: #1d6fd8; }
 .dh-vb .dh-ol-enquiry-viewing span { white-space: normal; }
+.dh-vb-agent { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; color: #0b2a4a; font-size: 14px; }
+.dh-vb-agent .dh-vb-days { flex-wrap: wrap; overflow: visible; }
+.dh-vb-agent .dh-vb-day, .dh-vb-agent .dh-vb-time { min-height: 44px; }
+.dh-vb-agent .dh-vb-times { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+.dh-vb-agent .dh-text-button { justify-self: start; }
+.dh-vb-next { display: block; margin-top: 2px; font-size: 13px; font-weight: 700; color: #1d6fd8; }
 .dh-vb-back { justify-self: start; font-size: 13px; }
 .dh-vb-phone { display: grid; grid-template-columns: minmax(110px, 140px) 1fr; gap: 10px; align-items: start; }
 .dh-vb-phone .dh-country-picker label { font-size: 12px; margin-bottom: 4px; }
