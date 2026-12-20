@@ -192,7 +192,7 @@ export function createVideoBooking(React) {
       h('div', { className: 'dh-ol-enquiry-foot' },
         state.message && h('p', { className: 'dh-ol-enquiry-error dh-confirm is-error', role: 'alert' }, state.message),
         h('button', { type: 'submit', className: 'dh-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : 'Request this time')),
-      onBack && h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: onBack }, 'None of these times work? Send an enquiry instead'));
+      onBack && h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: onBack }, 'None of these times work? Suggest another day'));
   };
 }
 
@@ -304,7 +304,7 @@ export function createOwnerFeed(React) {
     // come back to this form. There is no direct in-person option: visits are booked only after a video call (feedback page).
     const times = useOwnerSlots(React, video ? l.reference : '');
     // 'pick' = the owner's free times, 'ask' = only a question, 'other' = no time suits, so the buyer may suggest a day.
-    const [mode, setMode] = React.useState('pick'), hasTimes = video && times.slots.length > 0, asking = hasTimes && mode === 'ask';
+    const [mode, setMode] = React.useState('pick'), hasTimes = video && times.slots.length > 0, asking = hasTimes && mode === 'ask', suggesting = hasTimes && mode === 'other';
     const set = key => event => { setF(old => ({ ...old, [key]: key === 'consent' || key === 'marketing' || key === 'view' ? event.target.checked : event.target.value })); };
     if (hasTimes && mode === 'pick' && state.phase !== 'done') return h('div', null,
       h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: () => setMode('ask') }, '← Ask a question instead'),
@@ -324,18 +324,19 @@ export function createOwnerFeed(React) {
         const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(agentEnquiryPayload(l, { ...(asking ? questionOnly(f) : f), agentVideo, hiddenBox: !!(honeypot.current && honeypot.current.value) })) });
         if (!response.ok) throw new Error(response.status === 503 ? 'busy' : response.status === 403 ? 'human' : 'send');
         setState({ phase: 'done', message: '' });
-      } catch (error) { setState({ phase: 'error', message: securityCheckMessage(error, 'enquiry') || (error.message === 'busy' ? 'DwellHunt is busy for a moment, so your enquiry was not sent. Please press Send enquiry again.' : 'Your enquiry could not be sent. Please try again, or use WhatsApp.') }); }
+      } catch (error) { setState({ phase: 'error', message: securityCheckMessage(error, suggesting ? 'request' : 'enquiry') || (error.message === 'busy' ? `DwellHunt is busy for a moment, so your ${suggesting ? 'request' : 'enquiry'} was not sent. Please press ${suggesting ? 'Send my request' : 'Send enquiry'} again.` : `Your ${suggesting ? 'request' : 'enquiry'} could not be sent. Please try again, or use WhatsApp.`) }); }
     };
     if (state.phase === 'done') return h('div', { className: 'dh-ol-enquiry dh-ol-enquiry-done dh-confirm-done', role: 'status' },
-      h('strong', null, 'Enquiry sent'), h('p', null, owner
-        ? 'DwellHunt will check your enquiry and ask the owner if it’s still available, then contact you. We’ve emailed you a confirmation.'
+      h('strong', null, suggesting ? 'Request sent' : 'Enquiry sent'), h('p', null, owner
+        ? suggesting ? 'DwellHunt will ask the owner about another time, then contact you. We’ve emailed you a confirmation.'
+          : 'DwellHunt will check your enquiry and ask the owner if it’s still available, then contact you. We’ve emailed you a confirmation.'
         : byVideo ? `${personName} will contact you to agree a time for the video call. We’ve emailed you a confirmation.`
           : `${personName} will contact you soon. We’ve emailed you a confirmation.`),
       chat && h('a', { className: 'dh-button dh-wa-button', href: chat, target: '_blank', rel: 'noopener noreferrer' }, `WhatsApp ${first}`));
     return h('form', { className: 'dh-ol-enquiry', onSubmit: submit, noValidate: true, 'aria-labelledby': 'dh-ol-enquiry-title' },
-      hasTimes && h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: () => setMode('pick') }, '← Book a video viewing instead'),
+      hasTimes && h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: () => setMode('pick') }, suggesting ? '← Back to the free times' : '← Book a video viewing instead'),
       agentCard,
-      h('h3', { id: 'dh-ol-enquiry-title' }, owner ? (asking ? 'Ask a question about this home' : 'Send an enquiry about this home') : `Send an enquiry to ${person && person.name ? person.name : agency}`),
+      h('h3', { id: 'dh-ol-enquiry-title' }, owner ? (asking ? 'Ask a question about this home' : suggesting ? 'Suggest another day for a video viewing' : 'Send an enquiry about this home') : `Send an enquiry to ${person && person.name ? person.name : agency}`),
       h('div', { className: 'dh-ol-enquiry-row' },
         h('label', null, 'Your name', h('input', { value: f.name, onChange: set('name'), autoComplete: 'name', required: true })),
         h('label', null, 'Email', h('input', { type: 'email', value: f.email, onChange: set('email'), autoComplete: 'email', required: true }))),
@@ -367,7 +368,7 @@ export function createOwnerFeed(React) {
           h('span', null, owner ? 'I agree that DwellHunt may use these details to reply. DwellHunt shares my first name and message with the owner, not my phone or email.'
             : `I agree that DwellHunt and ${agency} may use these details to reply to this enquiry.`)),
         state.message && h('p', { className: 'dh-ol-enquiry-error dh-confirm is-error', role: 'alert' }, state.message),
-        h('button', { type: 'submit', className: 'dh-button dh-enquiry-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : 'Send enquiry')));
+        h('button', { type: 'submit', className: 'dh-button dh-enquiry-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : suggesting ? 'Send my request' : 'Send enquiry')));
   }
   const useSlots = reference => useOwnerSlots(React, reference);
   const ListingPage = createListingPage(React, { AgentEnquiry, VideoBooking, useSlots, hasEnquiryForm, loadAgent, dwellhuntPhone: DWELLHUNT_PHONE, CATEGORY, safeImage, ownerPriceText, ownerPlace, ownerFacts, ownerEnquiryUrl, isAgentListing });
