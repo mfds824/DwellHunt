@@ -15,19 +15,32 @@ export const todayColombo = (now = new Date()) => new Intl.DateTimeFormat('en-CA
 export const isDue = (lead, today = todayColombo()) => !!lead.followUp && lead.followUp <= today && !CLOSED.includes(lead.status);
 export const needsReply = lead => lead.status === 'new' || lead.status === 'follow-up';
 
-/** The same order as the Agents bot: due follow-ups, asked to view today, then unanswered leads: HOT, WARM, Later, the longest
- * wait first. A Later lead past 2 days counts as WARM. Unanswered for over 14 days, answered and closed ones follow, newest first. */
+const viewToday = (l, today) => !CLOSED.includes(l.status) && l.preferredDate === today && l.status !== 'viewing done';
+const isStale = (l, today) => { const day = dayColombo(l.date); return !!day && day < daysBefore(today, 14); };
+/** A Later lead still unanswered after 2 days counts as WARM. */
+const scoreNow = (l, today) => { const day = dayColombo(l.date); return l.priority === 'COLD' && needsReply(l) && day && day < daysBefore(today, 2) ? 'WARM' : l.priority; };
+const newHot = (l, today) => needsReply(l) && l.priority === 'HOT' && !isStale(l, today);
+
+/** What to do about a lead now, as [tone, words], or null. The score shows only while the lead is unanswered. */
+export function leadBadge(l, today = todayColombo()) {
+  if (viewToday(l, today)) return newHot(l, today) ? ['HOT', 'HOT'] : ['TODAY', 'Asked to view today'];
+  if (isDue(l, today)) return ['DUE', l.followUp === today ? 'Follow up today' : 'Follow-up overdue'];
+  const score = needsReply(l) && scoreNow(l, today);
+  return score ? [score, priorityLabel(score)] : null;
+}
+/** The same order as the Agents bot: asked to view today, new HOT leads, due follow-ups, then other unanswered leads: WARM,
+ * Later, the longest wait first. Answered with a reminder set, unanswered for over 14 days, answered and closed ones follow. */
 export function sortLeads(leads, today = todayColombo()) {
   const rank = l => {
-    if (isDue(l, today)) return 0;
-    if (CLOSED.includes(l.status)) return 5;
-    if (l.preferredDate === today && l.status !== 'viewing done') return 1;
-    if (!needsReply(l)) return 4;
-    const day = dayColombo(l.date);
-    if (day && day < daysBefore(today, 14)) return 3;
-    return 2 + (l.priority === 'COLD' && day && day < daysBefore(today, 2) ? 1 : PRIORITY_ORDER[l.priority] ?? 3) / 10;
+    const score = (PRIORITY_ORDER[scoreNow(l, today)] ?? 3) / 10;
+    if (viewToday(l, today)) return 0 + score;
+    if (newHot(l, today)) return 1;
+    if (isDue(l, today)) return 2 + score;
+    if (CLOSED.includes(l.status)) return 7;
+    if (!needsReply(l)) return l.followUp ? 4 : 6;
+    return isStale(l, today) ? 5 : 3 + score;
   };
-  const waiting = r => r >= 2 && r < 3;
+  const waiting = r => r < 4;
   return leads.map((l, i) => [l, i, rank(l)]).sort((a, b) => a[2] - b[2] || (waiting(a[2]) ? b[1] - a[1] : a[1] - b[1])).map(x => x[0]);
 }
 export const whatsappLink = phone => {
@@ -71,11 +84,11 @@ export function createLeadInbox(React, agentCall) {
       try { await agentCall('leads/update', { session: session.session, leadId: lead.id, ...body }); setState({ busy: false, message: done, ok: true }); onChanged(); }
       catch (error) { setState({ busy: false, message: error.message || 'Not saved. Please try again.', ok: false }); }
     };
-    const wa = whatsappLink(lead.phone);
+    const wa = whatsappLink(lead.phone), badge = leadBadge(lead);
     return h('li', { className: 'dh-lead', 'data-due': isDue(lead) || undefined },
       h('div', { className: 'dh-lead-top' },
         h('strong', null, lead.erased ? 'Details erased' : lead.name || 'No name'),
-        lead.priority && h('span', { className: 'dh-lead-priority', 'data-priority': lead.priority }, priorityLabel(lead.priority)),
+        badge && h('span', { className: 'dh-lead-priority', 'data-priority': badge[0] }, badge[1]),
         h('span', { className: 'dh-lead-stage' }, LEAD_STAGES[lead.status] || lead.status),
         h('span', { className: 'dh-agent-meta' }, niceDate(lead.date))),
       h('p', { className: 'dh-agent-meta' }, [lead.about, lead.budget && 'Budget: ' + lead.budget, lead.preferredDate && 'Wants: ' + lead.preferredDate].filter(Boolean).join(' · ')),
