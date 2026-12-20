@@ -36,6 +36,13 @@
 .dh-ol-enquiry-error { color: #b91c1c; font-size: 13px; margin: 0; }
 .dh-ol-enquiry-done p { margin: 4px 0 0; color: #3d4d61; font-size: 14px; }
 .dh-ol-enquiry .dh-button { justify-self: start; }
+.dh-ol-enquiry-foot { display: grid; gap: 10px; }
+/* Computers: the contact panel scrolls on its own, so the consent box and Send stay pinned at its bottom (20 Dec 2026). */
+@media (min-width: 901px) and (min-height: 600px) {
+  .dh-lp-aside .dh-ol-enquiry-foot { position: sticky; bottom: 0; z-index: 2; margin: 0 -16px -16px; padding: 12px 16px 14px; background: #f6f7f8; border-top: 1px solid #d6e0ec; border-radius: 0 0 16px 16px; box-shadow: 0 -8px 16px rgba(11, 37, 69, .07); }
+  .dh-lp-aside .dh-ol-enquiry-foot .dh-button { justify-self: stretch; }
+  .dh-lp-aside:has(.dh-ol-enquiry-foot) { scroll-padding-bottom: 170px; }
+}
 
 /* Monthly-payment budget switch (homepage search) and the loan estimate line on sale cards. */
 .dh-budget-mode { display: inline-flex; gap: 4px; padding: 4px; margin: 4px 0 10px; border-radius: 999px; background: #eef0f3; }

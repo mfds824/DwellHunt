@@ -187,8 +187,9 @@ export function createVideoBooking(React) {
           : 'I will keep my camera on and will not record the call. I understand DwellHunt never asks for an advance or deposit before I (or someone I trust) visit in person and a lawyer checks the deed.')),
       h('label', { className: 'dh-ol-enquiry-consent' }, h('input', { type: 'checkbox', checked: f.consent, onChange: set('consent') }),
         h('span', null, 'I agree that DwellHunt may use these details to arrange the viewing. The owner sees my first name and answers, not my phone or email.')),
-      state.message && h('p', { className: 'dh-ol-enquiry-error dh-confirm is-error', role: 'alert' }, state.message),
-      h('button', { type: 'submit', className: 'dh-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : 'Request this time'),
+      h('div', { className: 'dh-ol-enquiry-foot' },
+        state.message && h('p', { className: 'dh-ol-enquiry-error dh-confirm is-error', role: 'alert' }, state.message),
+        h('button', { type: 'submit', className: 'dh-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : 'Request this time')),
       onBack && h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: onBack }, 'None of these times work? Send an enquiry instead'));
   };
 }
@@ -352,15 +353,17 @@ export function createOwnerFeed(React) {
             ENQUIRY_TIMELINES.map(([value, label]) => h('option', { key: value, value }, label))))),
       video && h('p', { className: 'dh-ol-enquiry-note' }, 'Viewings start with a video call: the owner walks you through the home on Google Meet. After the call you can book an in-person visit. DwellHunt agrees the time with the owner and emails you the link.'),
       h('label', null, 'Message', h('textarea', { rows: 3, value: f.message, onChange: set('message') })),
-      h('label', { className: 'dh-ol-enquiry-consent' }, h('input', { type: 'checkbox', checked: f.consent, onChange: set('consent') }),
-        h('span', null, owner ? 'I agree that DwellHunt may use these details to reply. DwellHunt shares my first name and message with the owner, not my phone or email.'
-          : `I agree that DwellHunt and ${agency} may use these details to reply to this enquiry.`)),
       h('label', { className: 'dh-ol-enquiry-consent' }, h('input', { type: 'checkbox', checked: f.marketing, onChange: set('marketing') }),
         h('span', null, 'Also email or WhatsApp me about other properties and DwellHunt updates. Optional; you can stop this at any time.')),
       h('p', { className: 'dh-ol-enquiry-note' }, 'You can withdraw consent at any time. ', h('a', { href: './privacy.html', target: '_blank', rel: 'noopener' }, 'Privacy policy')),
       h('div', { className: 'dh-hp', 'aria-hidden': 'true' }, h('label', null, 'Leave empty', h('input', { ref: honeypot, type: 'text', tabIndex: -1, autoComplete: 'off', defaultValue: '' }))),
-      state.message && h('p', { className: 'dh-ol-enquiry-error dh-confirm is-error', role: 'alert' }, state.message),
-      h('button', { type: 'submit', className: 'dh-button dh-enquiry-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : 'Send enquiry'));
+      // Pinned to the bottom of the contact panel on computers, so the consent box and the button are always in view.
+      h('div', { className: 'dh-ol-enquiry-foot' },
+        h('label', { className: 'dh-ol-enquiry-consent' }, h('input', { type: 'checkbox', checked: f.consent, onChange: set('consent') }),
+          h('span', null, owner ? 'I agree that DwellHunt may use these details to reply. DwellHunt shares my first name and message with the owner, not my phone or email.'
+            : `I agree that DwellHunt and ${agency} may use these details to reply to this enquiry.`)),
+        state.message && h('p', { className: 'dh-ol-enquiry-error dh-confirm is-error', role: 'alert' }, state.message),
+        h('button', { type: 'submit', className: 'dh-button dh-enquiry-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : 'Send enquiry')));
   }
   const useSlots = reference => useOwnerSlots(React, reference);
   const ListingPage = createListingPage(React, { AgentEnquiry, VideoBooking, useSlots, hasEnquiryForm, loadAgent, dwellhuntPhone: DWELLHUNT_PHONE, CATEGORY, safeImage, ownerPriceText, ownerPlace, ownerFacts, ownerEnquiryUrl, isAgentListing });

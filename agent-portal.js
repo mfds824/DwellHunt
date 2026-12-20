@@ -295,7 +295,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
   function Apply({ onSignIn, onFirst, onBack }) {
     const [f, setF] = React.useState({ name: '', agency: '', independent: false, email: '', phoneCountry: 'LK', countryCode: '+94', phoneNumber: '', registrationNo: '', consent: false });
     const [state, setState] = React.useState({ busy: false, message: '', fields: [], done: false });
-    const check = React.useRef(null), honeypot = React.useRef(null);
+    const check = React.useRef(null);
     const [token, reset] = useHumanCheck(check, 'agent_signup', !state.done);
     const set = key => value => setF(old => ({ ...old, [key]: value }));
     const phone = phoneWithCode(f.countryCode, f.phoneNumber);
@@ -312,7 +312,9 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       setState({ busy: true, message: '', fields: [], done: false });
       try {
         const r = await agentCall('signup', { name: f.name.trim(), agency: f.independent ? f.name.trim() : f.agency.trim(), email: f.email.trim(), phone, registrationNo: f.registrationNo.trim(),
-          consent: true, showPhone: true, turnstile_token: token, website: honeypot.current?.value || '' });
+          consent: true, showPhone: true, turnstile_token: token });
+        // Only a saved application has a status. Without one, never say "Application received".
+        if (!r.status) throw new Error('Your application was not saved. Please press Send application again.');
         markKnown();
         if (r.duplicate && r.status === 'approved') { reset(); setState({ busy: false, message: '', fields: [], done: false, approved: true }); return; }
         setState({ busy: false, message: '', fields: [], done: true, already: !!r.duplicate });
@@ -353,7 +355,6 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
           h('label', { className: 'dh-agent-consent', 'data-invalid': bad('consent') },
             h('input', { type: 'checkbox', checked: f.consent, onChange: e => set('consent')(e.target.checked) }),
             h('span', null, 'DwellHunt may use these details to check my application and contact me, and may show my phone number to buyers on my listings and profile, as described in the ', h('a', { href: './privacy.html', target: '_blank', rel: 'noopener noreferrer' }, 'privacy policy'), '.')),
-          h('div', { className: 'dh-hp', 'aria-hidden': 'true' }, h('label', null, 'Leave empty', h('input', { ref: honeypot, type: 'text', tabIndex: -1, autoComplete: 'off', defaultValue: '' }))),
           h('div', { ref: check, className: 'dh-captcha', 'aria-label': 'Security check' }),
           state.approved && h('p', { role: 'alert', className: 'dh-agent-notice' }, 'This email already has an approved agent account. ',
             h('button', { type: 'button', className: 'dh-agent-link', onClick: onSignIn }, 'Sign in instead →')),
