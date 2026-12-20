@@ -73,6 +73,8 @@ export function agentEnquiryPayload(l, f, at = new Date()) {
     preferred_date: date, timeline, source: 'DwellHunt Website', submittedAt: at.toISOString(), lead_id: 'enq-' + at.getTime(), consent: true, consent_at: at.toISOString(),
     consent_version: 'enquiry-2026-12-listing', marketing_consent: f.marketing === true, ...(f.hiddenBox ? { hidden_box: true } : {}) };
 }
+/** The form behind "Ask a question instead": only a question, so no viewing and no date go with it. */
+export const questionOnly = f => ({ ...f, viewing: 'in-person', view: false, date: '' });
 /** What to tell a buyer when the security check stopped a form, or '' when something else went wrong. */
 export function securityCheckMessage(error, what) {
   if (error.dhCheck === 'cancelled') return `You closed the security check, so your ${what} was not sent. Press the button again when you’re ready.`;
@@ -301,11 +303,12 @@ export function createOwnerFeed(React) {
     // A listing with video viewings shows the owner's free times first; "Ask a question instead" and "None of these times work?"
     // come back to this form. There is no direct in-person option: visits are booked only after a video call (feedback page).
     const times = useOwnerSlots(React, video ? l.reference : '');
-    const [pickTimes, setPickTimes] = React.useState(true);
-    const set = key => event => { if (key === 'viewing') setPickTimes(true); setF(old => ({ ...old, [key]: key === 'consent' || key === 'marketing' || key === 'view' ? event.target.checked : event.target.value })); };
-    if (video && f.viewing === 'video' && pickTimes && times.slots.length) return h('div', null,
-      h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: () => setPickTimes(false) }, '← Ask a question instead'),
-      h(VideoBooking, { listing: l, slots: times.slots, onBack: () => setPickTimes(false) }));
+    // 'pick' = the owner's free times, 'ask' = only a question, 'other' = no time suits, so the buyer may suggest a day.
+    const [mode, setMode] = React.useState('pick'), hasTimes = video && times.slots.length > 0, asking = hasTimes && mode === 'ask';
+    const set = key => event => { setF(old => ({ ...old, [key]: key === 'consent' || key === 'marketing' || key === 'view' ? event.target.checked : event.target.value })); };
+    if (hasTimes && mode === 'pick' && state.phase !== 'done') return h('div', null,
+      h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: () => setMode('ask') }, '← Ask a question instead'),
+      h(VideoBooking, { listing: l, slots: times.slots, onBack: () => setMode('other') }));
     const byVideo = agentVideo && f.view && f.viewing === 'video';
     const submit = async event => {
       event.preventDefault();
@@ -318,7 +321,7 @@ export function createOwnerFeed(React) {
       try { localStorage.setItem('dwellhunt_enquiry_times', JSON.stringify([...times, Date.now()])); } catch { /* no storage */ }
       setState({ phase: 'sending', message: '' });
       try {
-        const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(agentEnquiryPayload(l, { ...f, agentVideo, hiddenBox: !!(honeypot.current && honeypot.current.value) })) });
+        const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(agentEnquiryPayload(l, { ...(asking ? questionOnly(f) : f), agentVideo, hiddenBox: !!(honeypot.current && honeypot.current.value) })) });
         if (!response.ok) throw new Error(response.status === 503 ? 'busy' : response.status === 403 ? 'human' : 'send');
         setState({ phase: 'done', message: '' });
       } catch (error) { setState({ phase: 'error', message: securityCheckMessage(error, 'enquiry') || (error.message === 'busy' ? 'DwellHunt is busy for a moment, so your enquiry was not sent. Please press Send enquiry again.' : 'Your enquiry could not be sent. Please try again, or use WhatsApp.') }); }
@@ -330,15 +333,16 @@ export function createOwnerFeed(React) {
           : `${personName} will contact you soon. We’ve emailed you a confirmation.`),
       chat && h('a', { className: 'dh-button dh-wa-button', href: chat, target: '_blank', rel: 'noopener noreferrer' }, `WhatsApp ${first}`));
     return h('form', { className: 'dh-ol-enquiry', onSubmit: submit, noValidate: true, 'aria-labelledby': 'dh-ol-enquiry-title' },
-      video && times.slots.length > 0 && h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: () => setPickTimes(true) }, '← Book a video viewing instead'),
+      hasTimes && h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: () => setMode('pick') }, '← Book a video viewing instead'),
       agentCard,
-      h('h3', { id: 'dh-ol-enquiry-title' }, owner ? 'Send an enquiry about this home' : `Send an enquiry to ${person && person.name ? person.name : agency}`),
+      h('h3', { id: 'dh-ol-enquiry-title' }, owner ? (asking ? 'Ask a question about this home' : 'Send an enquiry about this home') : `Send an enquiry to ${person && person.name ? person.name : agency}`),
       h('div', { className: 'dh-ol-enquiry-row' },
         h('label', null, 'Your name', h('input', { value: f.name, onChange: set('name'), autoComplete: 'name', required: true })),
         h('label', null, 'Email', h('input', { type: 'email', value: f.email, onChange: set('email'), autoComplete: 'email', required: true }))),
       h(PhoneField, { id: 'dh-ol-phone', label: 'Phone / WhatsApp', optional: true, value: { country: f.phoneCountry, code: f.phoneCode, number: f.phone },
         onChange: v => setF(old => ({ ...old, phoneCountry: v.country, phoneCode: v.code, phone: v.number })) }),
-      owner && h('label', null, f.viewing === 'video' ? 'Preferred video call date (optional)' : 'Preferred viewing date (optional)',
+      // No date picker beside the owner's free times: it is only for a buyer none of them suits, or when there are none.
+      owner && !asking && h('label', null, hasTimes ? 'Which day suits you? (optional)' : video ? 'Preferred video call date (optional)' : 'Preferred viewing date (optional)',
         h('input', { type: 'date', min: today, value: f.date, onChange: set('date') })),
       // Optional, and only for agents' listings: they decide how soon the agent should reply.
       !owner && h('label', { className: 'dh-ol-enquiry-consent dh-ol-enquiry-view' }, h('input', { type: 'checkbox', checked: f.view, onChange: set('view') }), h('span', null, agentVideo ? 'I would like to view this home, in person or by video call' : 'I would like to view this home')),
@@ -351,7 +355,7 @@ export function createOwnerFeed(React) {
         h('label', null, l.purpose === 'buy' ? 'When do you plan to buy? (optional)' : 'When do you plan to move in? (optional)',
           h('select', { value: f.timeline, onChange: set('timeline') }, h('option', { value: '' }, 'Choose if you like'),
             ENQUIRY_TIMELINES.map(([value, label]) => h('option', { key: value, value }, label))))),
-      video && h('p', { className: 'dh-ol-enquiry-note' }, 'Viewings start with a video call: the owner walks you through the home on Google Meet. After the call you can book an in-person visit. DwellHunt agrees the time with the owner and emails you the link.'),
+      video && !asking && h('p', { className: 'dh-ol-enquiry-note' }, 'Viewings start with a video call: the owner walks you through the home on Google Meet. After the call you can book an in-person visit. DwellHunt agrees the time with the owner and emails you the link.'),
       h('label', null, 'Message', h('textarea', { rows: 3, value: f.message, onChange: set('message') })),
       h('label', { className: 'dh-ol-enquiry-consent' }, h('input', { type: 'checkbox', checked: f.marketing, onChange: set('marketing') }),
         h('span', null, 'Also email or WhatsApp me about other properties and DwellHunt updates. Optional; you can stop this at any time.')),
