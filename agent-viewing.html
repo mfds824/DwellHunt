@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Your Viewing — DwellHunt</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <style>
+      :root { --ink: #0f1e33; --muted: #4b535d; --brand: #0b2a4a; --accent: #1d6fd8; --line: #dbe0e5; --bg: #f6efe0; --card: #fff; --chip: #eef1f5; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 "Plus Jakarta Sans", Arial, sans-serif; }
+      header { background: var(--card); border-bottom: 1px solid var(--line); }
+      .bar { max-width: 560px; margin: 0 auto; padding: 14px 16px; }
+      .brand { color: var(--brand); font-weight: 800; font-size: 21px; text-decoration: none; }
+      .brand span { color: var(--accent); }
+      main { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
+      .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 22px 20px; }
+      h1 { margin: 0 0 6px; font-size: 24px; line-height: 1.25; color: var(--brand); }
+      h1:focus { outline: none; }
+      .listing { margin: 0 0 14px; font-weight: 700; overflow-wrap: anywhere; }
+      .when { background: var(--chip); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; }
+      .when strong { display: block; font-size: 18px; color: var(--brand); }
+      .when span { color: var(--muted); font-size: 14px; }
+      .actions { display: grid; gap: 10px; }
+      .btn { display: block; width: 100%; min-height: 48px; border: 1px solid var(--line); border-radius: 999px; padding: 12px 22px; font: inherit; font-weight: 800; text-align: center; cursor: pointer; text-decoration: none; background: var(--card); color: var(--brand); }
+      .primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+      .btn:disabled { opacity: .55; cursor: default; }
+      .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+      .note { margin: 18px 0 0; color: var(--muted); font-size: 14px; }
+      .err { color: #b42318; font-weight: 600; }
+      .center { text-align: center; color: var(--muted); padding: 40px 0; }
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <header><div class="bar"><a class="brand" href="./">Dwell<span>Hunt</span></a></div></header>
+    <main>
+      <p id="loading" class="center" role="status">Loading your viewing…</p>
+      <section id="card" class="card hidden">
+        <h1 id="heading" tabindex="-1"></h1>
+        <p class="listing" id="title"></p>
+        <div class="when"><strong id="when"></strong><span id="more"></span></div>
+        <p id="text"></p>
+        <p id="problem" class="err hidden" role="alert"></p>
+        <div class="actions">
+          <button class="btn primary hidden" id="yes" type="button">Yes, I’m coming</button>
+          <button class="btn hidden" id="change" type="button">I need another time</button>
+          <button class="btn hidden" id="no" type="button">I can’t come</button>
+          <a class="btn primary hidden" id="times">See the free times</a>
+        </div>
+        <p class="note">Never pay an advance or deposit before you, or someone you trust, have seen the home and a lawyer has checked the deed.</p>
+      </section>
+    </main>
+    <script>
+      (function () {
+        'use strict';
+        // Only these two backends; the page never takes a URL from the link.
+        var API = { live: 'https://dwellhunt-viewing-api-production.countdracula-11537.workers.dev/api/dwellhunt/agent-viewing',
+          dev: 'https://dwellhunt-viewing-api-dev.countdracula-11537.workers.dev/api/dwellhunt/agent-viewing' };
+        var $ = function (id) { return document.getElementById(id); };
+        var q = {}; location.hash.slice(1).split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) { try { q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); } catch (e) {} } });
+        var MESSAGES = { LINK_INVALID: 'This link is not valid. Please open it again from your DwellHunt email.', INVALID_REQUEST: 'This link is incomplete. Please open it again from your DwellHunt email.',
+          CANNOT_CHANGE: 'This viewing can no longer be changed here. Please contact the agent.' };
+        var zone = 'Asia/Colombo'; try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || zone; } catch (e) {}
+        function fmt(iso, z) { return new Intl.DateTimeFormat('en-GB', { timeZone: z, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso)); }
+        function toggle(id, on) { $(id).classList.toggle('hidden', !on); }
+        function show(r, answered) {
+          var what = r.kind === 'visit' ? 'visit' : 'video viewing', who = r.agent || 'The agent', on = r.status === 'confirmed';
+          var abroad = zone !== 'Asia/Colombo' && fmt(r.start, zone) !== fmt(r.start, 'Asia/Colombo');
+          toggle('loading', false); toggle('card', true); toggle('problem', false);
+          $('title').textContent = r.title;
+          $('when').textContent = fmt(r.start, zone) + (abroad ? ', your time' : ', Sri Lanka time');
+          $('more').textContent = (abroad ? fmt(r.start, 'Asia/Colombo') + ' in Sri Lanka · ' : '') + (r.kind === 'visit' ? 'Visit, about 1 hour' : 'Video call, about 30 minutes') + (r.agent ? ' · with ' + r.agent : '');
+          $('heading').textContent = r.status === 'past' ? 'This viewing time has passed' : !on ? 'This viewing is cancelled' : r.answer === 'yes' ? 'Great, see you then' : 'Can you still make it?';
+          $('text').textContent = r.status === 'past' ? 'Thank you. If you would like another time, you can ask for one below.'
+            : !on ? (r.answer === 'change' ? 'We told ' + who + '. Choose another time that suits you.' : r.answer === 'no' ? 'Thank you for telling us. We told ' + who + '. If you want to see the home later, you can choose another time.' : 'You can choose another time on the listing.')
+            : r.answer === 'yes' ? 'We told ' + who + ' that you are coming. If your plans change, tell us here.' : 'Tell us so ' + who + ' knows about your ' + what + '.';
+          toggle('yes', on && r.answer !== 'yes'); toggle('change', on); toggle('no', on); toggle('times', !on && !!r.reference);
+          $('times').href = './#owner-listing=' + encodeURIComponent(r.reference || '');
+          if (answered) $('heading').focus();
+        }
+        function ask(op) {
+          var buttons = ['yes', 'change', 'no']; buttons.forEach(function (id) { $(id).disabled = true; });
+          return fetch(q.api === 'dev' ? API.dev : API.live, { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ id: q.id, key: q.k, op: op }) })
+            .then(function (r) { return r.json(); }).then(function (r) { if (r.ok !== true) throw { code: r.code }; show(r, op !== 'get'); })
+            .catch(function (e) {
+              var text = MESSAGES[e && e.code] || 'We could not reach DwellHunt. Please check your connection and try again.';
+              if (op === 'get') $('loading').textContent = text; else { $('problem').textContent = text; toggle('problem', true); }
+            }).then(function () { buttons.forEach(function (id) { $(id).disabled = false; }); });
+        }
+        // Opening the page only reads. An answer is sent only when the buyer taps a button.
+        ['yes', 'change', 'no'].forEach(function (op) { $(op).addEventListener('click', function () { ask(op); }); });
+        ask('get');
+      })();
+    </script>
+  </body>
+</html>

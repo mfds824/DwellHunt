@@ -2,8 +2,8 @@
  * sign-in and the agent dashboard. Agents send listings through the owner form (owner-listing.js) with their session,
  * so every listing joins the same DwellHunt review. The backend is the Worker's /api/dwellhunt/agents/* routes. */
 import { passwordKey, passwordProblem, repeatProblem } from './password-strength.js?v=20261221-pw2';
-import { createLeadInbox } from './agent-leads.js?v=20261221-dw2';
-import { createAgentTimes } from './agent-times.js?v=20261221-dw2';
+import { createLeadInbox } from './agent-leads.js?v=20261221-dw3';
+import { createAgentTimes } from './agent-times.js?v=20261221-dw3';
 import { hasAgency, agencyText } from './agent-profiles.js?v=20261221-fb1';
 import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
@@ -65,6 +65,9 @@ export function agentMessage(code) {
     GOOGLE_UNAVAILABLE: 'Google sign-in is not available right now. Please use your email instead.',
     GOOGLE_NOT_APPROVED: 'There is no agent account for that Google email. Apply first.',
     GOOGLE_EMAIL_CODE: 'For that email address, please sign in with an email code or your password.',
+    TIME_TAKEN: 'You already confirmed someone for this time.',
+    TIME_PASSED: 'This time has already passed.',
+    ALREADY_CONFIRMED: 'This viewing is already confirmed.',
     BUSY_RETRY: 'DwellHunt is busy for a moment. Please complete the security check again and retry.',
   })[code] || 'Something went wrong on our side. Please try again in a few minutes, or message us on WhatsApp.';
 }

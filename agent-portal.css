@@ -141,6 +141,10 @@
 .dh-lead-priority[data-priority="HOT"] { background: #fde6e1; color: #9a2a12; }
 .dh-lead-priority[data-priority="WARM"] { background: #fff2d6; color: #7a5208; }
 .dh-lead-priority[data-priority="DUE"], .dh-lead-priority[data-priority="TODAY"] { background: #0b2a4a; color: #fff; }
+.dh-lead-time { display: grid; gap: 8px; justify-items: start; background: #f3f5f8; border-radius: 12px; padding: 12px; font-size: 13px; }
+.dh-lead-time strong { font-size: 15px; color: #0b2a4a; }
+.dh-lead-time.is-set { background: #ecfdf3; }
+.dh-at-slots button[data-state="booked"] { background: #ecfdf3; color: #05603a; opacity: 1; cursor: default; }
 .dh-lead-message { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .dh-lead-actions a { text-decoration: none; }
 .dh-lead-notes summary { cursor: pointer; font-size: 13px; font-weight: 700; color: #0b2a4a; }

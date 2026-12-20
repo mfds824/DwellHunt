@@ -18,14 +18,15 @@ export const usualTimes = () => ({ hours: [0, 1, 1, 1, 1, 1, 1].map((on, i) => (
 
 const tooSoon = (T, W, d, s) => W.days.indexOf(d) * 1440 + s < W.min + T.notice * 60;
 const halfHours = (T, d) => { const u = T.hours[dow(d)], o = []; if (u.on) for (let s = u.from; s < u.to; s += 30) o.push(s); return o; };
-export const freeHalves = (T, W, d) => halfHours(T, d).filter(s => !T.busy.includes(`${d}-${s}`) && !tooSoon(T, W, d, s));
+/** booked = the half-hours of viewings the agent already confirmed; nobody else can ask for them. */
+export const freeHalves = (T, W, d, booked = []) => halfHours(T, d).filter(s => !T.busy.includes(`${d}-${s}`) && !booked.includes(`${d}-${s}`) && !tooSoon(T, W, d, s));
 
 /** The free parts of the next 7 days: [day, 'Mon 21 Dec', '9:00 am to 12:00 pm, 1:00 pm to 5:00 pm']. Days with no free time are left out. */
-export function freeDays(T, now = Date.now()) {
+export function freeDays(T, now = Date.now(), booked = []) {
   const W = week(now);
   return W.days.map(d => {
     const runs = [];
-    for (const s of freeHalves(T, W, d)) { const r = runs[runs.length - 1]; if (r && r[1] === s) r[1] = s + 30; else runs.push([s, s + 30]); }
+    for (const s of freeHalves(T, W, d, booked)) { const r = runs[runs.length - 1]; if (r && r[1] === s) r[1] = s + 30; else runs.push([s, s + 30]); }
     return [d, dt(d), runs.map(([a, b]) => `${clock(a)} to ${clock(b)}`).join(', ')];
   }).filter(x => x[2]);
 }
@@ -69,11 +70,11 @@ export function createAgentTimes(React, agentCall) {
   }
 
   /** Step: busy times. The half-hours of a day show only after that day is tapped. */
-  function Busy({ T, W, set }) {
+  function Busy({ T, W, set, booked }) {
     const [day, setDay] = React.useState('');
     const days = W.days.filter(d => T.hours[dow(d)].on && halfHours(T, d).some(s => !tooSoon(T, W, d, s)));
     const marked = d => halfHours(T, d).filter(s => T.busy.includes(`${d}-${s}`)).length;
-    const shown = days.includes(day) ? day : '', free = shown ? freeHalves(T, W, shown) : [];
+    const shown = days.includes(day) ? day : '', free = shown ? freeHalves(T, W, shown, booked) : [];
     const toggle = k => set({ busy: T.busy.includes(k) ? T.busy.filter(x => x !== k) : [...T.busy, k] });
     if (!days.length) return tip('You have no working time left in the next 7 days.');
     return h(React.Fragment, null,
@@ -84,6 +85,7 @@ export function createAgentTimes(React, agentCall) {
           free.length ? btn('Busy all day', () => set({ busy: [...T.busy, ...free.map(s => `${shown}-${s}`)] })) : btn('Make it free', () => set({ busy: T.busy.filter(k => !k.startsWith(shown)) }))),
         h('div', { className: 'dh-at-slots' }, halfHours(T, shown).filter(s => !tooSoon(T, W, shown, s)).map(s => {
           const k = `${shown}-${s}`, is = T.busy.includes(k);
+          if (booked.includes(k)) return h('button', { key: s, type: 'button', 'data-state': 'booked', disabled: true }, clock(s), h('small', null, 'Viewing'));
           return h('button', { key: s, type: 'button', 'data-state': is ? 'busy' : 'free', 'aria-pressed': is, onClick: () => toggle(k) }, clock(s), is && h('small', null, 'Busy'));
         }))));
   }
@@ -102,7 +104,7 @@ export function createAgentTimes(React, agentCall) {
     busy: ['When are you busy this week?', 'Mark viewings you already agreed, and any other plans. Buyers will not see those times.'],
   };
 
-  function Planner({ times: T, first, busy, message, onChange, onSave, onUndo }) {
+  function Planner({ times: T, booked, first, busy, message, onChange, onSave, onUndo }) {
     const W = week(), [view, setView] = React.useState(first ? 'start' : 'home'), head = React.useRef(null), moved = React.useRef(false);
     // Each new screen starts at its heading, also for screen readers.
     React.useEffect(() => {
@@ -121,7 +123,7 @@ export function createAgentTimes(React, agentCall) {
       main('Start', () => setView(STEPS[0])), tip('A buyer’s choice is only a request. You confirm it.'));
 
     if (view === 'home') {
-      const free = freeDays(T), shown = T.share && free.length > 0;
+      const free = freeDays(T, Date.now(), booked), shown = T.share && free.length > 0;
       return box(title(!free.length ? 'You have no free times this week' : shown ? 'Buyers can see your free times' : 'Your free times are not on your listings',
         !free.length ? 'Change your busy times or your working days, so buyers can choose a time.' : shown ? 'They show on all your live listings. A buyer’s choice is a request: you confirm it.' : 'Buyers cannot choose a time yet.'),
         message && message.ok && h('p', { className: 'dh-confirm is-ok', role: 'status' }, message.text),
@@ -129,17 +131,17 @@ export function createAgentTimes(React, agentCall) {
         free.length > 0 && !T.share && main(busy ? 'Saving…' : 'Show them on my listings', () => save({ ...T, share: true }), { disabled: busy }),
         (T.share || !free.length) && main('Change my busy times', () => setView('mark')),
         free.length > 0 && h('div', { className: 'dh-at-list' }, free.map(x => h('div', { key: x[0], className: 'dh-at-free' }, h('b', null, x[1]), h('span', null, x[2])))),
-        T.share && tip('When you confirm a time with a buyer, mark it busy here so no one else asks for it.'),
+        T.share && tip('Viewings you confirm in Your leads or on Telegram come off by themselves. If you agree a time any other way, mark it busy here.'),
         btn('Change my days, hours and other settings', () => setView('more'), { className: 'dh-at-link' }));
     }
-    if (view === 'mark') return box(title('When are you busy?', 'Tap a day, then the times. Buyers will not see those times.'), h(Busy, { T, W, set }), saveBar);
+    if (view === 'mark') return box(title('When are you busy?', 'Tap a day, then the times. Buyers will not see those times.'), h(Busy, { T, W, set, booked }), saveBar);
     if (view === 'more') return box(title('Other settings', 'You can leave these as they are.'), h(More, { T, set, onDays: () => setView(STEPS[0]), onHide: () => save({ ...T, share: false }) }), saveBar);
 
     const last = at === STEPS.length - 1;
     return box(
       h('div', { className: 'dh-at-progress' }, h('span', null, `Step ${at + 1} of ${STEPS.length}`), h('div', { 'aria-hidden': true }, STEPS.map((s, i) => h('i', { key: s, 'data-done': i <= at })))),
       title(...STEP[view]),
-      view === 'days' ? h(Days, { T, set }) : view === 'kinds' ? h(Kinds, { T, set }) : h(Busy, { T, W, set }),
+      view === 'days' ? h(Days, { T, set }) : view === 'kinds' ? h(Kinds, { T, set }) : h(Busy, { T, W, set, booked }),
       error,
       h('div', { className: 'dh-at-foot' }, btn(at ? 'Back' : 'Cancel', at ? () => setView(STEPS[at - 1]) : leave, { disabled: busy }),
         last ? main(busy ? 'Saving…' : 'Save and show to buyers', () => save({ ...T, share: true }), { disabled: busy }) : main('Next', () => setView(STEPS[at + 1]), { disabled: !T.hours.some(x => x.on) })));
@@ -157,10 +159,11 @@ export function createAgentTimes(React, agentCall) {
     const load = () => {
       setData(o => ({ ...o, phase: 'loading', error: '' }));
       agentCall('times', { session: session.session, op: 'get' })
-        .then(r => { const times = { ...(r.times || usualTimes()), plan: null }; /* times suggested by the first version are not used */ setData({ phase: 'ready', times, saved: times, first: !r.times, busy: false, message: null, error: '' }); })
+        .then(r => { const times = { ...(r.times || usualTimes()), plan: null }; /* times suggested by the first version are not used */ setData({ phase: 'ready', times, booked: r.booked || [], saved: times, first: !r.times, busy: false, message: null, error: '' }); })
         .catch(error => setData(o => ({ ...o, phase: 'error', error: error.message })));
     };
-    const show = () => { setOpen(!open); if (!open && data.phase === 'idle') load(); };
+    // Loaded again each time it opens, so a viewing confirmed meanwhile is shown. Changes not saved yet stay.
+    const show = () => { setOpen(!open); if (!open && (data.phase === 'idle' || (data.phase === 'ready' && data.times === data.saved))) load(); };
     const save = async times => {
       setData(o => ({ ...o, busy: true, message: null }));
       try {
@@ -178,7 +181,7 @@ export function createAgentTimes(React, agentCall) {
       h('button', { type: 'button', className: 'dh-at-head', 'aria-expanded': open, onClick: show },
         h('span', null, h('span', { className: 'dh-agent-h2' }, 'My viewing times'), h('small', null, 'Buyers see your free times on your listings and choose one.')),
         h('b', null, open ? 'Close' : 'Open')),
-      open && (data.phase === 'ready' ? h(Planner, { times: data.times, first: data.first, busy: data.busy, message: data.message,
+      open && (data.phase === 'ready' ? h(Planner, { times: data.times, booked: data.booked || [], first: data.first, busy: data.busy, message: data.message,
         onChange: times => setData(o => ({ ...o, times, message: null })), onSave: save, onUndo: () => setData(o => ({ ...o, times: o.saved, message: null })) })
         : data.phase === 'error' ? h('div', { className: 'dh-at' }, h('p', { role: 'alert', className: 'dh-agent-error' }, data.error), btn('Try again', load))
         : h('p', { className: 'dh-agent-lead', role: 'status' }, 'Loading your times…')));

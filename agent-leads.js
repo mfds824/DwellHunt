@@ -1,13 +1,14 @@
 /* The "Your leads" panel on the agent dashboard: enquiries about the agent's own listings and profile, the stage of
  * each, one-tap contact, and a private note with a follow-up date. Backend: AgentLeads.gs via agents/leads. */
-export const LEAD_STAGES = { new: 'New', 'follow-up': 'New again', contacted: 'Contacted', 'no answer': 'No answer', 'viewing booked': 'Viewing booked',
-  'viewing done': 'Viewing done', deal: 'Deal / offer', 'not interested': 'Not interested' };
-const STEP_LABELS = { c: 'Contacted', v: 'Viewing done', d: 'Deal / offer', n: 'Not interested' };
+export const LEAD_STAGES = { new: 'New', 'follow-up': 'New again', contacted: 'Contacted', 'no answer': 'No answer', 'viewing booked': 'Viewing confirmed', 'did not come': 'Did not come', 'offer made': 'Offer made',
+  'viewing done': 'Viewing done', deal: 'Deal done', 'not interested': 'Not interested' };
+const STEP_LABELS = { c: 'Contacted', v: 'Viewing done', m: 'Did not come', p: 'Offer made', d: 'Deal done', n: 'Not interested' };
+const VIEWED = ['viewing done', 'did not come', 'offer made'];
 const CLOSED = ['deal', 'not interested'];
 const PRIORITY_ORDER = { HOT: 0, WARM: 1, COLD: 2 };
 /** COLD is shown as "Later", so a quiet lead is not read as a bad one. */
 export const priorityLabel = p => p === 'COLD' ? 'Later' : p;
-const dayColombo = v => { const t = Date.parse(v); return Number.isFinite(t) ? todayColombo(new Date(t)) : ''; };
+const dayColombo = v => { const t = typeof v === 'number' ? v : Date.parse(v); return Number.isFinite(t) ? todayColombo(new Date(t)) : ''; };
 const daysBefore = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') - n * 864e5).toISOString().slice(0, 10);
 
 /** Today in Sri Lanka as YYYY-MM-DD, the form follow-up dates are saved in. */
@@ -15,7 +16,11 @@ export const todayColombo = (now = new Date()) => new Intl.DateTimeFormat('en-CA
 export const isDue = (lead, today = todayColombo()) => !!lead.followUp && lead.followUp <= today && !CLOSED.includes(lead.status);
 export const needsReply = lead => lead.status === 'new' || lead.status === 'follow-up';
 
-const viewToday = (l, today) => !CLOSED.includes(l.status) && l.preferredDate === today && l.status !== 'viewing done';
+const booked = l => l.status === 'viewing booked' && l.time && l.time.confirmed ? l.time : null;
+/** A confirmed viewing today, or an unanswered wish to view today. */
+const viewToday = (l, today) => { const b = booked(l); return b ? b.ahead && dayColombo(b.start) === today : !CLOSED.includes(l.status) && l.preferredDate === today && !VIEWED.includes(l.status); };
+/** A confirmed viewing that has taken place, with no result recorded. */
+const needsResult = l => { const b = booked(l); return !!b && !b.ahead; };
 const isStale = (l, today) => { const day = dayColombo(l.date); return !!day && day < daysBefore(today, 14); };
 /** A Later lead still unanswered after 2 days counts as WARM. */
 const scoreNow = (l, today) => { const day = dayColombo(l.date); return l.priority === 'COLD' && needsReply(l) && day && day < daysBefore(today, 2) ? 'WARM' : l.priority; };
@@ -23,7 +28,8 @@ const newHot = (l, today) => needsReply(l) && l.priority === 'HOT' && !isStale(l
 
 /** What to do about a lead now, as [tone, words], or null. The score shows only while the lead is unanswered. */
 export function leadBadge(l, today = todayColombo()) {
-  if (viewToday(l, today)) return newHot(l, today) ? ['HOT', 'HOT'] : ['TODAY', 'Asked to view today'];
+  if (viewToday(l, today)) return newHot(l, today) ? ['HOT', 'HOT'] : ['TODAY', booked(l) ? 'Viewing today' : 'Asked to view today'];
+  if (needsResult(l)) return ['DUE', 'How did it go?'];
   if (isDue(l, today)) return ['DUE', l.followUp === today ? 'Follow up today' : 'Follow-up overdue'];
   const score = needsReply(l) && scoreNow(l, today);
   return score ? [score, priorityLabel(score)] : null;
@@ -35,9 +41,9 @@ export function sortLeads(leads, today = todayColombo()) {
     const score = (PRIORITY_ORDER[scoreNow(l, today)] ?? 3) / 10;
     if (viewToday(l, today)) return 0 + score;
     if (newHot(l, today)) return 1;
-    if (isDue(l, today)) return 2 + score;
+    if (needsResult(l) || isDue(l, today)) return 2 + score;
     if (CLOSED.includes(l.status)) return 7;
-    if (!needsReply(l)) return l.followUp ? 4 : 6;
+    if (!needsReply(l)) return l.followUp || booked(l) ? 4 : 6;
     return isStale(l, today) ? 5 : 3 + score;
   };
   const waiting = r => r < 4;
@@ -64,6 +70,23 @@ export function createLeadInbox(React, agentCall) {
   const h = React.createElement;
   const niceDate = v => { const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Colombo' }) : ''; };
 
+  /** The time this buyer chose: who else wants it, and one button to confirm it. Emails go out only after a second tap. */
+  function ViewingTime({ time: t, name, busy, onSend }) {
+    const [sure, setSure] = React.useState(false), who = name || 'the buyer', others = t.people - 1;
+    const tap = (text, onClick, main) => h('button', { type: 'button', className: main ? 'dh-agent-primary' : 'dh-agent-secondary', disabled: busy, onClick }, text);
+    if (t.confirmed) return h('div', { className: 'dh-lead-time is-set' },
+      h('strong', null, (t.ahead ? 'Confirmed: ' : 'Viewing was ') + t.when),
+      h('span', null, !t.ahead ? 'How did it go? Choose below.' : t.answer === 'yes' ? `${who} said they are coming.` : `We ask ${who} by email the day before if they can still come.`),
+      t.ahead && (sure ? h('div', { className: 'dh-lead-actions' }, h('span', null, 'The buyer will be told and offered your other free times.'),
+        tap('Yes, cancel it', () => onSend('zy')), tap('Keep it', () => setSure(false), true)) : tap('I can’t make it', () => setSure(true))));
+    if (t.taken) return h('div', { className: 'dh-lead-time' }, h('strong', null, t.when + ' is taken'), h('span', null, 'You confirmed someone else. ' + (t.told ? 'We emailed this buyer your other free times.' : 'Please offer this buyer another time.')));
+    return h('div', { className: 'dh-lead-time' },
+      h('strong', null, others > 0 ? `${t.people} people asked for ${t.when}` : 'Asked for ' + t.when),
+      h('span', null, sure ? `We will email ${who}${others > 0 ? ` and offer ${others === 1 ? 'the other buyer' : `the other ${others} buyers`} your other free times` : ''}. This time comes off all your listings.`
+        : others > 0 ? (t.place === 1 ? 'Best match of the ' + t.people + '. ' : t.place ? `Number ${t.place} of ${t.people}, best match first. ` : '') + 'You choose one person.' : 'It is not booked until you confirm.'),
+      sure ? h('div', { className: 'dh-lead-actions' }, tap(busy ? 'Saving…' : 'Yes, confirm', () => onSend('by'), true), tap('Back', () => setSure(false))) : tap('Confirm this time', () => setSure(true), true));
+  }
+
   function LeadCard({ session, lead, onChanged }) {
     const [note, setNote] = React.useState(lead.note || '');
     const [followUp, setFollowUp] = React.useState(lead.followUp || '');
@@ -75,29 +98,45 @@ export function createLeadInbox(React, agentCall) {
       setNote(v => v === was.note ? is.note : v); setFollowUp(v => v === was.followUp ? is.followUp : v);
       saved.current = is;
     }, [lead.note, lead.followUp]);
+    // Confirming or cancelling moves the card in the list, so the page follows it.
+    const card = React.useRef(null), set = !!(lead.time && lead.time.confirmed), wasSet = React.useRef(set);
+    React.useEffect(() => {
+      if (wasSet.current !== set && state.message && card.current) card.current.scrollIntoView({ block: 'center' });
+      wasSet.current = set;
+    }, [set]);
     const saveNote = () => {
       const body = noteChanges(lead, note, followUp);
       if (Object.keys(body).length) send(body, 'Saved.'); else setState({ busy: false, message: 'Already saved.', ok: true });
     };
     const send = async (body, done) => {
       setState({ busy: true, message: '', ok: false });
-      try { await agentCall('leads/update', { session: session.session, leadId: lead.id, ...body }); setState({ busy: false, message: done, ok: true }); onChanged(); }
+      try {
+        const r = await agentCall('leads/update', { session: session.session, leadId: lead.id, ...body });
+        setState({ busy: false, message: typeof done === 'function' ? done(r) : done, ok: !(r.emailed === false || r.missed) }); onChanged();
+      }
       catch (error) { setState({ busy: false, message: error.message || 'Not saved. Please try again.', ok: false }); }
     };
+    const who = lead.name || 'the buyer';
+    const sendTime = op => send({ op }, r => op === 'by'
+      ? (r.emailed === false ? `Confirmed, but we could not email ${who}. Please tell them yourself.` : `Confirmed. We emailed ${who}.`) +
+        (r.others ? ` ${r.others} other ${r.others === 1 ? 'buyer was' : 'buyers were'} offered your other free times.` : '') + (r.missed ? ` ${r.missed} could not be emailed, so please message them.` : '') +
+        (lead.time && /Video viewing/.test(lead.about || '') ? ' Now send your video call link.' : ' Now send the address and directions.')
+      : r.emailed === false ? `Cancelled, but we could not email ${who}. Please tell them yourself.` : `Cancelled. We told ${who}.`);
     const wa = whatsappLink(lead.phone), badge = leadBadge(lead);
-    return h('li', { className: 'dh-lead', 'data-due': isDue(lead) || undefined },
+    return h('li', { ref: card, className: 'dh-lead', 'data-due': isDue(lead) || undefined },
       h('div', { className: 'dh-lead-top' },
         h('strong', null, lead.erased ? 'Details erased' : lead.name || 'No name'),
         badge && h('span', { className: 'dh-lead-priority', 'data-priority': badge[0] }, badge[1]),
         h('span', { className: 'dh-lead-stage' }, LEAD_STAGES[lead.status] || lead.status),
         h('span', { className: 'dh-agent-meta' }, niceDate(lead.date))),
       h('p', { className: 'dh-agent-meta' }, [lead.about, lead.budget && 'Budget: ' + lead.budget, lead.preferredDate && 'Wants: ' + lead.preferredDate + (lead.preferredTime ? ', ' + lead.preferredTime : '')].filter(Boolean).join(' · ')),
+      !lead.erased && lead.time && h(ViewingTime, { key: lead.time.confirmed + lead.time.when, time: lead.time, name: lead.name, busy: state.busy, onSend: sendTime }),
       lead.message && h('p', { className: 'dh-lead-message' }, lead.message),
       !lead.erased && h('div', { className: 'dh-lead-actions' },
         lead.phone && h('a', { className: 'dh-agent-secondary', href: 'tel:' + lead.phone }, 'Call'),
         wa && h('a', { className: 'dh-agent-secondary', href: wa, target: '_blank', rel: 'noopener noreferrer' }, 'WhatsApp'),
         lead.email && h('a', { className: 'dh-agent-secondary', href: 'mailto:' + lead.email }, 'Email')),
-      !lead.erased && lead.next.length > 0 && h('div', { className: 'dh-lead-steps' }, h('span', { className: 'dh-agent-meta' }, 'Mark as:'),
+      !lead.erased && lead.next.length > 0 && !(booked(lead) && booked(lead).ahead) && h('div', { className: 'dh-lead-steps' }, h('span', { className: 'dh-agent-meta' }, 'Mark as:'),
         lead.next.map(op => h('button', { key: op, type: 'button', disabled: state.busy, onClick: () => send({ op }, 'Saved.') }, STEP_LABELS[op]))),
       !lead.erased && h('details', { className: 'dh-lead-notes' },
         h('summary', null, lead.note || lead.followUp ? 'Note and follow-up' + (lead.followUp ? ' · ' + niceDate(lead.followUp) : '') : 'Add a note or follow-up date'),
@@ -105,7 +144,7 @@ export function createLeadInbox(React, agentCall) {
         h('label', null, 'Follow up on', h('input', { type: 'date', value: followUp, onChange: e => setFollowUp(e.target.value) })),
         h('p', { className: 'dh-agent-meta' }, 'With Telegram connected, you get a reminder that morning.'),
         h('button', { type: 'button', className: 'dh-agent-secondary', disabled: state.busy, onClick: saveNote }, 'Save note')),
-      state.message && h('p', { className: state.ok ? 'dh-confirm is-ok' : 'dh-confirm is-error', role: state.ok ? 'status' : 'alert' }, state.message));
+      state.message && h('p', { key: 'state', className: state.ok ? 'dh-confirm is-ok' : 'dh-confirm is-error', role: state.ok ? 'status' : 'alert' }, state.message));
   }
 
   return function LeadInbox({ session }) {
