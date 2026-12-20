@@ -139,13 +139,11 @@ export function createListingPage(React, d) {
     const [open, setOpen] = React.useState(false);
     const [f, setF] = React.useState({ reason: '', note: '' });
     const [state, setState] = React.useState({ phase: 'idle', message: '' });
-    const honeypot = React.useRef(null);
     if (!open) return h('button', { type: 'button', className: 'dh-lp-report-link', onClick: () => setOpen(true) }, '🚩 Report this listing');
     if (state.phase === 'done') return h('div', { className: 'dh-lp-report dh-confirm-done', role: 'status' }, h('strong', null, 'Thank you, report sent'),
       h('p', null, 'DwellHunt will check this listing with the lister. We don’t share who reported it.'));
     const submit = async e => {
       e.preventDefault();
-      if (honeypot.current && honeypot.current.value) { setState({ phase: 'done', message: '' }); return; }
       const problem = reportProblem(f);
       if (problem) { setState({ phase: 'error', message: problem }); return; }
       const url = (window.DWELLHUNT_VIEWING || {}).listingReportUrl;
@@ -155,7 +153,8 @@ export function createListingPage(React, d) {
         const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ reference: l.reference, reason: f.reason, note: f.note.trim() }) });
         if (r.status === 404) { setState({ phase: 'error', message: 'This listing is no longer live, so it can’t be reported.' }); return; }
-        if (!r.ok) throw new Error('send');
+        // Only a confirmed save may say "report sent".
+        if (!r.ok || (await r.json()).status !== 'received') throw new Error('send');
         setState({ phase: 'done', message: '' });
       } catch { setState({ phase: 'error', message: 'Your report could not be sent. Please try again.' }); }
     };
@@ -167,7 +166,6 @@ export function createListingPage(React, d) {
           h('input', { type: 'radio', name: 'dh-lp-report-reason', value: id, checked: f.reason === id, onChange: () => setF(o => ({ ...o, reason: id })) }), label))),
       h('label', { className: 'dh-lp-report-note' }, f.reason === 'other' ? 'What’s wrong?' : 'Anything else? (optional)',
         h('textarea', { rows: 3, maxLength: 500, value: f.note, onChange: e => setF(o => ({ ...o, note: e.target.value })) })),
-      h('div', { className: 'dh-hp', 'aria-hidden': 'true' }, h('label', null, 'Leave empty', h('input', { ref: honeypot, type: 'text', tabIndex: -1, autoComplete: 'off', defaultValue: '' }))),
       state.message && h('p', { className: 'dh-ol-enquiry-error dh-confirm is-error', role: 'alert' }, state.message),
       h('div', { className: 'dh-lp-report-actions' },
         h('button', { type: 'submit', className: 'dh-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : 'Send report'),
