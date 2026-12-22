@@ -192,3 +192,4 @@
 .dh-lp-tags li { display: inline-flex; align-items: center; gap: 6px; }
 .dh-lp-tags .dh-fact-icon { width: 16px; height: 16px; }
 .dh-lp-features + .dh-lp-features { margin-top: 18px; }
+.dh-lp-pill.is-offer { background: #f3d58a; color: #0b2a4a; }

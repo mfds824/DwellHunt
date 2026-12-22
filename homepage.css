@@ -1179,3 +1179,6 @@
 .dh-home-header { transition: transform .25s ease; }
 .dh-home-header.dh-header-hidden { transform: translateY(-100%); }
 @media (prefers-reduced-motion: reduce) { .dh-home-header { transition: none; } }
+
+/* Edit my listings: an agent marked this home "Under offer"; it stays live. */
+.dh-offer-badge { position: absolute; top: 46px; left: 14px; border-radius: 9px; background: #f3d58a; color: #0b2a4a; padding: 5px 9px; font-size: 10px; text-transform: uppercase; font-weight: 800; letter-spacing: .04em; }

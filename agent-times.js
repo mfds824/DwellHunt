@@ -148,7 +148,6 @@ export function createAgentTimes(React, agentCall) {
   }
 
   return function AgentTimes({ session }) {
-    const [open, setOpen] = React.useState(false);
     const [data, setData] = React.useState({ phase: 'idle', times: null, saved: null, first: false, busy: false, message: null, error: '' });
     // "Saved." goes away by itself, so it never covers the times.
     React.useEffect(() => {
@@ -162,8 +161,8 @@ export function createAgentTimes(React, agentCall) {
         .then(r => { const times = { ...(r.times || usualTimes()), plan: null }; /* times suggested by the first version are not used */ setData({ phase: 'ready', times, booked: r.booked || [], saved: times, first: !r.times, busy: false, message: null, error: '' }); })
         .catch(error => setData(o => ({ ...o, phase: 'error', error: error.message })));
     };
-    // Loaded again each time it opens, so a viewing confirmed meanwhile is shown. Changes not saved yet stay.
-    const show = () => { setOpen(!open); if (!open && (data.phase === 'idle' || (data.phase === 'ready' && data.times === data.saved))) load(); };
+    // Loaded each time the Times tab opens, so a viewing confirmed meanwhile is shown.
+    React.useEffect(() => { load(); }, []);
     const save = async times => {
       setData(o => ({ ...o, busy: true, message: null }));
       try {
@@ -178,12 +177,9 @@ export function createAgentTimes(React, agentCall) {
       }
     };
     return h('section', { className: 'dh-at-section', 'aria-label': 'My viewing times' },
-      h('button', { type: 'button', className: 'dh-at-head', 'aria-expanded': open, onClick: show },
-        h('span', null, h('span', { className: 'dh-agent-h2' }, 'My viewing times'), h('small', null, 'Buyers see your free times on your listings and choose one.')),
-        h('b', null, open ? 'Close' : 'Open')),
-      open && (data.phase === 'ready' ? h(Planner, { times: data.times, booked: data.booked || [], first: data.first, busy: data.busy, message: data.message,
+      data.phase === 'ready' ? h(Planner, { times: data.times, booked: data.booked || [], first: data.first, busy: data.busy, message: data.message,
         onChange: times => setData(o => ({ ...o, times, message: null })), onSave: save, onUndo: () => setData(o => ({ ...o, times: o.saved, message: null })) })
         : data.phase === 'error' ? h('div', { className: 'dh-at' }, h('p', { role: 'alert', className: 'dh-agent-error' }, data.error), btn('Try again', load))
-        : h('p', { className: 'dh-agent-lead', role: 'status' }, 'Loading your times…')));
+        : h('p', { className: 'dh-agent-lead', role: 'status' }, 'Loading your times…'));
   };
 }

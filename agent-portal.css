@@ -197,3 +197,340 @@
 .dh-at-link { justify-self: start; border: 0; background: none; padding: 10px 0; min-height: 44px; font: inherit; font-size: 14px; font-weight: 700; color: #1a5fb8; text-decoration: underline; cursor: pointer; }
 .dh-at-foot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
 .dh-at button:focus-visible, .dh-at a:focus-visible, .dh-at-head:focus-visible, .dh-at select:focus-visible, .dh-at summary:focus-visible { outline: 3px solid #c98a1a; outline-offset: 2px; }
+
+/* Agent dashboard as a CRM (agent-crm.js), in DwellHunt navy: champagne ground, white rounded cards, navy header and
+ * buttons, Playfair numbers and names. Lead scores keep their own colours (HOT, WARM, Later) as a coloured edge.
+ * Stage counts are drawn as "terraces", steps that narrow as fewer leads get through. Scoped to the signed-in dashboard. */
+.dh-crm { --n-page: #F3ECE0; --n-card: #FFFFFF; --n-ink: #14213D; --n-sub: #55607A; --n-navy: #13294B; --n-blue: #2E4A78; --n-on: #F7F1E6;
+  --n-line: rgba(20, 33, 61, .12); --n-soft: #F8F3EA; --n-tint: rgba(46, 74, 120, .10);
+  --n-hot: #C4552D; --n-hot-ink: #93391A; --n-warm: #C9A227; --n-warm-ink: #7A5F0E; --n-later: #8A9BB5; --n-later-ink: #3A4A66;
+  --n-t1: #D3DCEA; --n-t2: #B3C2DA; --n-t3: #8FA4C6; --n-t4: #4F6A97; --n-t5: #2E4A78; --n-t6: #13294B;
+  --n-serif: "Playfair Display", Georgia, serif; --n-ease: cubic-bezier(.33, .9, .3, 1);
+  font-variant-numeric: lining-nums; color: var(--n-ink); background: var(--n-page); border: 0; border-radius: 28px; max-width: 1120px !important; padding: clamp(14px, 2.6vw, 28px); text-align: left; }
+.dh-crm h1, .dh-crm h2, .dh-crm h3, .dh-crm .dh-agent-h2 { font-family: var(--n-serif); color: var(--n-ink); letter-spacing: -0.01em; }
+.dh-crm h2, .dh-crm .dh-agent-h2 { font-size: 24px; margin: 6px 0 12px; }
+.dh-crm button { font-family: inherit; }
+.dh-crm .dh-agent-primary { background: var(--n-navy); border-color: var(--n-navy); color: var(--n-on); border-radius: 999px; font-weight: 700; font-size: 14px; padding: 10px 18px; transition: transform .3s var(--n-ease); }
+.dh-crm .dh-agent-primary:hover { background: var(--n-blue); transform: translateY(-1px); }
+.dh-crm .dh-agent-secondary { background: var(--n-soft); border: 1.5px solid var(--n-line); color: var(--n-ink); border-radius: 999px; font-weight: 700; font-size: 14px; padding: 9px 16px; }
+.dh-crm .dh-agent-secondary:hover { border-color: var(--n-blue); }
+/* Header: a navy band. */
+.dh-crm .dh-agent-dash-head { background: var(--n-navy); color: var(--n-on); border-radius: 24px; padding: 22px 24px; margin-bottom: 14px; align-items: center; }
+.dh-crm .dh-agent-dash-head h1 { color: #FFFFFF; font-size: clamp(24px, 4vw, 32px); margin: 4px 0 2px; }
+.dh-crm .dh-agent-dash-head .dh-agent-lead { color: rgba(247, 241, 230, .78); }
+.dh-crm .dh-agent-dash-head .dh-agent-eyebrow { color: #E6D5B5; }
+.dh-crm .dh-agent-dash-head .dh-agent-primary { background: var(--n-on); border-color: var(--n-on); color: var(--n-navy); }
+.dh-crm .dh-agent-dash-head .dh-agent-secondary { background: transparent; color: var(--n-on); border-color: rgba(247, 241, 230, .4); }
+/* Tabs: a white pill bar; on a phone, a navy bar fixed at the bottom with icons. */
+.dh-crm-tabs { position: sticky; top: 8px; z-index: 5; display: flex; gap: 4px; background: var(--n-card); border-radius: 999px; padding: 5px; margin: 0 0 18px;
+  overflow-x: auto; scrollbar-width: none; box-shadow: 0 6px 18px -14px rgba(20, 33, 61, .6); }
+.dh-crm-tabs::-webkit-scrollbar { display: none; }
+.dh-crm-tabs button { flex: 1 0 auto; border: 0; background: transparent; border-radius: 999px; padding: 10px 16px; font-size: 14px; font-weight: 700; color: var(--n-sub);
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; position: relative; transition: background .35s var(--n-ease), color .35s var(--n-ease); }
+.dh-crm-tabs button[aria-current="page"] { background: var(--n-navy); color: var(--n-on); }
+.dh-crm-tabs button:focus-visible { outline: 2px solid var(--n-blue); outline-offset: 2px; }
+.dh-crm-icon { display: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dh-crm-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--n-hot); }
+.dh-crm-account { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+/* Today, above the leads. */
+.dh-crm-today { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+.dh-crm-today div { background: var(--n-card); border-radius: 20px; padding: 14px 18px; display: grid; gap: 4px; }
+.dh-crm-today span { font-size: 13.5px; color: var(--n-sub); }
+.dh-crm-today b { font: 700 38px/1 var(--n-serif); }
+.dh-crm-today [data-kind="alert"] { background: var(--n-hot); color: #FFFFFF; }
+.dh-crm-today [data-kind="alert"] span { color: rgba(255, 255, 255, .9); }
+/* Leads: white cards with the lead score as a coloured edge. */
+.dh-crm .dh-lead-list { gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); align-items: start; }
+.dh-crm .dh-lead { position: relative; overflow: hidden; background: var(--n-card); border: 0; border-radius: 20px; padding: 16px 16px 14px 22px; gap: 10px;
+  transition: transform .35s var(--n-ease), box-shadow .35s var(--n-ease); }
+.dh-crm .dh-lead::before, .dh-crm-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--n-line); }
+.dh-crm [data-score="HOT"]::before { background: var(--n-hot); }
+.dh-crm [data-score="WARM"]::before { background: var(--n-warm); }
+.dh-crm [data-score="COLD"]::before { background: var(--n-later); }
+.dh-crm .dh-lead:hover { transform: translateY(-2px); box-shadow: 0 12px 26px -18px rgba(20, 33, 61, .55); }
+.dh-crm .dh-lead[data-focus] { box-shadow: 0 0 0 3px var(--n-blue); }
+.dh-crm .dh-lead[data-due] { background: #FFF9EC; }
+.dh-crm .dh-lead-top strong, .dh-crm .dh-lead-top b { font-family: var(--n-serif); font-size: 18px; }
+.dh-crm .dh-lead-filters { gap: 8px; margin-bottom: 14px; }
+.dh-crm .dh-lead-filters button, .dh-crm .dh-lead-steps button { border-radius: 999px; background: transparent; border: 1.5px solid var(--n-line); color: var(--n-ink); font-weight: 700; font-size: 13px; }
+.dh-crm .dh-lead-steps button:hover { border-color: var(--n-blue); background: var(--n-tint); }
+.dh-crm .dh-lead-filters button[aria-pressed="true"], .dh-crm-range button[aria-pressed="true"] { background: var(--n-navy); border-color: var(--n-navy); color: var(--n-on); }
+.dh-crm .dh-lead-priority, .dh-crm .dh-lead-stage, .dh-crm-pri { border-radius: 999px; border: 0; background: var(--n-tint); color: var(--n-navy); font-weight: 800; }
+.dh-crm .dh-lead-priority[data-priority="HOT"], .dh-crm-pri[data-priority="HOT"] { background: rgba(196, 85, 45, .16); color: var(--n-hot-ink); }
+.dh-crm .dh-lead-priority[data-priority="WARM"], .dh-crm-pri[data-priority="WARM"] { background: rgba(201, 162, 39, .2); color: var(--n-warm-ink); }
+.dh-crm .dh-lead-priority[data-priority="COLD"], .dh-crm-pri[data-priority="COLD"] { background: rgba(138, 155, 181, .25); color: var(--n-later-ink); }
+.dh-crm .dh-lead-priority[data-priority="DUE"], .dh-crm .dh-lead-priority[data-priority="TODAY"] { background: var(--n-navy); color: var(--n-on); }
+.dh-crm .dh-lead-time { background: var(--n-soft); border-radius: 16px; border: 0; }
+.dh-crm .dh-lead-time.is-set { background: var(--n-tint); }
+.dh-crm .dh-lead-actions .dh-agent-secondary, .dh-crm .dh-lead-actions a { border-radius: 999px; }
+.dh-crm .dh-lead-notes summary { color: var(--n-blue); }
+.dh-crm .dh-lead-notes textarea, .dh-crm .dh-lead-notes input { border-radius: 14px; border-color: var(--n-line); background: var(--n-soft); }
+/* Terraces: one step per stage, lighter to darker. */
+.dh-crm-terraces { list-style: none; margin: 4px 0 20px; padding: 0; display: grid; gap: 6px; }
+.dh-crm-terraces li { width: var(--w); min-width: min(100%, 250px); transition: width .7s var(--n-ease); }
+.dh-crm-terraces li > * { width: 100%; border: 0; border-radius: 16px; padding: 9px 16px; display: flex; align-items: baseline; gap: 12px; font: inherit; text-align: left; color: var(--n-ink); }
+.dh-crm-terraces button { cursor: pointer; transition: filter .3s var(--n-ease); }
+.dh-crm-terraces button:hover { filter: brightness(1.06); }
+.dh-crm-terraces b { font: 700 24px/1 var(--n-serif); min-width: 2ch; }
+.dh-crm-terraces span { font-weight: 700; white-space: nowrap; }
+.dh-crm-terraces em { margin-left: auto; font-style: normal; font-size: 13px; opacity: .85; }
+.dh-crm-terraces [data-step="1"] > * { background: var(--n-t1); } .dh-crm-terraces [data-step="2"] > * { background: var(--n-t2); }
+.dh-crm-terraces [data-step="3"] > * { background: var(--n-t3); } .dh-crm-terraces [data-step="4"] > * { background: var(--n-t4); color: #FFFFFF; }
+.dh-crm-terraces [data-step="5"] > * { background: var(--n-t5); color: #FFFFFF; } .dh-crm-terraces [data-step="6"] > * { background: var(--n-t6); color: #FFFFFF; }
+/* Board. */
+.dh-crm-intro, .dh-crm-note { font-size: 13.5px; color: var(--n-sub); margin: 0 0 12px; }
+.dh-crm-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(170px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
+.dh-crm-col { background: rgba(255, 255, 255, .55); border-radius: 20px; padding: 12px; scroll-snap-align: start; min-width: 0; }
+.dh-crm-col header { display: flex; align-items: baseline; gap: 8px; padding: 2px 4px 10px; }
+.dh-crm-count { font: 700 30px/1 var(--n-serif); }
+.dh-crm-col h3 { font-family: inherit; font-size: 13.5px; font-weight: 700; color: var(--n-sub); margin: 0; }
+.dh-crm-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.dh-crm-card { position: relative; overflow: hidden; background: var(--n-card); border-radius: 16px; padding: 11px 12px 11px 16px; display: grid; gap: 4px; }
+.dh-crm-card::before { width: 4px; }
+.dh-crm-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.dh-crm-name { background: none; border: 0; padding: 0; font: 700 15px var(--n-serif); color: var(--n-ink); text-align: left; cursor: pointer; }
+.dh-crm-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.dh-crm-pri { font-size: 11px; padding: 2px 8px; }
+.dh-crm-about, .dh-crm-when { margin: 0; font-size: 12.5px; color: var(--n-sub); overflow-wrap: anywhere; }
+.dh-crm-when { color: var(--n-blue); font-weight: 600; }
+.dh-crm-moves { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 11.5px; color: var(--n-sub); margin-top: 4px; }
+.dh-crm-moves button { border: 1.5px solid var(--n-line); background: var(--n-card); border-radius: 999px; padding: 4px 9px; font-size: 12px; font-weight: 600; color: var(--n-ink); cursor: pointer; }
+.dh-crm-moves button:hover { border-color: var(--n-blue); background: var(--n-tint); }
+.dh-crm-none { font-size: 13px; color: var(--n-sub); margin: 0; padding: 4px; }
+.dh-crm-out { font-size: 14px; color: var(--n-sub); margin-top: 12px; }
+/* Analytics. */
+.dh-crm-range { display: inline-flex; gap: 2px; background: var(--n-card); border-radius: 999px; padding: 5px; margin-bottom: 16px; }
+.dh-crm-range button { border: 0; background: transparent; border-radius: 999px; padding: 8px 14px; font-size: 13.5px; font-weight: 700; color: var(--n-sub); cursor: pointer; }
+.dh-crm-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
+.dh-crm-figures div { background: var(--n-card); border-radius: 20px; padding: 16px 18px; display: flex; flex-direction: column; justify-content: space-between; }
+.dh-crm-figures dt { font-size: 13.5px; color: var(--n-sub); }
+.dh-crm-figures dd { margin: 8px 0 0; font: 700 clamp(36px, 5vw, 48px)/1 var(--n-serif); letter-spacing: -0.02em; }
+.dh-crm-analytics > section, .dh-crm-split > section { background: var(--n-card); border-radius: 24px; padding: 18px 20px; margin-bottom: 14px; }
+.dh-crm-analytics h3 { font-size: 19px; margin: 0 0 4px; }
+.dh-crm-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); column-gap: 14px; }
+.dh-crm-bars { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.dh-crm-bars li { display: grid; grid-template-columns: minmax(90px, 34%) 1fr 56px; gap: 10px; align-items: center; font-size: 13.5px; }
+.dh-crm-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dh-crm-bar-track { height: 12px; background: var(--n-soft); border-radius: 999px; overflow: hidden; }
+.dh-crm-bar { display: block; height: 100%; background: var(--n-blue); border-radius: 999px; min-width: 4px; }
+.dh-crm-bars b { text-align: right; }
+.dh-crm-bars small { display: block; font-weight: 500; color: var(--n-sub); font-size: 11.5px; }
+.dh-crm-weeks { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; height: 170px; align-items: end; }
+.dh-crm-weeks li { display: grid; grid-template-rows: auto 1fr; height: 100%; align-items: end; text-align: center; position: relative; padding-bottom: 20px; }
+.dh-crm-weeks b { font-size: 13px; align-self: end; }
+.dh-crm-col-bar { display: block; background: var(--n-t2); width: 100%; align-self: end; border-radius: 10px 10px 4px 4px; min-height: 4px; }
+.dh-crm-col-bar[data-now] { background: var(--n-blue); }
+.dh-crm-weeks small { position: absolute; bottom: 2px; left: 0; right: 0; font-size: 11px; color: var(--n-sub); white-space: nowrap; }
+/* The profile and post panels under the dashboard, and the Telegram line, in the same style. */
+.dh-crm ~ .dh-agent-panels { max-width: 1120px; }
+.dh-crm ~ .dh-agent-panels .dh-agent-panel { border: 0; border-radius: 24px; }
+.dh-crm ~ .dh-agent-panels button, .dh-crm ~ .dh-agent-panels input, .dh-crm ~ .dh-agent-panels textarea, .dh-crm ~ .dh-agent-panels select { border-radius: 14px; }
+.dh-crm .dh-agent-telegram { border-radius: 16px; background: var(--n-card); border-left: 4px solid var(--n-blue); }
+.dh-crm .dh-agent-list, .dh-crm .dh-agent-empty { background: var(--n-card); border-radius: 20px; }
+@media (max-width: 719px) {
+  .dh-crm-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dh-crm-today { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dh-crm-today [data-kind="alert"] { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
+}
+@media (max-width: 599px) {
+  .dh-crm { border-radius: 22px; padding-bottom: 92px; }
+  .dh-crm .dh-agent-dash-head { padding: 18px; }
+  .dh-crm .dh-agent-dash-actions, .dh-crm .dh-agent-dash-actions .dh-agent-primary { width: 100%; }
+  /* The tabs become a bar at the bottom of the screen, within reach of a thumb. */
+  .dh-crm-tabs { position: fixed; left: 10px; right: 10px; top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 60; margin: 0; padding: 6px; gap: 2px;
+    background: var(--n-navy); border-radius: 24px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); box-shadow: 0 14px 30px -12px rgba(20, 33, 61, .6); }
+  .dh-crm-tabs button { flex-direction: column; gap: 3px; padding: 8px 0 6px; font-size: 10.5px; border-radius: 18px; color: rgba(247, 241, 230, .72); }
+  .dh-crm-tabs button[aria-current="page"] { background: var(--n-on); color: var(--n-navy); }
+  .dh-crm-icon { display: block; }
+  .dh-crm-tabs .dh-crm-dot { position: absolute; top: 6px; right: calc(50% - 16px); }
+  body:has(.dh-crm-tabs) #dwellhunt-chat { bottom: 96px !important; }
+  .dh-crm-board { grid-auto-columns: 82%; }
+  .dh-crm-terraces li { min-width: 66%; }
+  .dh-crm-terraces em { display: none; }
+  .dh-crm-weeks small { font-size: 10px; }
+  .dh-crm-bars li { grid-template-columns: 38% 1fr 48px; }
+}
+@media (prefers-reduced-motion: reduce) { .dh-crm *, .dh-crm { transition: none !important; } }
+/* Pipeline as a guide: numbered steps, the leads for each in order, then the stage overview and the full board folded away. */
+.dh-crm-steps { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 14px; }
+.dh-crm-step { background: var(--n-card); border-radius: 24px; padding: 18px 20px; }
+.dh-crm-step header { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 10px; }
+.dh-crm-step-no { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--n-navy); color: var(--n-on); display: grid; place-items: center; font: 700 20px var(--n-serif); }
+.dh-crm-step h3 { font-size: 19px; margin: 2px 0 2px; display: flex; align-items: center; gap: 8px; }
+.dh-crm-step h3 span { font: 700 12.5px var(--n-sans, inherit); font-family: inherit; background: var(--n-tint); color: var(--n-navy); border-radius: 999px; padding: 2px 9px; }
+.dh-crm-step .dh-crm-note { margin: 0; }
+.dh-crm-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.dh-crm-row { position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center;
+  background: var(--n-soft); border-radius: 16px; padding: 11px 14px 11px 18px; }
+.dh-crm-row::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--n-line); }
+.dh-crm-row-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dh-crm-row .dh-crm-about { grid-column: 1; }
+.dh-crm-open { grid-column: 2; grid-row: 1 / span 3; border: 0; background: var(--n-navy); color: var(--n-on); border-radius: 999px; padding: 8px 16px; font-weight: 700; font-size: 13px; cursor: pointer; }
+.dh-crm-open:hover { background: var(--n-blue); }
+.dh-crm-row.is-first { background: var(--n-tint); box-shadow: inset 0 0 0 2px var(--n-blue); }
+.dh-crm-start { grid-column: 1; margin: 0 0 2px; font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--n-blue); }
+.dh-crm-more { margin-top: 10px; border: 0; background: none; color: var(--n-blue); font-weight: 700; font-size: 14px; cursor: pointer; padding: 4px 0; }
+.dh-crm-coming { background: var(--n-card); border-radius: 24px; padding: 18px 20px; margin-bottom: 14px; }
+.dh-crm-coming h3, .dh-crm-sub { font-size: 19px; margin: 0 0 10px; }
+.dh-crm-sub { margin-top: 22px; }
+.dh-crm-board-wrap { margin-top: 6px; }
+.dh-crm-board-wrap > summary { cursor: pointer; font-weight: 700; color: var(--n-blue); padding: 8px 0 12px; }
+@media (max-width: 599px) {
+  .dh-crm-step, .dh-crm-coming { padding: 16px; }
+  .dh-crm-open { padding: 8px 12px; }
+}
+/* Leads: "Reply next", one buyer at a time, the next few names under it. */
+.dh-next { background: var(--n-card, #fff); border-radius: 24px; padding: 18px 20px; }
+.dh-next-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.dh-next-label { margin: 0; font: 700 24px var(--n-serif, Georgia, serif); color: var(--n-ink, #14213D); }
+.dh-next-count { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--n-sub, #55607A); }
+.dh-next-why { margin: 2px 0 12px; font-size: 14px; font-weight: 600; color: var(--n-sub, #55607A); }
+.dh-next-wait.is-late { color: var(--n-hot-ink, #93391A); }
+.dh-next .dh-lead-list { grid-template-columns: minmax(0, 1fr); }
+.dh-next .dh-lead { box-shadow: 0 0 0 2px var(--n-blue, #2E4A78); }
+.dh-next-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+.dh-next-then { border-top: 1px solid var(--n-line, #e2e5e9); margin-top: 14px; padding-top: 10px; }
+.dh-next-then > p { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--n-sub, #55607A); }
+.dh-next-then ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.dh-next-then li { position: relative; overflow: hidden; border-radius: 14px; background: var(--n-soft, #F8F3EA); }
+.dh-next-then li::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--n-line, #ccc); }
+.dh-next-then button { width: 100%; border: 0; background: none; text-align: left; padding: 9px 12px 9px 16px; display: flex; justify-content: space-between; gap: 8px; font: inherit; cursor: pointer; color: var(--n-ink, #14213D); }
+.dh-next-then button span { color: var(--n-sub, #55607A); font-size: 13px; }
+.dh-next-more { margin: 6px 0 0; font-size: 13px; color: var(--n-sub, #55607A); }
+.dh-next-switch { margin-top: 12px; border: 0; background: none; color: var(--n-blue, #2E4A78); font-weight: 700; font-size: 14px; cursor: pointer; padding: 6px 0; }
+.dh-next-done { background: var(--n-card, #fff); border-radius: 24px; padding: 22px 20px; }
+.dh-next-done h3 { margin: 0 0 6px; font-size: 22px; }
+.dh-next-done p { margin: 0 0 12px; color: var(--n-sub, #55607A); }
+/* Pipeline as a flow: six steps joined by arrows; one step's leads slide in at a time. */
+.dh-flow-map { list-style: none; margin: 6px 0 18px; padding: 16px 14px 12px; display: flex; align-items: flex-start; background: var(--n-card); border-radius: 24px; }
+.dh-flow-node { flex: 0 0 auto; width: 84px; }
+.dh-flow-node button { width: 100%; border: 0; background: none; padding: 0; font: inherit; color: var(--n-sub); cursor: pointer; display: grid; justify-items: center; gap: 7px; }
+.dh-flow-dot { position: relative; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; background: var(--n-page); color: var(--n-blue);
+  box-shadow: inset 0 0 0 2px var(--n-t2); transition: background .45s var(--n-ease), color .45s var(--n-ease), transform .45s var(--n-ease), box-shadow .45s var(--n-ease); }
+.dh-flow-dot svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dh-flow-dot b { position: absolute; top: -6px; right: -8px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: grid; place-items: center;
+  background: var(--n-card); color: var(--n-ink); box-shadow: 0 0 0 2px var(--n-t2); font: 700 12px/1 var(--n-sans, inherit); font-variant-numeric: lining-nums; }
+.dh-flow-name { font-size: 12.5px; font-weight: 700; line-height: 1.25; text-align: center; }
+.dh-flow-node[data-state="past"] .dh-flow-dot { background: var(--n-t1); box-shadow: inset 0 0 0 2px var(--n-t3); }
+.dh-flow-node[data-state="now"] .dh-flow-dot { background: var(--n-navy); color: var(--n-on); transform: scale(1.12); box-shadow: 0 6px 16px rgba(19, 41, 75, .28); }
+.dh-flow-node[data-state="now"] .dh-flow-dot b { background: var(--n-hot, #C4552D); color: #FFFFFF; box-shadow: 0 0 0 2px var(--n-card); }
+.dh-flow-node[data-state="now"] .dh-flow-name { color: var(--n-ink); }
+.dh-flow-node button:hover .dh-flow-dot { box-shadow: inset 0 0 0 2px var(--n-blue); }
+.dh-flow-node[data-state="now"] button:hover .dh-flow-dot { box-shadow: 0 6px 16px rgba(19, 41, 75, .28); }
+.dh-flow-link { flex: 1 1 0; min-width: 14px; height: 50px; display: flex; align-items: center; position: relative; color: var(--n-t2); }
+.dh-flow-link::before { content: ""; position: absolute; left: 0; right: 10px; top: 50%; height: 2px; margin-top: -1px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--n-blue) 50%, var(--n-t2) 50%) right / 200% 100% no-repeat; transition: background-position .55s var(--n-ease); }
+.dh-flow-link[data-done]::before { background-position: left; }
+.dh-flow-link .dh-flow-arrow-icon { margin-left: auto; width: 16px; height: 16px; transition: color .55s var(--n-ease); }
+.dh-flow-link[data-done] { color: var(--n-blue); }
+.dh-flow-link path, .dh-flow-step path, .dh-flow-next path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dh-flow-link path:first-child { display: none; }
+
+.dh-flow-stage { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: start; }
+.dh-flow-view { overflow: hidden; border-radius: 24px; transition: height .5s var(--n-ease); }
+.dh-flow-track { display: flex; align-items: flex-start; transition: transform .55s cubic-bezier(.65, 0, .35, 1); }
+.dh-flow-panel { flex: 0 0 100%; min-width: 0; box-sizing: border-box; background: rgba(255, 255, 255, .6); border-radius: 24px; padding: 18px; }
+.dh-flow-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px; }
+.dh-flow-badge { flex: 0 0 auto; width: 54px; height: 54px; border-radius: 18px; display: grid; place-items: center; background: var(--n-navy); color: var(--n-on); }
+.dh-flow-badge svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.dh-flow-of { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--n-sub); }
+.dh-flow-head h3 { margin: 1px 0 3px; font: 700 22px/1.2 var(--n-serif); color: var(--n-ink); display: flex; align-items: baseline; gap: 10px; }
+.dh-flow-count { font-variant-numeric: lining-nums; color: var(--n-blue); }
+.dh-flow-hint { margin: 0; font-size: 14px; color: var(--n-sub); }
+.dh-flow-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.dh-flow-step { width: 44px; height: 44px; margin-top: 22px; border: 0; border-radius: 50%; background: var(--n-navy); color: var(--n-on); display: grid; place-items: center; cursor: pointer;
+  box-shadow: 0 6px 14px rgba(19, 41, 75, .22); transition: transform .3s var(--n-ease), opacity .3s; }
+.dh-flow-step svg, .dh-flow-next svg { width: 20px; height: 20px; }
+.dh-flow-step:not(:disabled):hover { transform: translateX(3px); }
+.dh-flow-step.is-back { background: var(--n-card); color: var(--n-navy); box-shadow: inset 0 0 0 2px var(--n-t2); }
+.dh-flow-step.is-back:not(:disabled):hover { transform: translateX(-3px); }
+.dh-flow-step:disabled { opacity: .3; cursor: default; box-shadow: none; }
+.dh-flow-next { margin: 14px 0 0 auto; display: flex; align-items: center; gap: 10px; border: 0; border-radius: 999px; padding: 11px 18px 11px 20px;
+  background: var(--n-navy); color: var(--n-on); font: inherit; font-weight: 700; cursor: pointer; }
+.dh-flow-next svg { animation: dh-flow-nudge 1.8s var(--n-ease) infinite; }
+@keyframes dh-flow-nudge { 0%, 60%, 100% { transform: translateX(0); } 30% { transform: translateX(4px); } }
+@media (max-width: 719px) {
+  .dh-flow-node { width: 76px; }
+  .dh-flow-name { font-size: 11.5px; }
+  .dh-flow-link { min-width: 6px; }
+  .dh-flow-stage { grid-template-columns: minmax(0, 1fr); position: relative; }
+  .dh-flow-step { position: absolute; z-index: 1; top: 16px; right: 14px; width: 38px; height: 38px; margin: 0; }
+  .dh-flow-step.is-back { right: 60px; }
+  .dh-flow-step svg { width: 18px; height: 18px; }
+  .dh-flow-of, .dh-flow-head h3 { padding-right: 92px; }
+  .dh-flow-panel { padding: 14px; }
+  .dh-flow-next { width: 100%; justify-content: center; }
+}
+@media (max-width: 599px) {
+  .dh-flow-map { padding: 14px 10px 10px; }
+  .dh-flow-node { width: 46px; }
+  .dh-flow-dot { width: 40px; height: 40px; }
+  .dh-flow-dot svg { width: 18px; height: 18px; }
+  .dh-flow-name { display: none; }
+  .dh-flow-link { min-width: 6px; height: 40px; }
+  .dh-flow-link .dh-flow-arrow-icon { width: 12px; height: 12px; }
+  .dh-flow-head { gap: 10px; }
+  .dh-flow-badge { width: 44px; height: 44px; border-radius: 14px; }
+  .dh-flow-badge svg { width: 22px; height: 22px; }
+  .dh-flow-head h3 { font-size: 19px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dh-flow-track, .dh-flow-view, .dh-flow-dot, .dh-flow-link::before { transition: none; }
+  .dh-flow-next svg { animation: none; }
+}
+/* Reply next: back and forward between buyers; the card slides in from the side it came from. */
+.dh-next-nav { display: flex; align-items: center; gap: 8px; }
+.dh-next-arrow { width: 40px; height: 40px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: var(--n-navy); color: var(--n-on);
+  box-shadow: 0 5px 12px rgba(19, 41, 75, .2); transition: transform .3s var(--n-ease), opacity .3s; }
+.dh-next-arrow.is-back { background: var(--n-card); color: var(--n-navy); box-shadow: inset 0 0 0 2px var(--n-t2); }
+.dh-next-arrow svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dh-next-arrow:not(:disabled):hover { transform: translateX(3px); }
+.dh-next-arrow.is-back:not(:disabled):hover { transform: translateX(-3px); }
+.dh-next-arrow:disabled { opacity: .3; cursor: default; box-shadow: none; }
+.dh-next-nav .dh-next-count { min-width: 4.5em; text-align: center; font-variant-numeric: lining-nums; }
+.dh-next .dh-lead-list > li { animation: dh-next-in .45s var(--n-ease) both; }
+.dh-next .dh-lead-list[data-dir="back"] > li { animation-name: dh-next-in-back; }
+@keyframes dh-next-in { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+@keyframes dh-next-in-back { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .dh-next .dh-lead-list > li { animation: none; } }
+/* A lead unanswered for over 2 weeks: grey, after the fresh ones, under its own heading. */
+.dh-lead-priority[data-priority="OLD"] { background: rgba(85, 96, 122, .12); color: var(--n-sub, #55607A); font-weight: 700; }
+.dh-crm [data-score="OLD"]::before { background: #C9CED8; }
+.dh-lead-divider { list-style: none; grid-column: 1 / -1; margin: 10px 0 0; padding: 8px 2px 0; border-top: 1px solid var(--n-line, #e2e5e9); font-size: 13px; font-weight: 700; color: var(--n-sub, #55607A); }
+/* Inside a Pipeline step: one lead at a time, most urgent first, sliding like Reply next. */
+.dh-flow-one-nav { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.dh-flow-one-nav > p { margin: 0; font-size: 13px; font-weight: 800; color: var(--n-blue); }
+.dh-flow-one .dh-flow-cards { grid-template-columns: minmax(0, 1fr); }
+.dh-flow-one .dh-crm-card { box-shadow: 0 0 0 2px var(--n-blue); animation: dh-next-in .45s var(--n-ease) both; }
+.dh-flow-one .dh-flow-cards[data-dir="back"] .dh-crm-card { animation-name: dh-next-in-back; }
+.dh-crm-pri[data-priority="OLD"] { background: rgba(85, 96, 122, .12); color: var(--n-sub); }
+.dh-crm-pri[data-priority="DUE"], .dh-crm-pri[data-priority="TODAY"] { background: var(--n-navy); color: var(--n-on); }
+@media (prefers-reduced-motion: reduce) { .dh-flow-one .dh-crm-card { animation: none; } }
+.dh-lead-more { display: block; margin: 14px auto 0; }
+
+/* Edit my listings: the Edit button and panel under each listing. */
+.dh-agent-list > li { flex-wrap: wrap; }
+.dh-edit-bar, .dh-edit { flex-basis: 100%; }
+.dh-edit-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dh-edit-offer, .dh-edit-due { font-size: 12px; font-weight: 800; border-radius: 999px; padding: 3px 10px; }
+.dh-edit-offer { background: #f3d58a; color: #0b2a4a; }
+.dh-edit-due { background: #fdecea; color: #8a1c13; }
+.dh-edit { border: 1px solid #e2e5e9; border-radius: 14px; padding: 16px; background: #fbfbfc; display: grid; gap: 14px; }
+.dh-edit-head { display: flex; justify-content: space-between; align-items: center; }
+.dh-edit-head h3 { margin: 0; font-size: 17px; color: #0b2a4a; }
+.dh-edit-part { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid #eceef1; }
+.dh-edit-part h4 { margin: 0; font-size: 14px; font-weight: 800; color: #0b2a4a; }
+.dh-edit-part label:not(.dh-agent-check):not(.dh-edit-switch) { display: grid; gap: 6px; font-weight: 700; font-size: 13px; }
+.dh-edit-part input:not([type="checkbox"]), .dh-edit-part textarea { font: inherit; font-weight: 400; border: 1px solid #cfd5dc; border-radius: 10px; padding: 9px 11px; background: #fff; }
+.dh-edit-part [aria-invalid] { border-color: #c0392b; }
+.dh-edit-part > button { justify-self: start; }
+.dh-edit-switch { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.dh-edit-switch input { margin-top: 3px; width: 18px; height: 18px; }
+.dh-edit-switch span { display: grid; gap: 2px; }
+.dh-edit-switch small { color: #5b6878; }
+.dh-edit-confirm { display: grid; gap: 8px; justify-items: start; background: #fff7f6; border: 1px solid #f3c7c1; border-radius: 12px; padding: 12px; }
+.dh-edit-confirm p { margin: 0; }
+.dh-edit-locked { margin: 0; font-size: 12px; color: #5b6878; }
+.dh-agent-list .dh-edit-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.dh-agent-list .dh-edit-history li { display: flex; justify-content: space-between; gap: 10px; padding: 0; border: 0; font-size: 13px; flex-direction: row; }
+.dh-edit-history small { color: #5b6878; white-space: nowrap; }

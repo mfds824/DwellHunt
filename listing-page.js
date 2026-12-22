@@ -329,6 +329,7 @@ export function createListingPage(React, d) {
           h('button', { type: 'button', className: 'dh-lp-all', onClick: () => setLightbox(0) }, gallery.length === 1 ? 'View photo' : `See all ${gallery.length} photos`)),
           h('main', { className: 'dh-lp-main' },
             h('p', { className: 'dh-lp-status' }, h('span', { className: 'dh-lp-dot', 'aria-hidden': 'true' }), l.purpose === 'buy' ? 'For sale' : 'For rent',
+              l.underOffer === true && h('span', { className: 'dh-lp-pill is-offer', title: 'Someone has made an offer. You can still ask about it.' }, 'Under offer'),
               l.negotiable && h('span', { className: 'dh-lp-pill' }, 'Price negotiable'),
               agent ? [verifiedBadge(h, 'sm', 'badge'), checkMark(h, l, 'check')] : h('span', { className: 'dh-lp-pill is-verified' }, '✓ Verified owner')),
             h('div', { className: 'dh-lp-headline' },

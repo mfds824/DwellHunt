@@ -12,7 +12,9 @@ const dayColombo = v => { const t = typeof v === 'number' ? v : Date.parse(v); r
 const daysBefore = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') - n * 864e5).toISOString().slice(0, 10);
 
 /** Today in Sri Lanka as YYYY-MM-DD, the form follow-up dates are saved in. */
-export const todayColombo = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(now);
+// One formatter for the whole page: making a new one for every date was the slowest part of sorting many leads.
+const COLOMBO_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' });
+export const todayColombo = (now = new Date()) => COLOMBO_DAY.format(now);
 export const isDue = (lead, today = todayColombo()) => !!lead.followUp && lead.followUp <= today && !CLOSED.includes(lead.status);
 export const needsReply = lead => lead.status === 'new' || lead.status === 'follow-up';
 
@@ -25,12 +27,17 @@ const isStale = (l, today) => { const day = dayColombo(l.date); return !!day && 
 /** A Later lead still unanswered after 2 days counts as WARM. */
 const scoreNow = (l, today) => { const day = dayColombo(l.date); return l.priority === 'COLD' && needsReply(l) && day && day < daysBefore(today, 2) ? 'WARM' : l.priority; };
 const newHot = (l, today) => needsReply(l) && l.priority === 'HOT' && !isStale(l, today);
+/** Unanswered for over 2 weeks: it sorts after the fresh leads, so it no longer shows its score. */
+export const isOld = (l, today = todayColombo()) => needsReply(l) && isStale(l, today);
+/** The colour of a lead card's edge: its score, or grey once it is old. */
+export const scoreEdge = (l, today = todayColombo()) => isOld(l, today) ? 'OLD' : l.priority || undefined;
 
 /** What to do about a lead now, as [tone, words], or null. The score shows only while the lead is unanswered. */
 export function leadBadge(l, today = todayColombo()) {
   if (viewToday(l, today)) return newHot(l, today) ? ['HOT', 'HOT'] : ['TODAY', booked(l) ? 'Viewing today' : 'Asked to view today'];
   if (needsResult(l)) return ['DUE', 'How did it go?'];
   if (isDue(l, today)) return ['DUE', l.followUp === today ? 'Follow up today' : 'Follow-up overdue'];
+  if (isOld(l, today)) return ['OLD', 'Over 2 weeks old'];
   const score = needsReply(l) && scoreNow(l, today);
   return score ? [score, priorityLabel(score)] : null;
 }
@@ -49,10 +56,61 @@ export function sortLeads(leads, today = todayColombo()) {
   const waiting = r => r < 4;
   return leads.map((l, i) => [l, i, rank(l)]).sort((a, b) => a[2] - b[2] || (waiting(a[2]) ? b[1] - a[1] : a[1] - b[1])).map(x => x[0]);
 }
-export const whatsappLink = phone => {
+/** The Pipeline tab's guide: what to do next, step by step, in the same order as the Agents bot. Each open lead sits in
+ * the first step it fits; inside a step the order is sortLeads' (HOT first, then the longest wait). */
+export function nextSteps(leads, today = todayColombo()) {
+  const order = sortLeads(leads.filter(l => !l.erased), today), used = new Set();
+  const take = test => order.filter(l => !used.has(l) && test(l)).map(l => (used.add(l), l));
+  const steps = [
+    ['today', 'Viewings today', 'Be ready on time, and call if the buyer is running late.', take(l => viewToday(l, today))],
+    ['reply', 'Reply to new buyers', 'HOT buyers first, then whoever has waited longest.', take(needsReply)],
+    ['result', 'Say how each viewing went', 'Mark whether the buyer came, and any offer.', take(needsResult)],
+    ['due', 'Follow up today', 'The follow-up dates you set.', take(l => isDue(l, today))],
+    ['offer', 'Move offers forward', 'After a viewing, ask about an offer. After an offer, agree the deal.', take(l => ['viewing done', 'offer made'].includes(l.status))],
+  ].filter(s => s[3].length).map(([key, title, hint, list]) => ({ key, title, hint, leads: list }));
+  const coming = order.filter(l => !used.has(l) && booked(l) && booked(l).ahead).sort((a, b) => (a.time.start || 0) - (b.time.start || 0));
+  coming.forEach(l => used.add(l));
+  const waiting = order.filter(l => !used.has(l) && !CLOSED.includes(l.status) && l.status !== 'did not come').length;
+  return { steps, coming, waiting };
+}
+/** The leads that need the agent, one queue in the guide's order: viewings today, new buyers, viewing results,
+ * follow-ups due, then offers to move forward. */
+export function replyQueue(leads, today = todayColombo()) {
+  return nextSteps(leads, today).steps.flatMap(s => s.leads.map(lead => ({ lead, step: s.key })));
+}
+/** How long a new buyer has waited, from the enquiry time: "5 min", "3 hours", "2 days". Empty if unknown. */
+export function waitText(lead, now = Date.now()) {
+  const raw = String(lead.date || ''), t = Date.parse(raw);
+  if (!Number.isFinite(t)) return '';
+  const mins = Math.max(0, Math.round((now - t) / 60000));
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw) || mins >= 1440) { const d = Math.max(1, Math.round(mins / 1440)); return d + (d === 1 ? ' day' : ' days'); }
+  return mins < 60 ? Math.max(1, mins) + ' min' : Math.round(mins / 60) + (Math.round(mins / 60) === 1 ? ' hour' : ' hours');
+}
+/** "Today", "Yesterday" or "5 days ago", for how long a buyer has waited. */
+export function waitedFor(lead, today = todayColombo()) {
+  const day = dayColombo(lead.date); if (!day) return '';
+  const n = Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(day + 'T00:00:00Z')) / 864e5);
+  return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : n + ' days ago';
+}
+export const whatsappLink = (phone, text) => {
   const digits = String(phone || '').replace(/\D/g, '').replace(/^0(?=\d{9}$)/, '94');
-  return digits.length >= 9 ? 'https://wa.me/' + digits : '';
+  return digits.length >= 9 ? 'https://wa.me/' + digits + (text ? '?text=' + encodeURIComponent(text) : '') : '';
 };
+const dayWords = day => { const t = Date.parse(day + 'T00:00:00Z');
+  return Number.isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }) : day; };
+/** The first WhatsApp message, ready for the agent to change and send themselves. DwellHunt never sends it. */
+export function whatsappText(lead, agent = {}) {
+  const first = String(lead.name || '').trim().split(/\s+/)[0];
+  const about = String(lead.about || ''), video = /Video viewing/.test(about), home = about.replace(/ · .*$/, '').trim();
+  const me = agent.name ? 'this is ' + agent.name + (agent.agency && agent.agency !== agent.name ? ' from ' + agent.agency : '') : '';
+  const when = lead.time && lead.time.when ? lead.time.when
+    : lead.preferredDate ? dayWords(lead.preferredDate) + (lead.preferredTime ? ', ' + lead.preferredTime : '') : '';
+  return [`Hello${first ? ' ' + first : ''}${me ? ', ' + me : ''}.`,
+    home && home !== 'Your profile' ? `Thank you for asking about "${home}" on DwellHunt.` : 'Thank you for contacting me on DwellHunt.',
+    video ? 'I can show it to you on a video call.' : '',
+    when ? `You asked for ${when}. Does that still suit you?` : home && home !== 'Your profile' ? 'When would you like to see it?' : 'How can I help you?',
+    'You can reply here or call me.'].filter(Boolean).join(' ');
+}
 
 /** Calls back when the agent returns to the page (another app, tab or window), at most once every `gap` ms. Returns a stop function. */
 export function onReturn(callback, gap = 10000, doc = document, win = window, clock = Date.now) {
@@ -66,8 +124,29 @@ export function noteChanges(lead, note, followUp) {
   return { ...(note !== (lead.note || '') && { note }), ...(followUp !== (lead.followUp || '') && { followUp }) };
 }
 
+/** The agent's leads, loaded once and shared by the Leads, Pipeline and Analytics tabs. reload(true) keeps what is on screen if it fails. */
+export function createLeadStore(React, agentCall) {
+  return function useLeads(session) {
+    const [data, setData] = React.useState({ loading: true, leads: [], message: '' });
+    const [tick, setTick] = React.useState({ n: 0, quiet: false });
+    const reload = quiet => setTick(t => ({ n: t.n + 1, quiet }));
+    React.useEffect(() => onReturn(() => reload(true)), []);
+    React.useEffect(() => {
+      if (!session.session) return;
+      let live = true;
+      agentCall('leads', { session: session.session })
+        .then(r => { if (live) setData({ loading: false, leads: r.leads || [], message: '' }); })
+        // A failed refresh in the background keeps the leads already on screen.
+        .catch(error => { if (live) setData(o => tick.quiet && o.leads.length && error.code !== 'SIGNED_OUT' ? o : { ...o, loading: false, message: error.message }); });
+      return () => { live = false; };
+    }, [session.session, tick]);
+    return { data, reload };
+  };
+}
+
 export function createLeadInbox(React, agentCall) {
   const h = React.createElement;
+  const useLeads = createLeadStore(React, agentCall);
   const niceDate = v => { const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Colombo' }) : ''; };
 
   /** The time this buyer chose: who else wants it, and one button to confirm it. Emails go out only after a second tap. */
@@ -87,7 +166,7 @@ export function createLeadInbox(React, agentCall) {
       sure ? h('div', { className: 'dh-lead-actions' }, tap(busy ? 'Saving…' : 'Yes, confirm', () => onSend('by'), true), tap('Back', () => setSure(false))) : tap('Confirm this time', () => setSure(true), true));
   }
 
-  function LeadCard({ session, lead, onChanged }) {
+  function LeadCard({ session, lead, onChanged, focused }) {
     const [note, setNote] = React.useState(lead.note || '');
     const [followUp, setFollowUp] = React.useState(lead.followUp || '');
     const [state, setState] = React.useState({ busy: false, message: '' });
@@ -100,6 +179,8 @@ export function createLeadInbox(React, agentCall) {
     }, [lead.note, lead.followUp]);
     // Confirming or cancelling moves the card in the list, so the page follows it.
     const card = React.useRef(null), set = !!(lead.time && lead.time.confirmed), wasSet = React.useRef(set);
+    // Opened from the Pipeline tab: the page goes straight to this lead.
+    React.useEffect(() => { if (focused && card.current) card.current.scrollIntoView({ block: 'center' }); }, [focused]);
     React.useEffect(() => {
       if (wasSet.current !== set && state.message && card.current) card.current.scrollIntoView({ block: 'center' });
       wasSet.current = set;
@@ -122,8 +203,8 @@ export function createLeadInbox(React, agentCall) {
         (r.others ? ` ${r.others} other ${r.others === 1 ? 'buyer was' : 'buyers were'} offered your other free times.` : '') + (r.missed ? ` ${r.missed} could not be emailed, so please message them.` : '') +
         (lead.time && /Video viewing/.test(lead.about || '') ? ' Now send your video call link.' : ' Now send the address and directions.')
       : r.emailed === false ? `Cancelled, but we could not email ${who}. Please tell them yourself.` : `Cancelled. We told ${who}.`);
-    const wa = whatsappLink(lead.phone), badge = leadBadge(lead);
-    return h('li', { ref: card, className: 'dh-lead', 'data-due': isDue(lead) || undefined },
+    const wa = whatsappLink(lead.phone, whatsappText(lead, session && session.agent)), badge = leadBadge(lead);
+    return h('li', { ref: card, className: 'dh-lead', 'data-score': scoreEdge(lead), 'data-focus': focused || undefined, 'data-due': isDue(lead) || undefined },
       h('div', { className: 'dh-lead-top' },
         h('strong', null, lead.erased ? 'Details erased' : lead.name || 'No name'),
         badge && h('span', { className: 'dh-lead-priority', 'data-priority': badge[0] }, badge[1]),
@@ -134,7 +215,7 @@ export function createLeadInbox(React, agentCall) {
       lead.message && h('p', { className: 'dh-lead-message' }, lead.message),
       !lead.erased && h('div', { className: 'dh-lead-actions' },
         lead.phone && h('a', { className: 'dh-agent-secondary', href: 'tel:' + lead.phone }, 'Call'),
-        wa && h('a', { className: 'dh-agent-secondary', href: wa, target: '_blank', rel: 'noopener noreferrer' }, 'WhatsApp'),
+        wa && h('a', { className: 'dh-agent-secondary', href: wa, target: '_blank', rel: 'noopener noreferrer', title: 'Opens WhatsApp with a message ready. You can change it before sending.' }, 'WhatsApp'),
         lead.email && h('a', { className: 'dh-agent-secondary', href: 'mailto:' + lead.email }, 'Email')),
       !lead.erased && lead.next.length > 0 && !(booked(lead) && booked(lead).ahead) && h('div', { className: 'dh-lead-steps' }, h('span', { className: 'dh-agent-meta' }, 'Mark as:'),
         lead.next.map(op => h('button', { key: op, type: 'button', disabled: state.busy, onClick: () => send({ op }, 'Saved.') }, STEP_LABELS[op]))),
@@ -142,38 +223,87 @@ export function createLeadInbox(React, agentCall) {
         h('summary', null, lead.note || lead.followUp ? 'Note and follow-up' + (lead.followUp ? ' · ' + niceDate(lead.followUp) : '') : 'Add a note or follow-up date'),
         h('label', null, 'Private note', h('textarea', { rows: 2, maxLength: 1000, value: note, onChange: e => setNote(e.target.value) })),
         h('label', null, 'Follow up on', h('input', { type: 'date', value: followUp, onChange: e => setFollowUp(e.target.value) })),
-        h('p', { className: 'dh-agent-meta' }, 'With Telegram connected, you get a reminder that morning.'),
+        h('p', { className: 'dh-agent-meta' }, 'If Telegram is on, we remind you that morning.'),
         h('button', { type: 'button', className: 'dh-agent-secondary', disabled: state.busy, onClick: saveNote }, 'Save note')),
       state.message && h('p', { key: 'state', className: state.ok ? 'dh-confirm is-ok' : 'dh-confirm is-error', role: state.ok ? 'status' : 'alert' }, state.message));
   }
 
-  return function LeadInbox({ session }) {
-    const [data, setData] = React.useState({ loading: true, leads: [], message: '' });
+  /** store = shared leads from the dashboard; without one, the inbox loads its own. focus = a lead to show first. */
+  const LIST_STEP = 30;
+  const STEP_WORDS = { today: 'Viewing today', reply: 'New buyer', result: 'Say how the viewing went', due: 'Follow-up due', offer: 'Ask about an offer' };
+  const NavArrow = ({ back }) => h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+    h('path', { d: back ? 'M19 12H5' : 'M5 12h14' }), h('path', { d: back ? 'm12 19-7-7 7-7' : 'm12 5 7 7-7 7' }));
+  /** The one lead to deal with now, full size, with the next few names under it. */
+  function ReplyNext({ session, data, reload, onAll }) {
+    const [pos, setPos] = React.useState(0);
+    const [dir, setDir] = React.useState('next');
+    const order = React.useMemo(() => replyQueue(data.leads), [data.leads]);
+    // A lead the agent dealt with leaves the queue, so the same place now shows the next one.
+    const at = Math.min(pos, Math.max(0, order.length - 1));
+    const top = order[at];
+    const goTo = n => { setDir(n < at ? 'back' : 'next'); setPos(n); };
+    if (!top) {
+      const g = nextSteps(data.leads);
+      return h('div', { className: 'dh-next-done' },
+        h('h3', null, 'You’re up to date'),
+        h('p', null, 'No buyer is waiting for you right now. We’ll tell you on Telegram when a new one asks.'),
+        g.coming.length > 0 && h('p', null, 'Next viewing: ' + (g.coming[0].name || 'a buyer') + ', ' + g.coming[0].time.when + '.'),
+        h('button', { type: 'button', className: 'dh-agent-secondary', onClick: onAll }, 'See all leads'));
+    }
+    const wait = top.step === 'reply' ? waitText(top.lead) : '';
+    const late = wait && !/min$/.test(wait);
+    return h('div', { className: 'dh-next' },
+      h('div', { className: 'dh-next-head' },
+        h('p', { className: 'dh-next-label' }, 'Reply next'),
+        h('div', { className: 'dh-next-nav' },
+          h('button', { type: 'button', className: 'dh-next-arrow is-back', disabled: at === 0, onClick: () => goTo(at - 1), 'aria-label': 'Previous buyer' }, h(NavArrow, { back: true })),
+          h('p', { className: 'dh-next-count', 'aria-live': 'polite' }, `${at + 1} of ${order.length}`),
+          h('button', { type: 'button', className: 'dh-next-arrow', disabled: at >= order.length - 1, onClick: () => goTo(at + 1), 'aria-label': 'Next buyer' }, h(NavArrow, {})))),
+      h('p', { className: 'dh-next-why' }, STEP_WORDS[top.step],
+        wait && h('span', { className: late ? 'dh-next-wait is-late' : 'dh-next-wait' }, ' · waiting ' + wait)),
+      h('ul', { className: 'dh-lead-list', 'data-dir': dir }, h(LeadCard, { key: top.lead.id, session, lead: top.lead, focused: false, onChanged: () => reload(false) })),
+      at < order.length - 1 && h('div', { className: 'dh-next-then' }, h('p', null, 'Then'),
+        h('ol', null, order.slice(at + 1, at + 4).map((q, i) => h('li', { key: q.lead.id, 'data-score': scoreEdge(q.lead) },
+          h('button', { type: 'button', onClick: () => goTo(at + 1 + i) },
+            h('b', null, q.lead.name || 'No name'), h('span', null, STEP_WORDS[q.step]))))),
+        order.length - at > 4 && h('p', { className: 'dh-next-more' }, `and ${order.length - at - 4} more`)));
+  }
+
+  return function LeadInbox({ session, store, focus }) {
+    const own = useLeads(store ? { session: '' } : session);
+    const { data, reload } = store || own;
     const [filter, setFilter] = React.useState('open');
-    const [tick, setTick] = React.useState({ n: 0, quiet: false });
-    const reload = quiet => setTick(t => ({ n: t.n + 1, quiet }));
-    React.useEffect(() => onReturn(() => reload(true)), []);
-    React.useEffect(() => {
-      let live = true;
-      agentCall('leads', { session: session.session })
-        .then(r => { if (live) setData({ loading: false, leads: r.leads || [], message: '' }); })
-        // A failed refresh in the background keeps the leads already on screen.
-        .catch(error => { if (live) setData(o => tick.quiet && o.leads.length && error.code !== 'SIGNED_OUT' ? o : { ...o, loading: false, message: error.message }); });
-      return () => { live = false; };
-    }, [session.session, tick]);
+    const [mode, setMode] = React.useState('next');
+    // Sorted once per load; each filter keeps that order.
+    const sorted = React.useMemo(() => sortLeads(data.leads), [data.leads]);
+    // Cards are added 30 at a time: a full card for each of hundreds of leads made the list slow to open.
+    const [limit, setLimit] = React.useState(LIST_STEP);
+    React.useEffect(() => { setLimit(LIST_STEP); }, [filter, mode]);
+    React.useEffect(() => { if (focus) { setFilter('all'); setMode('all'); } }, [focus]);
+    if (mode === 'next' && !data.loading && !data.message && data.leads.length) {
+      return h('section', { className: 'dh-lead-inbox', 'aria-label': 'Your leads' },
+        h(ReplyNext, { session, data, reload, onAll: () => setMode('all') }),
+        h('button', { type: 'button', className: 'dh-next-switch', onClick: () => setMode('all') }, `See all ${data.leads.length} leads`));
+    }
     const groups = {
       open: ['Open', l => !CLOSED.includes(l.status)], reply: ['Need reply', needsReply], due: ['Follow-up due', l => isDue(l)],
       won: ['Deals', l => l.status === 'deal'], all: ['All', () => true] };
-    const shown = sortLeads(data.leads.filter(groups[filter][1]));
+    const shown = sorted.filter(groups[filter][1]);
+    const upTo = Math.max(limit, focus ? shown.findIndex(l => l.id === focus) + 1 : 0), visible = shown.slice(0, upTo);
     return h('section', { className: 'dh-lead-inbox', 'aria-label': 'Your leads' },
-      h('h2', { className: 'dh-agent-h2' }, 'Your leads'),
+      h('div', { className: 'dh-next-head' }, h('h2', { className: 'dh-agent-h2' }, 'All your leads'),
+        data.leads.length > 0 && h('button', { type: 'button', className: 'dh-next-switch', onClick: () => setMode('next') }, 'Back to reply next')),
       data.loading ? h('p', { className: 'dh-agent-lead', role: 'status' }, 'Loading your leads…')
         : data.message ? h('p', { role: 'alert', className: 'dh-agent-error' }, data.message)
-        : !data.leads.length ? h('div', { className: 'dh-agent-empty' }, h('p', null, 'No enquiries yet.'), h('p', null, 'Buyer enquiries about your listings and profile appear here.'))
+        : !data.leads.length ? h('div', { className: 'dh-agent-empty' }, h('p', null, 'No enquiries yet.'), h('p', null, 'When a buyer asks about your homes or your profile, you’ll see it here.'))
         : h(React.Fragment, null,
             h('div', { className: 'dh-lead-filters' }, Object.entries(groups).map(([key, [label, test]]) =>
               h('button', { key, type: 'button', 'aria-pressed': filter === key, onClick: () => setFilter(key) }, `${label} (${data.leads.filter(test).length})`))),
-            shown.length ? h('ul', { className: 'dh-lead-list' }, shown.map(lead => h(LeadCard, { key: lead.id, session, lead, onChanged: () => reload(false) })))
-              : h('p', { className: 'dh-agent-meta' }, 'Nothing here.')));
+            shown.length ? h('ul', { className: 'dh-lead-list' }, visible.map((lead, n) => h(React.Fragment, { key: lead.id },
+              isOld(lead) && !(n > 0 && isOld(visible[n - 1])) && h('li', { className: 'dh-lead-divider' }, 'Older than 2 weeks, still not answered'),
+              h(LeadCard, { session, lead, focused: focus === lead.id, onChanged: () => reload(false) }))))
+              : h('p', { className: 'dh-agent-meta' }, 'Nothing here.'),
+            shown.length > visible.length && h('button', { type: 'button', className: 'dh-agent-secondary dh-lead-more', onClick: () => setLimit(upTo + LIST_STEP) },
+              `Show ${Math.min(LIST_STEP, shown.length - visible.length)} more (${shown.length - visible.length} left)`)));
   };
 }

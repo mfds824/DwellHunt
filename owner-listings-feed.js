@@ -3,7 +3,7 @@
 import { isChecked, VERIFIED_MEANING } from './verified-badge.js?v=20261126-sp3';
 import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261221-fb1';
 import { placeLine } from './place-line.js?v=20261218-n1';
-import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261221-rp1";
+import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261221-cr2";
 import { experiments, whenSeen } from './experiments.js?v=20261221-ex1';
 import { createPhoneField, phoneWithCode } from "./phone-field.js?v=20261218-p1";
 const DWELLHUNT_PHONE = '94770153678';
@@ -488,6 +488,7 @@ export function createOwnerFeed(React) {
           h('button', { type: 'button', className: 'dh-photo-open', onClick: () => show(l.reference), 'aria-label': 'Open ' + l.title },
             h('img', { src: safeImage(l.photos[0].url), alt: l.title, loading: 'lazy', width: 600, height: 450 })),
           h('span', { className: 'dh-purpose-badge' }, l.purpose === 'buy' ? 'For sale' : 'For rent'),
+          l.underOffer === true && h('span', { className: 'dh-offer-badge' }, 'Under offer'),
           h('div', { className: 'dh-photo-actions' },
             h('button', { type: 'button', className: 'dh-icon-button', 'aria-pressed': isSaved, title: isSaved ? 'Saved on this browser' : 'Save',
               'aria-label': (isSaved ? 'Remove from saved: ' : 'Save ') + l.title, onClick: () => setSaved(list => toggleSavedListing(list, l.reference)) }, isSaved ? '♥' : '♡')),
