@@ -1149,45 +1149,88 @@
 .dh-area-tile strong { font-size: 16px; }
 .dh-area-tile small { font-size: 12px; opacity: .9; }
 
-/* "How it works": a sample video call beside three steps, on one white card. */
-.dh-how-call { margin: 0; }
-.dh-how-call figcaption { margin-top: 8px; font-size: 12px; color: #4a5b70; text-align: center; }
-.dh-how-screen { position: relative; overflow: hidden; border-radius: 20px; background: #0b2a4a; aspect-ratio: 4 / 3; box-shadow: 0 0 0 6px #0b2a4a; margin: 6px; }
-.dh-how-screen img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; }
-.dh-how-tag, .dh-how-you { position: absolute; font-size: 12px; font-weight: 600; color: #fff; background: rgba(11, 42, 74, .88); }
-.dh-how-tag { left: 12px; top: 12px; padding: 5px 10px; border-radius: 8px; }
-.dh-how-you { right: 12px; top: 12px; display: grid; justify-items: center; gap: 2px; width: 66px; padding: 12px 0 7px; border-radius: 12px; border: 2px solid #fff; }
-.dh-how-controls { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; gap: 12px; }
-.dh-how-controls > span { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #fff; color: #0b2a4a; }
-.dh-how-controls svg { width: 20px; height: 20px; }
-.dh-how-controls .is-end { background: #b3261e; color: #fff; }
-.dh-how-label { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: #4a5b70; }
-.dh-how .dh-how-body h2 { margin: 0 0 8px; text-wrap: balance; }
-.dh-how-lead { margin: 0 0 22px; font-size: 16px; }
-.dh-how-steps { list-style: none; margin: 0; padding: 0; counter-reset: how; }
-.dh-how-steps li { position: relative; counter-increment: how; padding: 0 0 20px 52px; }
-.dh-how-steps li::before {
-  content: counter(how); position: absolute; left: 0; top: -4px; z-index: 1; display: grid; place-items: center;
-  width: 36px; height: 36px; border-radius: 50%; background: #0b2a4a; color: #fff; font-weight: 700; font-size: 15px;
+/* "How it works": what a buyer gets, as a row of tall picture cards that runs to the edges of the screen. */
+.dh-home { overflow-x: clip; }
+.dh-how-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-bottom: 20px; }
+.dh-how .dh-how-head h2 { margin: 0 0 4px; text-wrap: balance; }
+.dh-how .dh-how-head p { margin: 0; font-size: 16px; }
+.dh-how-arrows { display: none; gap: 10px; }
+.dh-how-arrows button {
+  display: grid; place-items: center; width: 72px; height: 44px; border: 1.5px solid #0b2a4a; border-radius: 99px;
+  background: none; color: #0b2a4a; cursor: pointer; transition: background .2s, color .2s;
 }
-.dh-how-steps li:not(:last-child)::after { content: ""; position: absolute; left: 17px; top: 30px; bottom: 2px; width: 2px; background: #c9a24d; }
-.dh-how-steps li > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-.dh-how-steps strong { font-size: 17px; color: #0f1e33; }
-.dh-how-steps p { margin: 3px 0 0; font-size: 15px; }
-.dh-how-time { padding: 2px 9px; border-radius: 99px; background: #f6efe0; color: #0b2a4a; font-size: 12px; font-weight: 600; }
-.dh-how-safe { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 20px; padding: 12px 14px; border-radius: 12px; background: #f6efe0; color: #0f1e33; font-size: 14px; }
-.dh-how-safe svg { flex: none; width: 22px; height: 22px; }
-.dh-how-owners { margin: 22px 0 0; font-size: 14px; }
-.dh-how-card { display: grid; gap: 24px; padding: 18px; border-radius: 24px; background: #fff; border: 1px solid #d6e0ec; }
+.dh-how-arrows button:hover:not(:disabled) { background: #0b2a4a; color: #fff; }
+.dh-how-arrows button:disabled { opacity: .3; cursor: default; }
+.dh-how svg { width: 20px; height: 20px; flex: none; }
+.dh-how-row {
+  --edge: calc((100vw - min(1200px, 100vw - 40px)) / 2); /* where the page text starts */
+  position: relative; display: flex; gap: 14px; list-style: none; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+  margin: 0 calc(50% - 50vw); padding: 6px var(--edge) 18px; scroll-padding-inline: var(--edge);
+}
+.dh-how-row::-webkit-scrollbar { display: none; }
+.dh-feature { position: relative; flex: 0 0 min(300px, 80vw); height: 470px; border-radius: 32px; overflow: hidden; scroll-snap-align: start; background: #0b2a4a; }
+.dh-feature > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .6s ease, filter .4s ease; }
+.dh-feature::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(7, 25, 46, .96), rgba(7, 25, 46, .86) 32%, rgba(7, 25, 46, .12) 62%); }
+.dh-feature-text { position: absolute; z-index: 2; left: 26px; right: 26px; bottom: 26px; transition: transform .4s ease; }
+.dh-how .dh-feature-text h3 { margin: 0 0 8px; font: 600 26px/1.15 "Playfair Display", Georgia, serif; color: #fff; text-wrap: balance; }
+.dh-how .dh-feature-text p { margin: 0; font-size: 15px; line-height: 1.5; color: #dfe7f0; }
+.dh-feature-top { position: absolute; z-index: 2; left: 22px; right: 22px; top: 22px; color: #0b2a4a; font-size: 14px; font-weight: 600; }
+.dh-feature-call { position: absolute; z-index: 2; left: 0; right: 0; top: 216px; display: flex; justify-content: center; gap: 12px; }
+.dh-feature-call > span { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #fff; color: #0b2a4a; }
+.dh-feature-call .is-end { background: #b3261e; color: #fff; }
+.dh-feature-panel {
+  padding: 16px; border-radius: 22px; border: 1px solid rgba(255, 255, 255, .7); background: rgba(255, 252, 246, .86);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 18px 40px rgba(7, 25, 46, .28);
+}
+.dh-feature-panel > b { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; font-weight: 600; }
+.dh-feature-days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-bottom: 10px; }
+.dh-feature-days span { display: grid; gap: 1px; justify-items: center; padding: 8px 0 9px; border-radius: 14px; font-size: 16px; line-height: 1.25; }
+.dh-feature-days small { font-size: 11px; font-weight: 500; color: #4a5b70; }
+.dh-feature-days .is-picked { background: linear-gradient(160deg, #edd49a, #cfa755); box-shadow: 0 6px 14px rgba(160, 118, 40, .35); }
+.dh-feature-days .is-picked small { color: #0b2a4a; }
+.dh-feature-hours { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+.dh-feature-hours span { padding: 8px 0; text-align: center; border-radius: 99px; background: rgba(11, 42, 74, .07); font-size: 13px; }
+.dh-feature-hours .is-picked { background: #0b2a4a; color: #fff; }
+.dh-how .dh-feature-chosen { display: flex; gap: 11px; align-items: center; margin: 0; color: #4a5b70; font-size: 13px; font-weight: 500; line-height: 1.35; }
+.dh-how .dh-feature-chosen { padding-top: 12px; border-top: 1px solid rgba(11, 42, 74, .12); }
+.dh-feature-panel p > span { flex: 1; }
+.dh-feature-panel p strong { display: block; color: #0b2a4a; font-size: 14px; }
+.dh-feature-chosen svg { color: #0b2a4a; }
+.dh-feature-chosen svg:last-child { padding: 4px; width: 24px; height: 24px; border-radius: 50%; background: #1f7a4d; color: #fff; stroke-width: 3; }
+/* Two saved homes side by side, each with its own photo, heart and name. */
+.dh-feature-pair { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: #f6efe0; }
+.dh-feature-pair > div { position: relative; overflow: hidden; }
+.dh-feature-pair img { width: 100%; height: 100%; object-fit: cover; transition: transform .6s ease; }
+.dh-feature-pair i {
+  position: absolute; right: 14px; top: 18px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  background: rgba(255, 252, 246, .9); box-shadow: 0 6px 16px rgba(7, 25, 46, .25);
+}
+.dh-feature-pair svg { fill: #b3261e; stroke: #b3261e; }
+.dh-feature-pair span { position: absolute; z-index: 2; left: 14px; right: 8px; bottom: 172px; color: #f3e9d2; font-size: 13px; line-height: 1.35; }
+.dh-feature-pair strong { display: block; color: #fff; font-size: 15px; }
+.dh-how-foot { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; justify-content: space-between; }
+.dh-how .dh-how-foot p { margin: 0; font-size: 15px; }
+.dh-how-foot b { color: #0f1e33; }
+.dh-how-owners { margin: 18px 0 0; font-size: 14px; }
+@media (hover: hover) {
+  .dh-how-arrows { display: flex; }
+  .dh-how-row:hover .dh-feature > img { filter: brightness(.72); }
+  .dh-how-row .dh-feature:hover > img { filter: none; transform: scale(1.05); }
+  .dh-feature:hover .dh-feature-pair img { transform: scale(1.05); }
+  .dh-feature:hover .dh-feature-text { transform: translateY(-6px); }
+}
+@media (prefers-reduced-motion: reduce) { .dh-feature > img, .dh-feature-pair img, .dh-feature-text { transition: none; } }
 
 @media (min-width: 700px) {
   .dh-search-row { grid-template-columns: minmax(0, 1fr) 110px auto; }
   .dh-search-row .dh-search-submit { grid-column: auto; margin-top: 0; padding-inline: 22px; }
   .dh-area-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-@media (min-width: 900px) {
-  .dh-how-card { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 48px; align-items: center; padding: 36px 44px 36px 36px; }
-  .dh-how-screen { aspect-ratio: 8 / 9; }
+@media (min-width: 700px) {
+  .dh-how-arrows { display: flex; }
+  .dh-how-row { gap: 22px; }
+  .dh-feature { flex-basis: 336px; height: 500px; }
+  .dh-feature-call { top: 232px; }
 }
 /* Sections settle in gently as they scroll into view, where the browser supports it. */
 @media (prefers-reduced-motion: no-preference) {
