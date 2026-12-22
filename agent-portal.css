@@ -8,7 +8,7 @@
 .dh-agent-choice { background: #fff; border: 1px solid #e2e5e9; border-radius: 24px; padding: 24px; display: flex; flex-direction: column; gap: 10px; }
 .dh-agent-choice-main { border: 2px solid #0b2a4a; box-shadow: 0 0 0 4px rgba(6, 78, 59, 0.08); }
 .dh-agent-choice-top { display: flex; align-items: center; justify-content: space-between; }
-.dh-agent-choice-icon { font-size: 24px; }
+.dh-agent-choice-icon { width: 28px; height: 28px; fill: none; stroke: #0b2a4a; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .dh-agent-tag { font-size: 12px; font-weight: 700; color: #0b2a4a; background: #dbe9fb; border-radius: 999px; padding: 3px 10px; }
 .dh-agent-choice h2 { font-size: 19px; font-weight: 800; color: #14191f; margin: 2px 0 0; }
 .dh-agent-choice p { color: #46515f; font-size: 14px; line-height: 1.55; margin: 0; }
@@ -499,3 +499,31 @@
 .dh-edit-history small { color: #5b6878; white-space: nowrap; }
 .dh-lead-types { margin-top: -4px; }
 .dh-lead-types button { background: #fff; }
+/* Agent application: what agents get, with a sample of the dashboard, beside the form. */
+.dh-agent-wrap:has(.dh-apply) { max-width: 1080px; }
+.dh-apply { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+.dh-apply .dh-agent-tabs { background: #e9edf2; margin-bottom: 22px; }
+.dh-apply-lead { font-size: 17px; line-height: 1.55; color: #46515f; margin: 0 0 18px; max-width: 34em; }
+.dh-apply-free { margin: 0 0 18px; padding: 12px 16px; border-radius: 14px; background: #dbe9fb; color: #0b2a4a; font-size: 15px; line-height: 1.5; }
+.dh-apply-jump { width: 100%; }
+.dh-apply-sample { margin: 20px 0 0; }
+.dh-apply-sample .dh-crm { background: #F3ECE0; border-radius: 24px; padding: 14px; min-height: 0; margin: 0; }
+.dh-apply-sample .dh-lead:hover { transform: none; }
+.dh-apply-sample .dh-lead-actions .dh-agent-secondary { cursor: default; padding: 7px 13px; }
+.dh-apply-sample .dh-next-then li { display: flex; justify-content: space-between; gap: 8px; padding: 9px 12px 9px 16px; font-size: 14px; color: var(--n-ink); }
+.dh-apply-sample .dh-next-then li span { color: var(--n-sub); font-size: 13px; }
+.dh-apply-tag { border-radius: 999px; background: var(--n-navy); color: var(--n-on); font-size: 12px; font-weight: 700; padding: 4px 11px; }
+.dh-apply-sample figcaption { font-size: 13px; color: #55607A; margin-top: 8px; }
+.dh-apply-reasons { list-style: none; margin: 22px 0 0; padding: 0; display: grid; gap: 14px; }
+.dh-agent-wrap:has(.dh-apply) .dh-agent-back { max-width: none; }
+.dh-apply .dh-agent-steps li { align-content: start; }
+.dh-apply-reasons li { display: grid; gap: 2px; align-content: start; border-top: 1px solid #dce1e6; padding-top: 12px; }
+.dh-apply-reasons strong { font-size: 16px; color: #0b2a4a; }
+.dh-apply-reasons span { font-size: 14px; line-height: 1.55; color: #46515f; }
+.dh-apply-form { width: 100%; scroll-margin-top: 90px; }
+.dh-apply-form h2 { font-size: 22px; font-weight: 900; color: #14191f; margin: 0 0 6px; }
+@media (min-width: 900px) {
+  .dh-apply { grid-template-columns: minmax(0, 1fr) minmax(0, 480px); gap: 48px; align-items: start; }
+  .dh-apply-jump { display: none; }
+  .dh-apply-reasons { grid-template-columns: 1fr 1fr; gap: 16px 20px; }
+}

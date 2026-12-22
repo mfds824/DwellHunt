@@ -2,10 +2,10 @@
  * sign-in and the agent dashboard. Agents send listings through the owner form (owner-listing.js) with their session,
  * so every listing joins the same DwellHunt review. The backend is the Worker's /api/dwellhunt/agents/* routes. */
 import { passwordKey, passwordProblem, repeatProblem } from './password-strength.js?v=20261221-pw2';
-import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261222-an1';
-import { createAgentCrm } from './agent-crm.js?v=20261222-an1';
-import { createAgentAnalytics } from './agent-analytics.js?v=20261222-an1';
-import { createAgentTimes } from './agent-times.js?v=20261222-an1';
+import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261222-ap1';
+import { createAgentCrm } from './agent-crm.js?v=20261222-ap1';
+import { createAgentAnalytics } from './agent-analytics.js?v=20261222-ap1';
+import { createAgentTimes } from './agent-times.js?v=20261222-ap1';
 import { hasAgency, agencyText } from './agent-profiles.js?v=20261221-fb1';
 import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
@@ -319,7 +319,30 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         form[step]()));
   }
 
+  const APPLY_REASONS = [
+    ['Serious buyers come first', 'Each buyer is marked HOT, WARM or Later, so you know who to call first.'],
+    ['Hear about new buyers at once', 'Connect our Telegram bot. It messages you when a buyer asks about your home.'],
+    ['Your WhatsApp reply is ready', 'We write the first message for you. Check it, change it and send it.'],
+    ['Viewings at times that suit you', 'Set the times you are free. Buyers choose from them.']];
+  /** A picture of "Reply next" with made-up buyers. It uses the dashboard's own styles, and nothing in it can be pressed. */
+  function ApplySample() {
+    const button = text => h('span', { key: text, className: 'dh-agent-secondary' }, text);
+    return h('figure', { className: 'dh-apply-sample' },
+      h('div', { className: 'dh-crm', 'aria-hidden': 'true' }, h('div', { className: 'dh-next' },
+        h('div', { className: 'dh-next-head' }, h('p', { className: 'dh-next-label' }, 'Reply next'), h('span', { className: 'dh-apply-tag' }, 'Sample')),
+        h('p', { className: 'dh-next-why' }, 'New buyer · waiting 2 hours'),
+        h('div', { className: 'dh-lead', 'data-score': 'HOT' },
+          h('div', { className: 'dh-lead-top' }, h('strong', null, 'Buyer A'), h('span', { className: 'dh-lead-priority', 'data-priority': 'HOT' }, 'HOT'), h('span', { className: 'dh-lead-stage' }, 'New')),
+          h('p', { className: 'dh-agent-meta' }, '3-bedroom apartment · Wants to view on Saturday'),
+          h('div', { className: 'dh-lead-actions' }, ['Call', 'WhatsApp', 'Email'].map(button))),
+        h('div', { className: 'dh-next-then' }, h('p', null, 'Then'), h('ol', null,
+          h('li', null, h('b', null, 'Buyer B'), h('span', null, 'WARM · waiting 1 day')),
+          h('li', null, h('b', null, 'Buyer C'), h('span', null, 'Later · has a question')))))),
+      h('figcaption', null, 'A sample of the agent dashboard. These buyers are not real.'));
+  }
+
   function Apply({ onSignIn, onFirst, onBack }) {
+    const formBox = React.useRef(null);
     const [f, setF] = React.useState({ name: '', agency: '', independent: false, email: '', phoneCountry: 'LK', countryCode: '+94', phoneNumber: '', registrationNo: '', consent: false });
     const [state, setState] = React.useState({ busy: false, message: '', fields: [], done: false });
     const check = React.useRef(null);
@@ -359,11 +382,19 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       h('button', { type: 'button', className: secondary, onClick: state.already ? onSignIn : () => onFirst(f.email.trim()) }, state.already ? 'Sign in and set up my profile' : 'Create my password')));
     return shell(
       h('button', { type: 'button', className: 'dh-agent-back', onClick: onBack }, '← Back'),
-      h('section', { className: 'dh-agent-card' },
-        h('p', { className: 'dh-agent-eyebrow' }, 'Agent portal'),
+      h('div', { className: 'dh-apply' },
+      h('section', { className: 'dh-apply-pitch', 'aria-label': 'What agents get' },
         tabs('apply', () => {}, onSignIn),
-        h('h1', null, 'Apply for an agent account'),
-        h('p', { className: 'dh-agent-lead' }, 'DwellHunt checks every agent before they can list.'),
+        h('p', { className: 'dh-agent-eyebrow' }, 'For agents and agencies'),
+        h('h1', null, 'Know which buyer to call first'),
+        h('p', { className: 'dh-apply-lead' }, 'List your homes, get buyer enquiries and book viewings in one place.'),
+        h('p', { className: 'dh-apply-free' }, h('strong', null, 'Free for agents now.'), ' No commission on your deals. We’ll tell you before any price changes.'),
+        h('button', { type: 'button', className: primary + ' dh-apply-jump', onClick: () => formBox.current && formBox.current.scrollIntoView({ block: 'start' }) }, 'Apply now'),
+        h(ApplySample),
+        h('ul', { className: 'dh-apply-reasons' }, APPLY_REASONS.map(([title, text]) => h('li', { key: title }, h('strong', null, title), h('span', null, text))))),
+      h('section', { ref: formBox, className: 'dh-agent-card dh-apply-form', 'aria-label': 'Agent application' },
+        h('h2', null, 'Apply for an agent account'),
+        h('p', { className: 'dh-agent-lead' }, 'We check every agent before they can list, so buyers know who they are dealing with.'),
         h('ol', { className: 'dh-agent-steps' },
           h('li', null, h('strong', null, 'Apply'), h('span', null, 'About 2 minutes')),
           h('li', null, h('strong', null, 'Set up'), h('span', null, 'Sign in and add your profile')),
@@ -386,7 +417,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
           state.approved && h('p', { role: 'alert', className: 'dh-agent-notice' }, 'This email already has an approved agent account. ',
             h('button', { type: 'button', className: 'dh-agent-link', onClick: onSignIn }, 'Sign in instead →')),
           state.message && h('p', { role: 'alert', className: 'dh-agent-error' }, state.message),
-          h('button', { type: 'submit', className: primary, disabled: state.busy }, state.busy ? 'Sending…' : 'Send application'))));
+          h('button', { type: 'submit', className: primary, disabled: state.busy }, state.busy ? 'Sending…' : 'Send application')))));
   }
 
   /** Uploads one photo with the same checks as listing photos; returns its Cloudinary address. */
@@ -694,6 +725,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
   }
 
   function Chooser({ onAgent, onOwner }) {
+    const icon = d => h('svg', { className: 'dh-agent-choice-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d }));
     const point = text => h('li', null, h('span', { 'aria-hidden': 'true' }, '✓'), text);
     return shell(
       h('div', { className: 'dh-agent-hero' },
@@ -702,14 +734,14 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         h('p', null, 'Who’s listing today?')),
       h('div', { className: 'dh-agent-choices' },
         h('section', { className: 'dh-agent-choice dh-agent-choice-main' },
-          h('div', { className: 'dh-agent-choice-top' }, h('span', { className: 'dh-agent-choice-icon', 'aria-hidden': 'true' }, '💼'), h('span', { className: 'dh-agent-tag' }, 'Most listings')),
+          h('div', { className: 'dh-agent-choice-top' }, icon('M4 8h16v11H4zM9 8V5h6v3M4 13h16'), h('span', { className: 'dh-agent-tag' }, 'Most listings')),
           h('h2', null, 'I’m an agent or agency'),
-          h('p', null, 'List many properties and get screened buyer enquiries by email.'),
-          h('ul', null, point('Verified agent badge'), point('HOT / WARM lead scoring'), point('Your own listing dashboard')),
+          h('p', null, 'Free for agents now. Know which buyer to call first, and keep your homes and viewings in one place.'),
+          h('ul', null, point('Serious buyers shown first'), point('New buyers sent to you on Telegram'), point('WhatsApp replies ready to send')),
           h('button', { type: 'button', className: primary, onClick: onAgent }, 'Agent sign-in or apply →'),
           h('a', { className: 'dh-agent-small', href: WHATSAPP_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Development or housing project? Talk to us')),
         h('section', { className: 'dh-agent-choice' },
-          h('div', { className: 'dh-agent-choice-top' }, h('span', { className: 'dh-agent-choice-icon', 'aria-hidden': 'true' }, '🏠')),
+          h('div', { className: 'dh-agent-choice-top' }, icon('M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6')),
           h('h2', null, 'I own the property'),
           h('p', null, 'Free for owners. 7 short steps, and your phone number stays private.'),
           h('ul', null, point('Annex, apartment or villa'), point('Checked by DwellHunt'), point('Enquiries screened for you')),
