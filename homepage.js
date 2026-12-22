@@ -1,7 +1,7 @@
 import { SORT_OPTIONS, budgetPresets, budgetValue, budgetError, selectedBudgetPreset, budgetSummary, rentalPeriod, filterHomeListings, sortHomeListings, locationSuggestions, locationQuery, budgetKind, priceForMonthly, monthlyForPrice, comparisonPriceLKR } from "./homepage-search.js?v=20261126-q1";
-import { createOwnerFeed, createSavedButton, showListings, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261222-wa1";
+import { createOwnerFeed, createSavedButton, showListings, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261222-hw1";
 import { createAgentProfiles } from "./agent-profiles.js?v=20261221-fb1";
-import { AgentChip } from "./agent-chip.js?v=20261222-wa1";
+import { AgentChip } from "./agent-chip.js?v=20261222-hw1";
 // Homepage presentation only. Marketplace state, routes and integrations remain in app.js.
 /** Whether an agent sign-in is saved in this browser (agent-portal.js owns the value). */
 function agentSignedIn() {
@@ -209,12 +209,13 @@ export function createHomepage(
   }
   const icon = (paths) => h("svg", { viewBox: "0 0 24 24", width: 26, height: 26, fill: "none", stroke: "currentColor", strokeWidth: 1.7,
     strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, paths.map((d, i) => h("path", { key: i, d })));
-  const STEP_ICONS = {
-    search: ["M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z", "M20 20l-4-4"],
-    enquire: ["M4 5h16v11H8l-4 4z", "M8 9h8", "M8 12h5"],
-    view: ["M3 7h12v10H3z", "M15 11l6-4v10l-6-4"],
-    feedback: ["M12 4l2.4 5 5.6.7-4.1 3.8 1 5.5L12 16.3 7.1 19l1-5.5L4 9.7l5.6-.7z"],
-    visit: ["M4 11l8-7 8 7", "M6 10v10h12V10", "M10 20v-6h4v6"],
+  // The sample video call and the safety line in "How it works" (decorative).
+  const CALL_ICONS = {
+    person: ["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 20c1-4 4-6 8-6s7 2 8 6"],
+    mic: ["M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z", "M6 11a6 6 0 0 0 12 0", "M12 17v4"],
+    camera: ["M3 7h12v10H3z", "M15 11l6-4v10l-6-4"],
+    end: ["M3 14c5-5 13-5 18 0l-2 3-4-1.5v-2.5c-2-.7-4-.7-6 0v2.5L5 17z"],
+    shield: ["M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z", "M8.5 12l2.5 2.5 4.5-5"],
   };
   /** A few areas with real homes, as photo tiles: one tap narrows the listings to that area. */
   function AreaTiles({ inventory, onPick }) {
@@ -355,13 +356,25 @@ export function createHomepage(
           " ", button("Clear filters", resetAll, "dh-text-button")),
         store.comparePropertyIds.length > 0 && button("Open comparison", () => go(store, "compare"))),
       h("section", { className: "dh-section dh-how", id: "dh-journeys", "aria-labelledby": "dh-how-title" },
-        h("h2", { id: "dh-how-title" }, "How it works"),
-        h("ol", { className: "dh-how-steps" }, [
-          ["search", "Search", "Pick an area and budget. We check every lister."],
-          ["view", "View by video", "Book a 30-minute video call. The owner or agent shows you the home live."],
-          ["feedback", "Tell us how it went", "A short form after the call. The owner or agent hears your answer either way."],
-          ["visit", "Visit in person", "Liked it? Book a 1-hour visit from the same page. Never pay before a lawyer checks the deed."],
-        ].map(([key, title, text]) => h("li", { key }, h("span", { className: "dh-how-icon" }, icon(STEP_ICONS[key])), h("strong", null, title), h("p", null, text)))),
+        h("div", { className: "dh-how-card" },
+        h("figure", { className: "dh-how-call" },
+          h("div", { className: "dh-how-screen", role: "img", "aria-label": "Sample of a video call: a bright living room with a city view" },
+            h("img", { src: "./assets/video-viewing-sample.webp", alt: "", width: 720, height: 767, loading: "lazy" }),
+            h("span", { className: "dh-how-tag" }, "Owner or agent"),
+            h("span", { className: "dh-how-you" }, icon(CALL_ICONS.person), "You"),
+            h("span", { className: "dh-how-controls" }, ["mic", "camera", "end"].map(key => h("span", { key, className: "is-" + key }, icon(CALL_ICONS[key]))))),
+          h("figcaption", null, "Sample video call")),
+        h("div", { className: "dh-how-body" },
+          h("p", { className: "dh-how-label" }, "How it works"),
+          h("h2", { id: "dh-how-title" }, "See the home before you travel"),
+          h("p", { className: "dh-how-lead" }, "Look around on a live video call first. Then visit only the homes you like."),
+          h("ol", { className: "dh-how-steps" }, [
+            ["Find homes that fit", "Pick an area and your budget. We check every lister."],
+            ["See it live on video", "The owner or agent walks you through the home. Ask to see any room.", "30 minutes"],
+            ["Visit the one you like", "Book a time and see it in person.", "1 hour"],
+          ].map(([title, text, time]) => h("li", { key: title }, h("div", null, h("strong", null, title), time && h("span", { className: "dh-how-time" }, time)), h("p", null, text)))),
+          h("p", { className: "dh-how-safe" }, icon(CALL_ICONS.shield), h("span", null, "Never pay an advance before you see the home and a lawyer checks the deed.")),
+          button("Find a home", () => scrollToSection(document.getElementById("dh-owner-listings") ? "dh-owner-listings" : "dh-listings"), "dh-button"))),
         h("p", { className: "dh-how-owners" }, "Own a home or work as an agent? ",
           button("List a property →", () => go(store, "list-property"), "dh-text-button"))),
       h(AgentStrip),

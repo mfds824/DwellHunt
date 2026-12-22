@@ -1149,20 +1149,45 @@
 .dh-area-tile strong { font-size: 16px; }
 .dh-area-tile small { font-size: 12px; opacity: .9; }
 
-.dh-how-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
-.dh-how-steps li { display: grid; grid-template-columns: 52px 1fr; column-gap: 14px; align-items: center; }
-.dh-how-icon { grid-row: span 2; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: #e8ecf1; color: #0b2a4a; }
-.dh-how-steps strong { font-size: 16px; color: #0f1e33; }
-.dh-how-steps p { margin: 0; font-size: 14px; }
+/* "How it works": a sample video call beside three steps, on one white card. */
+.dh-how-call { margin: 0; }
+.dh-how-call figcaption { margin-top: 8px; font-size: 12px; color: #4a5b70; text-align: center; }
+.dh-how-screen { position: relative; overflow: hidden; border-radius: 20px; background: #0b2a4a; aspect-ratio: 4 / 3; box-shadow: 0 0 0 6px #0b2a4a; margin: 6px; }
+.dh-how-screen img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; }
+.dh-how-tag, .dh-how-you { position: absolute; font-size: 12px; font-weight: 600; color: #fff; background: rgba(11, 42, 74, .88); }
+.dh-how-tag { left: 12px; top: 12px; padding: 5px 10px; border-radius: 8px; }
+.dh-how-you { right: 12px; top: 12px; display: grid; justify-items: center; gap: 2px; width: 66px; padding: 12px 0 7px; border-radius: 12px; border: 2px solid #fff; }
+.dh-how-controls { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; gap: 12px; }
+.dh-how-controls > span { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #fff; color: #0b2a4a; }
+.dh-how-controls svg { width: 20px; height: 20px; }
+.dh-how-controls .is-end { background: #b3261e; color: #fff; }
+.dh-how-label { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: #4a5b70; }
+.dh-how .dh-how-body h2 { margin: 0 0 8px; text-wrap: balance; }
+.dh-how-lead { margin: 0 0 22px; font-size: 16px; }
+.dh-how-steps { list-style: none; margin: 0; padding: 0; counter-reset: how; }
+.dh-how-steps li { position: relative; counter-increment: how; padding: 0 0 20px 52px; }
+.dh-how-steps li::before {
+  content: counter(how); position: absolute; left: 0; top: -4px; z-index: 1; display: grid; place-items: center;
+  width: 36px; height: 36px; border-radius: 50%; background: #0b2a4a; color: #fff; font-weight: 700; font-size: 15px;
+}
+.dh-how-steps li:not(:last-child)::after { content: ""; position: absolute; left: 17px; top: 30px; bottom: 2px; width: 2px; background: #c9a24d; }
+.dh-how-steps li > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.dh-how-steps strong { font-size: 17px; color: #0f1e33; }
+.dh-how-steps p { margin: 3px 0 0; font-size: 15px; }
+.dh-how-time { padding: 2px 9px; border-radius: 99px; background: #f6efe0; color: #0b2a4a; font-size: 12px; font-weight: 600; }
+.dh-how-safe { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 20px; padding: 12px 14px; border-radius: 12px; background: #f6efe0; color: #0f1e33; font-size: 14px; }
+.dh-how-safe svg { flex: none; width: 22px; height: 22px; }
 .dh-how-owners { margin: 22px 0 0; font-size: 14px; }
+.dh-how-card { display: grid; gap: 24px; padding: 18px; border-radius: 24px; background: #fff; border: 1px solid #d6e0ec; }
 
 @media (min-width: 700px) {
   .dh-search-row { grid-template-columns: minmax(0, 1fr) 110px auto; }
   .dh-search-row .dh-search-submit { grid-column: auto; margin-top: 0; padding-inline: 22px; }
   .dh-area-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .dh-how-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
-  .dh-how-steps li { grid-template-columns: 1fr; row-gap: 10px; align-items: start; }
-  .dh-how-icon { grid-row: auto; }
+}
+@media (min-width: 900px) {
+  .dh-how-card { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 48px; align-items: center; padding: 36px 44px 36px 36px; }
+  .dh-how-screen { aspect-ratio: 8 / 9; }
 }
 /* Sections settle in gently as they scroll into view, where the browser supports it. */
 @media (prefers-reduced-motion: no-preference) {

@@ -3,7 +3,7 @@
 import { isChecked, VERIFIED_MEANING } from './verified-badge.js?v=20261126-sp3';
 import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261221-fb1';
 import { placeLine } from './place-line.js?v=20261218-n1';
-import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261222-wa1";
+import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261222-hw1";
 import { experiments, whenSeen } from './experiments.js?v=20261221-ex1';
 import { createPhoneField, phoneWithCode } from "./phone-field.js?v=20261218-p1";
 const DWELLHUNT_PHONE = '94770153678';
