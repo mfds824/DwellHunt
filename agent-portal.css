@@ -265,18 +265,6 @@
 .dh-crm .dh-lead-actions .dh-agent-secondary, .dh-crm .dh-lead-actions a { border-radius: 999px; }
 .dh-crm .dh-lead-notes summary { color: var(--n-blue); }
 .dh-crm .dh-lead-notes textarea, .dh-crm .dh-lead-notes input { border-radius: 14px; border-color: var(--n-line); background: var(--n-soft); }
-/* Terraces: one step per stage, lighter to darker. */
-.dh-crm-terraces { list-style: none; margin: 4px 0 20px; padding: 0; display: grid; gap: 6px; }
-.dh-crm-terraces li { width: var(--w); min-width: min(100%, 250px); transition: width .7s var(--n-ease); }
-.dh-crm-terraces li > * { width: 100%; border: 0; border-radius: 16px; padding: 9px 16px; display: flex; align-items: baseline; gap: 12px; font: inherit; text-align: left; color: var(--n-ink); }
-.dh-crm-terraces button { cursor: pointer; transition: filter .3s var(--n-ease); }
-.dh-crm-terraces button:hover { filter: brightness(1.06); }
-.dh-crm-terraces b { font: 700 24px/1 var(--n-serif); min-width: 2ch; }
-.dh-crm-terraces span { font-weight: 700; white-space: nowrap; }
-.dh-crm-terraces em { margin-left: auto; font-style: normal; font-size: 13px; opacity: .85; }
-.dh-crm-terraces [data-step="1"] > * { background: var(--n-t1); } .dh-crm-terraces [data-step="2"] > * { background: var(--n-t2); }
-.dh-crm-terraces [data-step="3"] > * { background: var(--n-t3); } .dh-crm-terraces [data-step="4"] > * { background: var(--n-t4); color: #FFFFFF; }
-.dh-crm-terraces [data-step="5"] > * { background: var(--n-t5); color: #FFFFFF; } .dh-crm-terraces [data-step="6"] > * { background: var(--n-t6); color: #FFFFFF; }
 /* Board. */
 .dh-crm-intro, .dh-crm-note { font-size: 13.5px; color: var(--n-sub); margin: 0 0 12px; }
 .dh-crm-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(170px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
@@ -301,26 +289,6 @@
 /* Analytics. */
 .dh-crm-range { display: inline-flex; gap: 2px; background: var(--n-card); border-radius: 999px; padding: 5px; margin-bottom: 16px; }
 .dh-crm-range button { border: 0; background: transparent; border-radius: 999px; padding: 8px 14px; font-size: 13.5px; font-weight: 700; color: var(--n-sub); cursor: pointer; }
-.dh-crm-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
-.dh-crm-figures div { background: var(--n-card); border-radius: 20px; padding: 16px 18px; display: flex; flex-direction: column; justify-content: space-between; }
-.dh-crm-figures dt { font-size: 13.5px; color: var(--n-sub); }
-.dh-crm-figures dd { margin: 8px 0 0; font: 700 clamp(36px, 5vw, 48px)/1 var(--n-serif); letter-spacing: -0.02em; }
-.dh-crm-analytics > section, .dh-crm-split > section { background: var(--n-card); border-radius: 24px; padding: 18px 20px; margin-bottom: 14px; }
-.dh-crm-analytics h3 { font-size: 19px; margin: 0 0 4px; }
-.dh-crm-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); column-gap: 14px; }
-.dh-crm-bars { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
-.dh-crm-bars li { display: grid; grid-template-columns: minmax(90px, 34%) 1fr 56px; gap: 10px; align-items: center; font-size: 13.5px; }
-.dh-crm-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dh-crm-bar-track { height: 12px; background: var(--n-soft); border-radius: 999px; overflow: hidden; }
-.dh-crm-bar { display: block; height: 100%; background: var(--n-blue); border-radius: 999px; min-width: 4px; }
-.dh-crm-bars b { text-align: right; }
-.dh-crm-bars small { display: block; font-weight: 500; color: var(--n-sub); font-size: 11.5px; }
-.dh-crm-weeks { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; height: 170px; align-items: end; }
-.dh-crm-weeks li { display: grid; grid-template-rows: auto 1fr; height: 100%; align-items: end; text-align: center; position: relative; padding-bottom: 20px; }
-.dh-crm-weeks b { font-size: 13px; align-self: end; }
-.dh-crm-col-bar { display: block; background: var(--n-t2); width: 100%; align-self: end; border-radius: 10px 10px 4px 4px; min-height: 4px; }
-.dh-crm-col-bar[data-now] { background: var(--n-blue); }
-.dh-crm-weeks small { position: absolute; bottom: 2px; left: 0; right: 0; font-size: 11px; color: var(--n-sub); white-space: nowrap; }
 /* The profile and post panels under the dashboard, and the Telegram line, in the same style. */
 .dh-crm ~ .dh-agent-panels { max-width: 1120px; }
 .dh-crm ~ .dh-agent-panels .dh-agent-panel { border: 0; border-radius: 24px; }
@@ -328,7 +296,6 @@
 .dh-crm .dh-agent-telegram { border-radius: 16px; background: var(--n-card); border-left: 4px solid var(--n-blue); }
 .dh-crm .dh-agent-list, .dh-crm .dh-agent-empty { background: var(--n-card); border-radius: 20px; }
 @media (max-width: 719px) {
-  .dh-crm-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dh-crm-today { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dh-crm-today [data-kind="alert"] { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
 }
@@ -345,10 +312,6 @@
   .dh-crm-tabs .dh-crm-dot { position: absolute; top: 6px; right: calc(50% - 16px); }
   body:has(.dh-crm-tabs) #dwellhunt-chat { bottom: 96px !important; }
   .dh-crm-board { grid-auto-columns: 82%; }
-  .dh-crm-terraces li { min-width: 66%; }
-  .dh-crm-terraces em { display: none; }
-  .dh-crm-weeks small { font-size: 10px; }
-  .dh-crm-bars li { grid-template-columns: 38% 1fr 48px; }
 }
 @media (prefers-reduced-motion: reduce) { .dh-crm *, .dh-crm { transition: none !important; } }
 /* Pipeline as a guide: numbered steps, the leads for each in order, then the stage overview and the full board folded away. */

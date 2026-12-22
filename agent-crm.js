@@ -1,7 +1,7 @@
-/* The agent dashboard's Pipeline and Analytics tabs. Both read the same leads as "Your leads" (AgentLeads.gs via
+/* The agent dashboard's Pipeline tab. It reads the same leads as "Your leads" (AgentLeads.gs via
  * agents/leads), and a move on the board sends the same step as the buttons on a lead (agents/leads/update), so the
  * backend still decides which steps are allowed. Nothing here is stored or sent anywhere else. */
-import { LEAD_STAGES, priorityLabel, todayColombo, sortLeads, leadBadge, scoreEdge } from './agent-leads.js?v=20261222-bk1';
+import { sortLeads, leadBadge, scoreEdge } from './agent-leads.js?v=20261222-an1';
 
 /** The board's columns, in order. A lead sits in the column of its current stage. */
 export const PIPELINE = [
@@ -19,48 +19,6 @@ export const MOVE_LABELS = { c: 'Contacted', v: 'Viewing done', m: 'Did not come
 export function pipelineColumns(leads) {
   return PIPELINE.map(([key, label, statuses]) => ({ key, label, leads: leads.filter(l => statuses.includes(l.status || 'new')) }));
 }
-
-// How far each stage is along the way. A lead now at "offer made" has also been contacted and has viewed.
-const REACHED = { new: 0, 'follow-up': 0, 'no answer': 1, contacted: 1, 'not interested': 1, 'viewing booked': 2, 'did not come': 2, 'viewing done': 3, 'offer made': 4, deal: 5 };
-export const FUNNEL = ['Enquiries', 'Contacted', 'Viewing confirmed', 'Viewing done', 'Offer made', 'Deal done'];
-
-const DAY = 864e5;
-const dayOf = v => { const t = Date.parse(v); return Number.isFinite(t) ? todayColombo(new Date(t)) : ''; };
-/** What a lead asked for, from the words the leads page shows ("Flat · 🎥 Video viewing"). */
-export const askedFor = about => /Video viewing/.test(about || '') ? 'Video viewing' : /Wants to view/.test(about || '') ? 'Visit' : 'Question';
-const listingOf = l => String(l.about || '').split(' · ')[0] || l.reference || 'Your profile';
-
-/** The numbers on the Analytics tab, for leads received in the last `days` days (0 = all). */
-export function analytics(leads, days = 0, now = Date.now()) {
-  const since = days ? todayColombo(new Date(now - (days - 1) * DAY)) : '';
-  const list = leads.filter(l => !since || dayOf(l.date) >= since);
-  const reached = FUNNEL.map((_, step) => list.filter(l => (REACHED[l.status || 'new'] ?? 0) >= step).length);
-  const count = (pick, order) => {
-    const m = new Map(); list.forEach(l => { const k = pick(l); m.set(k, (m.get(k) || 0) + 1); });
-    const rows = [...m].map(([label, n]) => ({ label, n }));
-    return order ? order.map(label => ({ label, n: m.get(label) || 0 })) : rows.sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
-  };
-  // Weeks run Monday to Sunday, Sri Lanka time; the last bar is this week.
-  const today = todayColombo(new Date(now)), weekday = (new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7;
-  const monday = Date.parse(today + 'T00:00:00Z') - weekday * DAY, weeks = days && days <= 30 ? 5 : 8;
-  const weekly = Array.from({ length: weeks }, (_, i) => {
-    const from = new Date(monday - (weeks - 1 - i) * 7 * DAY).toISOString().slice(0, 10), to = new Date(Date.parse(from + 'T00:00:00Z') + 6 * DAY).toISOString().slice(0, 10);
-    return { label: Number(from.slice(8)) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(from.slice(5, 7)) - 1],
-      n: leads.filter(l => { const d = dayOf(l.date); return d >= from && d <= to; }).length };
-  });
-  return {
-    total: list.length,
-    open: list.filter(l => !['deal', ...OUT].includes(l.status)).length,
-    waiting: list.filter(l => ['new', 'follow-up'].includes(l.status || 'new')).length,
-    funnel: FUNNEL.map((label, i) => ({ label, n: reached[i] })),
-    weekly,
-    listings: count(listingOf).slice(0, 6),
-    asked: count(l => askedFor(l.about), ['Visit', 'Video viewing', 'Question']),
-    priority: count(l => priorityLabel(l.priority || 'COLD'), ['HOT', 'WARM', 'Later']),
-    lost: count(l => LEAD_STAGES[l.status] || l.status, OUT.map(s => LEAD_STAGES[s])),
-  };
-}
-const share = (n, of) => of ? Math.round(n / of * 100) + '%' : '–';
 
 export function createAgentCrm(React, agentCall) {
   const h = React.createElement;
@@ -178,54 +136,5 @@ export function createAgentCrm(React, agentCall) {
       out.length > 0 && h('p', { className: 'dh-crm-out' }, `Left the pipeline: ${out.filter(l => l.status === 'not interested').length} not interested, ${out.filter(l => l.status === 'did not come').length} did not come.`));
   }
 
-
-  /** Stage steps that narrow as fewer leads get through; on the board each step jumps to its column. */
-  function Terraces({ rows, of, onPick, label }) {
-    const max = Math.max(1, ...rows.map(r => r.n));
-    return h('ol', { className: 'dh-crm-terraces', 'aria-label': label }, rows.map((r, i) => {
-      const body = [h('b', { key: 'n' }, r.n), h('span', { key: 'l' }, r.label), of ? h('em', { key: 's' }, share(r.n, of)) : null];
-      return h('li', { key: r.label, 'data-step': i + 1, style: { '--w': Math.max(34, r.n / max * 100) + '%' } },
-        onPick ? h('button', { type: 'button', onClick: () => onPick(i) }, body) : h('div', null, body));
-    }));
-  }
-
-  /** Horizontal bars, each labelled with its number; the hover text repeats it with the share. */
-  function Bars({ rows, of, label }) {
-    const max = Math.max(1, ...rows.map(r => r.n));
-    return h('ol', { className: 'dh-crm-bars', 'aria-label': label }, rows.map(r => h('li', { key: r.label, title: `${r.label}: ${r.n}${of ? ' (' + share(r.n, of) + ')' : ''}` },
-      h('span', { className: 'dh-crm-bar-label' }, r.label),
-      h('span', { className: 'dh-crm-bar-track' }, h('span', { className: 'dh-crm-bar', style: { width: (r.n / max * 100) + '%' } })),
-      h('b', null, r.n, of ? h('small', null, share(r.n, of)) : null))));
-  }
-  function Weeks({ rows }) {
-    const max = Math.max(1, ...rows.map(r => r.n));
-    return h('ol', { className: 'dh-crm-weeks', 'aria-label': 'Leads per week' }, rows.map((r, i) => h('li', { key: r.label, title: `Week of ${r.label}: ${r.n} ${r.n === 1 ? 'lead' : 'leads'}` },
-      h('b', null, r.n), h('span', { className: 'dh-crm-col-bar', style: { height: Math.max(2, r.n / max * 100) + '%' }, 'data-now': i === rows.length - 1 || undefined }), h('small', null, r.label))));
-  }
-
-  function Analytics({ store }) {
-    const { data } = store;
-    const [days, setDays] = React.useState(30);
-    if (data.loading) return h('p', { className: 'dh-agent-lead', role: 'status' }, 'Loading your numbers…');
-    if (data.message) return h('p', { role: 'alert', className: 'dh-agent-error' }, data.message);
-    const a = analytics(data.leads, days), ranges = [[30, 'Last 30 days'], [90, 'Last 90 days'], [0, 'All time']];
-    return h('section', { className: 'dh-crm-analytics', 'aria-label': 'Analytics' },
-      h('div', { className: 'dh-crm-range', role: 'group', 'aria-label': 'Period' }, ranges.map(([d, text]) => h('button', { key: d, type: 'button', 'aria-pressed': days === d, onClick: () => setDays(d) }, text))),
-      !a.total ? h('div', { className: 'dh-agent-empty' }, h('p', null, 'No enquiries in this period.'), h('p', null, 'Numbers show here when buyers ask about your listings.'))
-      : h(React.Fragment, null,
-        h('dl', { className: 'dh-crm-figures' },
-          [['Enquiries', a.total], ['Waiting for a reply', a.waiting], ['Viewings', a.funnel[2].n], ['Deals done', a.funnel[5].n]].map(([k, v]) =>
-            h('div', { key: k }, h('dt', null, k), h('dd', null, v)))),
-        h('section', null, h('h3', null, 'From enquiry to deal'), h('p', { className: 'dh-crm-note' }, 'How many leads got at least this far, going by each lead’s stage now.'),
-          h(Terraces, { rows: a.funnel, of: a.total, label: 'From enquiry to deal' })),
-        h('section', null, h('h3', null, 'Leads per week'), h('p', { className: 'dh-crm-note' }, 'Weeks start on Monday. The darker bar is this week.'), h(Weeks, { rows: a.weekly })),
-        h('div', { className: 'dh-crm-split' },
-          h('section', null, h('h3', null, 'Which listings get enquiries'), h(Bars, { rows: a.listings, label: 'Leads by listing' })),
-          h('section', null, h('h3', null, 'What buyers asked for'), h(Bars, { rows: a.asked, of: a.total, label: 'Leads by request' })),
-          h('section', null, h('h3', null, 'Lead score'), h(Bars, { rows: a.priority, of: a.total, label: 'Leads by score' })),
-          h('section', null, h('h3', null, 'Left the pipeline'), h(Bars, { rows: a.lost, label: 'Leads lost' }))),
-        data.leads.length >= 200 && h('p', { className: 'dh-crm-note' }, 'Counted from your latest 200 leads.')));
-  }
-
-  return { Pipeline, Analytics };
+  return { Pipeline };
 }

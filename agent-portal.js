@@ -2,9 +2,10 @@
  * sign-in and the agent dashboard. Agents send listings through the owner form (owner-listing.js) with their session,
  * so every listing joins the same DwellHunt review. The backend is the Worker's /api/dwellhunt/agents/* routes. */
 import { passwordKey, passwordProblem, repeatProblem } from './password-strength.js?v=20261221-pw2';
-import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261222-bk1';
-import { createAgentCrm } from './agent-crm.js?v=20261222-bk1';
-import { createAgentTimes } from './agent-times.js?v=20261222-bk1';
+import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261222-an1';
+import { createAgentCrm } from './agent-crm.js?v=20261222-an1';
+import { createAgentAnalytics } from './agent-analytics.js?v=20261222-an1';
+import { createAgentTimes } from './agent-times.js?v=20261222-an1';
 import { hasAgency, agencyText } from './agent-profiles.js?v=20261221-fb1';
 import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
@@ -582,7 +583,8 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
 
   const LeadInbox = createLeadInbox(React, agentCall);
   const useLeads = createLeadStore(React, agentCall);
-  const { Pipeline, Analytics } = createAgentCrm(React, agentCall);
+  const { Pipeline } = createAgentCrm(React, agentCall);
+  const Analytics = createAgentAnalytics(React);
   const AgentTimes = createAgentTimes(React, agentCall);
 
   function Dashboard({ session, onCreate, onSignedOut, onChangePassword }) {
@@ -643,7 +645,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
             h('div', { key: k, 'data-kind': kind }, h('span', null, k), h('b', null, n)))),
         !pending && tab === 'leads' && h(LeadInbox, { session, store, focus }),
         !pending && tab === 'pipeline' && h(Pipeline, { session, store, onOpen: id => setTab('leads', id) }),
-        !pending && tab === 'analytics' && h(Analytics, { store }),
+        !pending && tab === 'analytics' && h(Analytics, { store, listings: data.listings, onGo: go => go.lead ? setTab('leads', go.lead) : setTab(go.tab) }),
         !pending && tab === 'times' && h(AgentTimes, { session }),
         !pending && tab === 'account' && !data.loading && h('div', { className: 'dh-crm-account' },
           h('button', { type: 'button', className: secondary, onClick: changePassword }, data.passwordSet ? 'Change password' : 'Create password'),
