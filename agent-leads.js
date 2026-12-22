@@ -92,6 +92,8 @@ export function waitedFor(lead, today = todayColombo()) {
   const n = Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(day + 'T00:00:00Z')) / 864e5);
   return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : n + ' days ago';
 }
+/** visit, video or question: how the buyer wants to see the home. */
+export const leadType = lead => /Video viewing/.test(lead.about || '') ? 'video' : /Wants to view/.test(lead.about || '') ? 'visit' : 'question';
 export const whatsappLink = (phone, text) => {
   const digits = String(phone || '').replace(/\D/g, '').replace(/^0(?=\d{9}$)/, '94');
   return digits.length >= 9 ? 'https://wa.me/' + digits + (text ? '?text=' + encodeURIComponent(text) : '') : '';
@@ -230,6 +232,8 @@ export function createLeadInbox(React, agentCall) {
 
   /** store = shared leads from the dashboard; without one, the inbox loads its own. focus = a lead to show first. */
   const LIST_STEP = 30;
+  // The lead's type, shown after the listing name (Apps Script AgentLeads.gs DH_AGENT_LEAD_VIEWING). One score, one order; this only narrows the list.
+  const LEAD_TYPES = { any: 'All types', visit: 'Visits', video: 'Video calls', question: 'Questions' };
   const STEP_WORDS = { today: 'Viewing today', reply: 'New buyer', result: 'Say how the viewing went', due: 'Follow-up due', offer: 'Ask about an offer' };
   const NavArrow = ({ back }) => h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
     h('path', { d: back ? 'M19 12H5' : 'M5 12h14' }), h('path', { d: back ? 'm12 19-7-7 7-7' : 'm12 5 7 7-7 7' }));
@@ -272,14 +276,14 @@ export function createLeadInbox(React, agentCall) {
   return function LeadInbox({ session, store, focus }) {
     const own = useLeads(store ? { session: '' } : session);
     const { data, reload } = store || own;
-    const [filter, setFilter] = React.useState('open');
+    const [filter, setFilter] = React.useState('open'), [kind, setKind] = React.useState('any');
     const [mode, setMode] = React.useState('next');
     // Sorted once per load; each filter keeps that order.
     const sorted = React.useMemo(() => sortLeads(data.leads), [data.leads]);
     // Cards are added 30 at a time: a full card for each of hundreds of leads made the list slow to open.
     const [limit, setLimit] = React.useState(LIST_STEP);
-    React.useEffect(() => { setLimit(LIST_STEP); }, [filter, mode]);
-    React.useEffect(() => { if (focus) { setFilter('all'); setMode('all'); } }, [focus]);
+    React.useEffect(() => { setLimit(LIST_STEP); }, [filter, kind, mode]);
+    React.useEffect(() => { if (focus) { setFilter('all'); setKind('any'); setMode('all'); } }, [focus]);
     if (mode === 'next' && !data.loading && !data.message && data.leads.length) {
       return h('section', { className: 'dh-lead-inbox', 'aria-label': 'Your leads' },
         h(ReplyNext, { session, data, reload, onAll: () => setMode('all') }),
@@ -288,7 +292,7 @@ export function createLeadInbox(React, agentCall) {
     const groups = {
       open: ['Open', l => !CLOSED.includes(l.status)], reply: ['Need reply', needsReply], due: ['Follow-up due', l => isDue(l)],
       won: ['Deals', l => l.status === 'deal'], all: ['All', () => true] };
-    const shown = sorted.filter(groups[filter][1]);
+    const inGroup = sorted.filter(groups[filter][1]), shown = kind === 'any' ? inGroup : inGroup.filter(l => leadType(l) === kind);
     const upTo = Math.max(limit, focus ? shown.findIndex(l => l.id === focus) + 1 : 0), visible = shown.slice(0, upTo);
     return h('section', { className: 'dh-lead-inbox', 'aria-label': 'Your leads' },
       h('div', { className: 'dh-next-head' }, h('h2', { className: 'dh-agent-h2' }, 'All your leads'),
@@ -299,6 +303,9 @@ export function createLeadInbox(React, agentCall) {
         : h(React.Fragment, null,
             h('div', { className: 'dh-lead-filters' }, Object.entries(groups).map(([key, [label, test]]) =>
               h('button', { key, type: 'button', 'aria-pressed': filter === key, onClick: () => setFilter(key) }, `${label} (${data.leads.filter(test).length})`))),
+            h('div', { className: 'dh-lead-filters dh-lead-types', role: 'group', 'aria-label': 'Type of enquiry' }, Object.entries(LEAD_TYPES).map(([key, label]) =>
+              h('button', { key, type: 'button', 'aria-pressed': kind === key, onClick: () => setKind(key) },
+                `${label} (${key === 'any' ? inGroup.length : inGroup.filter(l => leadType(l) === key).length})`))),
             shown.length ? h('ul', { className: 'dh-lead-list' }, visible.map((lead, n) => h(React.Fragment, { key: lead.id },
               isOld(lead) && !(n > 0 && isOld(visible[n - 1])) && h('li', { className: 'dh-lead-divider' }, 'Older than 2 weeks, still not answered'),
               h(LeadCard, { session, lead, focused: focus === lead.id, onChanged: () => reload(false) }))))

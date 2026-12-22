@@ -1,7 +1,7 @@
 /* The agent dashboard's Pipeline and Analytics tabs. Both read the same leads as "Your leads" (AgentLeads.gs via
  * agents/leads), and a move on the board sends the same step as the buttons on a lead (agents/leads/update), so the
  * backend still decides which steps are allowed. Nothing here is stored or sent anywhere else. */
-import { LEAD_STAGES, priorityLabel, todayColombo, sortLeads, leadBadge, scoreEdge } from './agent-leads.js?v=20261221-cr2';
+import { LEAD_STAGES, priorityLabel, todayColombo, sortLeads, leadBadge, scoreEdge } from './agent-leads.js?v=20261222-tf1';
 
 /** The board's columns, in order. A lead sits in the column of its current stage. */
 export const PIPELINE = [
