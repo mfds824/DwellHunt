@@ -143,7 +143,7 @@ export function createAgentTimes(React, agentCall) {
       title(...STEP[view]),
       view === 'days' ? h(Days, { T, set }) : view === 'kinds' ? h(Kinds, { T, set }) : h(Busy, { T, W, set, booked }),
       error,
-      h('div', { className: 'dh-at-foot' }, btn(at ? 'Back' : 'Cancel', at ? () => setView(STEPS[at - 1]) : leave, { disabled: busy }),
+      h('div', { className: 'dh-at-foot' }, btn('Back', at ? () => setView(STEPS[at - 1]) : leave, { disabled: busy }),
         last ? main(busy ? 'Saving…' : 'Save and show to buyers', () => save({ ...T, share: true }), { disabled: busy }) : main('Next', () => setView(STEPS[at + 1]), { disabled: !T.hours.some(x => x.on) })));
   }
 
