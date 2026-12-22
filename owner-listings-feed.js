@@ -3,7 +3,7 @@
 import { isChecked, VERIFIED_MEANING } from './verified-badge.js?v=20261126-sp3';
 import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261221-fb1';
 import { placeLine } from './place-line.js?v=20261218-n1';
-import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261222-ap1";
+import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261222-wa1";
 import { experiments, whenSeen } from './experiments.js?v=20261221-ex1';
 import { createPhoneField, phoneWithCode } from "./phone-field.js?v=20261218-p1";
 const DWELLHUNT_PHONE = '94770153678';
@@ -293,8 +293,6 @@ export function createOwnerFeed(React) {
       return () => { live = false; };
     }, [l.agentId, owner]);
     const personName = (person && person.name) || agency, first = String(personName).split(/\s+/)[0];
-    const chat = person && person.whatsapp
-      ? `https://wa.me/${person.whatsapp}?text=${encodeURIComponent(`Hello ${first}, I sent an enquiry on DwellHunt about "${l.title}" (ref ${l.reference}).`)}` : '';
     const agentCard = !owner && person && h('div', { className: 'dh-agent-card-mini' },
       h('span', { className: 'dh-agent-card-photo', 'aria-hidden': 'true' }, /^https:\/\/res\.cloudinary\.com\//.test(person.logo || '') ? h('img', { src: person.logo, alt: '' }) : initials(personName)),
       h('span', null, h('strong', null, personName), h('small', null, (person.agency || agency) && (person.agency || agency) !== personName ? `Agent at ${person.agency || agency}` : 'Independent agent'),
@@ -346,8 +344,7 @@ export function createOwnerFeed(React) {
           : 'DwellHunt will check your enquiry and ask the owner if it’s still available, then contact you. We’ve emailed you a confirmation.'
         : slot ? `You asked for ${when(slot)}. It is not booked yet: ${personName} will contact you to confirm. We’ve emailed you a confirmation.`
         : byVideo ? `${personName} will contact you to agree a time for the video call. We’ve emailed you a confirmation.`
-          : `${personName} will contact you soon. We’ve emailed you a confirmation.`),
-      chat && h('a', { className: 'dh-button dh-wa-button', href: chat, target: '_blank', rel: 'noopener noreferrer' }, `WhatsApp ${first}`));
+          : `${personName} will contact you soon. We’ve emailed you a confirmation.`));
     return h('form', { className: 'dh-ol-enquiry', onSubmit: submit, noValidate: true, 'aria-labelledby': 'dh-ol-enquiry-title' },
       hasTimes && h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: () => setMode('pick') }, suggesting ? '← Back to the free times' : '← Book a video viewing instead'),
       agentCard,
