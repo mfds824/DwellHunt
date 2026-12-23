@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 import worker, { WHATSAPP_PATH, whatsappEvents } from '../cloudflare/worker';
 
 const read = (f: string) => readFileSync(new URL('../apps-script/' + f, import.meta.url), 'utf8');
-const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs', 'WhatsApp.gs'].map(read).join('\n');
+const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs', 'AgentViewings.gs', 'WhatsApp.gs'].map(read).join('\n');
 const ADMIN = '8394706632', BUYER = '94771112233', PHONE_ID = '1483747728149338';
 
 function fakeSheet() {

@@ -219,6 +219,23 @@ test('an agent profile is public without contact details, and text is cleaned', 
   assert.throws(() => h.c.dhAgentPublic_({ id: 'AG-2611-0099' }), /NOT_FOUND/);
 });
 
+test('WhatsApp and Call numbers are public only when the agent switches them on; calls may use a different number', () => {
+  const h = approvedAgent();
+  const { session } = signIn(h);
+  h.c.dhAgentProfileSave_({ session, bio: 'x', areas: [], showWhatsApp: false, callPhone: '0112345678' });
+  let pub = h.c.dhAgentPublic_({ id: 'AG-2611-0001' }).agent;
+  assert.equal(pub.whatsapp, undefined); assert.equal(pub.phone, undefined);
+  assert.equal(h.c.dhProfileOf_('AG-2611-0001').callPhone, '', 'no call number is kept while the switch is off');
+  h.c.dhAgentProfileSave_({ session, bio: 'x', areas: [], showWhatsApp: true });
+  pub = h.c.dhAgentPublic_({ id: 'AG-2611-0001' }).agent;
+  assert.match(pub.whatsapp, /771234567$/); assert.equal(pub.phone, pub.whatsapp, 'calls go to the same number by default');
+  h.c.dhAgentProfileSave_({ session, bio: 'x', areas: [], showWhatsApp: true, callPhone: '011 234 5678' });
+  pub = h.c.dhAgentPublic_({ id: 'AG-2611-0001' }).agent;
+  assert.equal(pub.phone, '94112345678'); assert.match(pub.whatsapp, /771234567$/);
+  assert.throws(() => h.c.dhAgentProfileSave_({ session, bio: 'x', areas: [], showWhatsApp: true, callPhone: '12' }), /INVALID_REQUEST/);
+  assert.equal(h.c.dhAgentsPublic_().agents[0].phone, undefined, 'the directory never carries numbers');
+});
+
 test('video viewings and languages come only from the agent, and "Registered agency" only from the DwellHunt agencies list', () => {
   const h = approvedAgent();
   const { session } = signIn(h);
@@ -300,7 +317,7 @@ test('an old five-column profiles sheet gets the two new headings and keeps its 
   };
   const old = ['Agent ID', 'Bio', 'Areas', 'Logo URL', 'Updated At'];
   const done = run(old);
-  assert.deepEqual([...done.rows[0]], [...old, 'Video Viewings', 'Languages']);
+  assert.deepEqual([...done.rows[0]], [...old, 'Video Viewings', 'Languages', 'Show WhatsApp', 'Call Phone']);
   assert.equal(done.profile.bio, 'Old bio'); assert.equal(done.profile.videoViewings, false);
   assert.throws(() => run([...old, 'Something else']), /SCHEMA_/);
 });
@@ -377,4 +394,52 @@ test('property posts need one of the agent\'s own live listings and show its det
   assert.equal(p.listing.title, 'Modern Villa for Sale in Colombo 07'); assert.match(p.listing.photo, /cloudinary/);
   assert.ok(!JSON.stringify(p).includes('Private Road'), 'no private address in a post');
   assert.equal(posts.find((x: any) => x.topic === 'tip').listing, undefined);
+});
+
+test('Edit my listings: own live listing only; price, words, under offer, renew with three ticks, rented / sold, and a history', () => {
+  const h = approvedAgent();
+  const { session } = signIn(h);
+  const inReview = h.c.dhAgentListing_({ ...listing(session), draftId: 'r1' }).reference;
+  assert.throws(() => h.c.dhAgentListingEdit_({ session, reference: inReview, op: 'offer', value: true }), /LISTING_NOT_EDITABLE/, 'not while in review');
+  const approve = buttonsOf(h.telegram.filter(m => m.data && /NEW AGENT LISTING/.test(m.data.text || '')).at(-1))[0][1];
+  h.c.agentAction({ callback_query: ownerCallback(approve) });
+  const ref = inReview, pub = () => h.c.dhOwnerListingsPublic_().listings.find((l: any) => l.reference === ref);
+  const mine = () => h.c.dhAgentMe_({ session }).listings.find((l: any) => l.reference === ref);
+  assert.equal(mine().editable, true); assert.equal(mine().verified, true); assert.equal(mine().canRenew, false, 'a month left');
+  assert.throws(() => h.c.dhAgentListingEdit_({ session, reference: 'OL-2611-0099', op: 'offer', value: true }), /NOT_FOUND/);
+
+  // Price up by more than 30% on a Verified property: saved, still live, and the team is asked to look again.
+  const sent = h.telegram.length;
+  h.c.dhAgentListingEdit_({ session, reference: ref, op: 'details', price: 400000000, description: 'Bright villa near the park. Call 0771234567 or kamal@agency.example.test today.' });
+  assert.equal(pub().price, 400000000);
+  assert.match(pub().description, /Call \[private detail omitted\] or \[private detail omitted\] today/);
+  assert.match(h.telegram.slice(sent).map(m => m.data.text).join('\n'), /PRICE UP 60%[\s\S]*250,000,000 → LKR 400,000,000/);
+  const before = h.telegram.length;
+  h.c.dhAgentListingEdit_({ session, reference: ref, op: 'details', price: 380000000 });
+  assert.equal(h.telegram.length, before, 'a price drop needs no check');
+  assert.throws(() => h.c.dhAgentListingEdit_({ session, reference: ref, op: 'details', description: 'Too short' }), /INVALID_REQUEST/);
+  assert.throws(() => h.c.dhAgentListingEdit_({ session, reference: ref, op: 'details', price: -5 }), /INVALID_REQUEST/);
+  assert.deepEqual([...h.c.dhAgentListingEdit_({ session, reference: ref, op: 'details', title: 'A castle', category: 'land' }).changed], [], 'locked fields are ignored');
+  assert.equal(pub().title, 'Modern Villa for Sale in Colombo 07'); assert.equal(pub().category, 'villa', 'locked fields never change');
+
+  h.c.dhAgentListingEdit_({ session, reference: ref, op: 'offer', value: true });
+  assert.equal(pub().underOffer, true); assert.equal(mine().underOffer, true);
+  h.c.dhAgentListingEdit_({ session, reference: ref, op: 'offer', value: false });
+  assert.equal(pub().underOffer, undefined);
+
+  assert.throws(() => h.c.dhAgentListingEdit_({ session, reference: ref, op: 'renew', confirm: { available: true, price: true } }), /INVALID_REQUEST/, 'all three ticks');
+  assert.throws(() => h.c.dhAgentListingEdit_({ session, reference: ref, op: 'renew', confirm: { available: true, price: true, photos: true } }), /RENEW_NOT_YET/);
+  const rows = h.sheets.DwellHunt_Owner_Listings.rows, oc = (n: string) => h.c.DH_OWNER_COLUMNS.indexOf(n), row = rows.find((r: any[]) => r[oc('Reference')] === ref);
+  row[oc('Expires At')] = new Date(Date.now() + 3 * 86400000).toISOString();
+  assert.equal(mine().canRenew, true);
+  h.c.dhAgentListingEdit_({ session, reference: ref, op: 'renew', confirm: { available: true, price: true, photos: true } });
+  assert.ok(Date.parse(row[oc('Expires At')]) > Date.now() + 28 * 86400000, 'one more month');
+
+  const history = mine().history.map((c: any) => c.field);
+  assert.deepEqual([...history], ['Renewed', 'Under offer', 'Under offer', 'Price', 'Description'], 'newest first, at most 5');
+  h.c.dhAgentListingEdit_({ session, reference: ref, op: 'sold' });
+  assert.equal(pub(), undefined, 'off the site');
+  assert.equal(mine().status, 'withdrawn'); assert.equal(mine().editable, false);
+  assert.match(row[oc('Notes')], /withdrawn \(by the agent on the dashboard\)/);
+  assert.throws(() => h.c.dhAgentListingEdit_({ session, reference: ref, op: 'offer', value: true }), /LISTING_NOT_EDITABLE/);
 });

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const dir = mkdtempSync(join(tmpdir(), 'dh-profile-'));
-for (const name of ['agent-profiles', 'verified-badge'])
+for (const name of ['agent-profiles', 'verified-badge', 'place-line'])
   writeFileSync(join(dir, name + '.mjs'), readFileSync(new URL(`../.wrangler/site-agents/${name}.js`, import.meta.url), 'utf8')
     .replace(/from '\.\/([\w-]+)\.js\?v=[\w-]+'/g, "from './$1.mjs'"));
 

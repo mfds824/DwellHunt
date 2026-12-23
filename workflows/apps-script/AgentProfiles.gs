@@ -4,7 +4,7 @@
  * and the stories strip; agent email and phone are never public, and "Contact" goes through the DwellHunt lead form.
  * Gateway actions: agent_profile_save, agent_post, agent_post_delete (session), agents_public, agent_public (read-only). */
 var DH_PROFILE_SHEET = 'DwellHunt_Agent_Profiles';
-var DH_PROFILE_COLUMNS = ['Agent ID', 'Bio', 'Areas', 'Logo URL', 'Updated At', 'Video Viewings', 'Languages'];
+var DH_PROFILE_COLUMNS = ['Agent ID', 'Bio', 'Areas', 'Logo URL', 'Updated At', 'Video Viewings', 'Languages', 'Show WhatsApp', 'Call Phone'];
 var DH_PROFILE_OLD_COLUMNS = 5;
 /** Languages an agent can tick on the profile form; anything else is dropped. */
 var DH_AGENT_LANGUAGES = ['English', 'Sinhala', 'Tamil', 'Hindi', 'Mandarin', 'Arabic', 'Russian', 'German', 'French', 'Japanese'];
@@ -25,9 +25,10 @@ function dhProfileSheet_() {
     if (String(e && e.message) !== 'SCHEMA_' + DH_PROFILE_SHEET) throw e;
     const s = SpreadsheetApp.openById(cfg('SPREADSHEET_ID')).getSheetByName(DH_PROFILE_SHEET);
     const head = s.getRange(1, 1, 1, DH_PROFILE_COLUMNS.length).getDisplayValues()[0];
-    const oldOk = DH_PROFILE_COLUMNS.slice(0, DH_PROFILE_OLD_COLUMNS).every((c, k) => head[k] === c);
-    if (!oldOk || !head.slice(DH_PROFILE_OLD_COLUMNS).every(v => v === '')) throw e;
-    s.getRange(1, DH_PROFILE_OLD_COLUMNS + 1, 1, DH_PROFILE_COLUMNS.length - DH_PROFILE_OLD_COLUMNS).setValues([DH_PROFILE_COLUMNS.slice(DH_PROFILE_OLD_COLUMNS)]);
+    // Any earlier layout (5, 7 or 8 columns): its headings match and everything after them is still empty.
+    const had = [8, 7, DH_PROFILE_OLD_COLUMNS].find(n => DH_PROFILE_COLUMNS.slice(0, n).every((c, k) => head[k] === c) && head.slice(n).every(v => v === ''));
+    if (!had) throw e;
+    s.getRange(1, had + 1, 1, DH_PROFILE_COLUMNS.length - had).setValues([DH_PROFILE_COLUMNS.slice(had)]);
     return sheet(DH_PROFILE_SHEET, DH_PROFILE_COLUMNS);
   }
 }
@@ -48,12 +49,21 @@ function dhPublicText_(value, max) {
     .replace(/[<>]/g, '').replace(/\b(https?:\/\/|www\.)\S+/gi, '').replace(/[ \t]+/g, ' ').trim();
 }
 function dhProfileOf_(agentId) {
-  const r = dhAgentRows_(dhProfileSheet_(), DH_PROFILE_COLUMNS).find(x => x[0] === agentId);
+  return dhProfileFrom_(dhAgentRows_(dhProfileSheet_(), DH_PROFILE_COLUMNS).find(x => x[0] === agentId));
+}
+function dhProfileFrom_(r) {
   return r ? { bio: r[1], areas: r[2] ? r[2].split('|').filter(Boolean) : [], logo: dhOwnerSafeUrl_(r[3]) ? r[3] : '',
-    videoViewings: String(r[5]) === 'yes', languages: r[6] ? String(r[6]).split('|').filter(x => DH_AGENT_LANGUAGES.indexOf(x) >= 0) : [] }
-    : { bio: '', areas: [], logo: '', videoViewings: false, languages: [] };
+    videoViewings: String(r[5]) === 'yes', languages: r[6] ? String(r[6]).split('|').filter(x => DH_AGENT_LANGUAGES.indexOf(x) >= 0) : [],
+    showWhatsApp: String(r[7]) === 'yes', callPhone: String(r[8] || '').replace(/\D/g, '') }
+    : { bio: '', areas: [], logo: '', videoViewings: false, languages: [], showWhatsApp: false, callPhone: '' };
 }
 
+/** A new agent's empty profile with Call and WhatsApp on, as agreed on the application form. Public only after approval. */
+function dhAgentProfileStart_(agentId) {
+  const s = dhProfileSheet_();
+  if (dhAgentRows_(s, DH_PROFILE_COLUMNS).some(r => r[0] === agentId)) return;
+  s.appendRow([agentId, '', '', '', now(), 'no', '', 'yes', ''].map(safeCell));
+}
 function dhAgentProfileSave_(p) {
   // A waiting applicant may prepare a profile; the public pages list approved agents only.
   const agent = dhAgentSession_(p.session, true).agent;
@@ -64,7 +74,11 @@ function dhAgentProfileSave_(p) {
   const s = dhProfileSheet_(), rows = dhAgentRows_(s, DH_PROFILE_COLUMNS), i = rows.findIndex(r => r[0] === agent.id);
   const video = p.videoViewings === true ? 'yes' : 'no';
   const languages = DH_AGENT_LANGUAGES.filter(x => Array.isArray(p.languages) && p.languages.indexOf(x) >= 0);
-  const values = [agent.id, bio, areas.join('|'), logo, now(), video, languages.join('|')].map(safeCell);
+  // Buyers can WhatsApp the application number; calls go to the same number unless the agent gives another one.
+  let call = p.showWhatsApp === true ? String(p.callPhone || '').replace(/\D/g, '') : '';
+  if (/^0\d{9}$/.test(call)) call = '94' + call.slice(1);
+  if (call && !/^\d{9,15}$/.test(call)) fail('INVALID_REQUEST', 422, ['callPhone']);
+  const values = [agent.id, bio, areas.join('|'), logo, now(), video, languages.join('|'), p.showWhatsApp === true ? 'yes' : 'no', call ? '+' + call : ''].map(safeCell);
   if (i < 0) s.appendRow(values); else s.getRange(i + 2, 1, 1, values.length).setValues([values]);
   return { httpStatus: 200, status: 'saved' };
 }
@@ -164,7 +178,7 @@ function dhPublicPosts_(agentId) {
 }
 function dhPublicAgent_(r, profile, registered) {
   const c = dhAgentCol_;
-  return { id: r[c('Agent ID')], name: r[c('Name')], agency: r[c('Agency')], bio: profile.bio, areas: profile.areas, logo: profile.logo, verified: true,
+  return { id: r[c('Agent ID')], name: r[c('Name')], agency: dhAgencyOrName_(r[c('Agency')], r[c('Name')]), bio: profile.bio, areas: profile.areas, logo: profile.logo, verified: true,
     videoViewings: profile.videoViewings === true, languages: profile.languages || [],
     registeredAgency: (registered || []).indexOf(dhAgencyKey_(r[c('Agency')])) >= 0 };
 }
@@ -173,7 +187,7 @@ function dhAgentsPublic_() {
   const agents = dhAgentRows_(dhAgentSheet_(), DH_AGENT_COLUMNS).filter(r => r[dhAgentCol_('Status')] === 'approved');
   const ids = agents.map(r => r[dhAgentCol_('Agent ID')]);
   const posts = dhPublicPosts_('').filter(x => ids.indexOf(x.agentId) >= 0);
-  const live = dhOwnerListingsPublic_().listings;
+  const live = dhOwnerListingsPublic_(true).listings;
   const registered = dhRegisteredAgencies_();
   return { httpStatus: 200, agents: agents.map(r => {
     const a = dhPublicAgent_(r, dhProfileOf_(r[dhAgentCol_('Agent ID')]), registered);
@@ -187,10 +201,12 @@ function dhAgentPublic_(p) {
   const id = clean(p.id, 20);
   const r = dhAgentRows_(dhAgentSheet_(), DH_AGENT_COLUMNS).find(x => x[dhAgentCol_('Agent ID')] === id && x[dhAgentCol_('Status')] === 'approved');
   if (!r) fail('NOT_FOUND', 404);
-  const a = dhPublicAgent_(r, dhProfileOf_(id), dhRegisteredAgencies_()), posts = dhPublicPosts_(id);
+  const profile = dhProfileOf_(id), a = dhPublicAgent_(r, profile, dhRegisteredAgencies_()), posts = dhPublicPosts_(id);
+  // The agent's number is public only if they switched it on, and only on their own profile request (not the directory).
+  if (profile.showWhatsApp) { a.whatsapp = String(r[dhAgentCol_('Phone')]).replace(/\D/g, ''); a.phone = profile.callPhone || a.whatsapp; }
   a.stories = posts.filter(x => x.kind === 'story').slice(0, 10);
   a.posts = posts.filter(x => x.kind === 'post').slice(0, 30);
-  a.listings = dhOwnerListingsPublic_().listings.filter(l => l.agentId === id);
+  a.listings = dhOwnerListingsPublic_(true).listings.filter(l => l.agentId === id);
   return { httpStatus: 200, agent: a };
 }
 /** The signed-in agent's own profile and posts, for the dashboard. */

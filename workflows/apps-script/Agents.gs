@@ -21,9 +21,16 @@ function dhAgentRows_(s, cols) {
   return s.getLastRow() > 1 ? s.getRange(2, 1, s.getLastRow() - 1, cols.length).getDisplayValues().map(r => r.map(v => String(v).replace(/^'/, ''))) : [];
 }
 function dhAgentEmailOk_(email) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email); }
+/** An agent without an agency is stored, and shown, under their own name. Covers the form's "I work independently" option and
+ * agents who typed "No" or "None" because the form used to insist on an agency. */
+function dhAgencyOrName_(agency, name) {
+  const word = String(agency || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+  return !/[\p{L}\p{N}]/u.test(String(agency || '')) || /^(no|non|none|nil|na|n a|no agency|no company|not applicable|independent|independent agent|individual|self|self employed|freelance|freelancer)$/.test(word) ? name : agency;
+}
+function dhAgencyText_(agent) { return agent.agency === agent.name ? 'Independent agent' : agent.agency; }
 function dhAgentProfile_(r) {
   const c = dhAgentCol_;
-  return { id: r[c('Agent ID')], name: r[c('Name')], agency: r[c('Agency')], email: r[c('Email')], phone: r[c('Phone')], status: r[c('Status')] };
+  return { id: r[c('Agent ID')], name: r[c('Name')], agency: dhAgencyOrName_(r[c('Agency')], r[c('Name')]), email: r[c('Email')], phone: r[c('Phone')], status: r[c('Status')] };
 }
 function dhAgentFind_(field, value) {
   const s = dhAgentSheet_(), rows = dhAgentRows_(s, DH_AGENT_COLUMNS), i = rows.findIndex(r => r[dhAgentCol_(field)].toLowerCase() === String(value).toLowerCase());
@@ -44,6 +51,7 @@ function dhAgentSite_() { return cfg('WEBSITE_URL').replace(/\/$/, ''); }
 function dhAgentSignup_(p) {
   const a = { name: clean(p.name, 120), agency: clean(p.agency, 120), email: clean(p.email, 254).toLowerCase(),
     phone: clean(p.phone, 20).replace(/[\s()-]/g, ''), registration: clean(p.registrationNo, 40) };
+  a.agency = dhAgencyOrName_(a.agency, a.name);
   const invalid = [];
   if (a.name.length < 2) invalid.push('name');
   if (a.agency.length < 2) invalid.push('agency');
@@ -64,9 +72,11 @@ function dhAgentSignup_(p) {
   s.appendRow(DH_AGENT_COLUMNS.map(k => safeCell(record[k])));
   const row = s.getLastRow();
   const mark = (column, value) => { try { s.getRange(row, col(column) + 1).setValue(value); } catch (e) { log(id, 'AGENT_MARK_FAILED'); } };
+  // The application form says the number is shown to buyers; older copies of the form do not send this, so their number stays off.
+  if (p.showPhone === true) { try { dhAgentProfileStart_(id); } catch (e) { log(id, 'AGENT_PROFILE_START_FAILED'); } }
   mark('Telegram Sent', dhAgentReviewAlert_(id, key, a));
   mark('Email Sent', dhAgentMail_(id, a.email, 'We received your DwellHunt agent application',
-    'Hi ' + a.name + ',\n\nThank you for applying to list properties on DwellHunt as an agent with ' + a.agency + '. Your agent ID is ' + id + '.\n\n' +
+    'Hi ' + a.name + ',\n\nThank you for applying to list properties on DwellHunt as an ' + (a.agency === a.name ? 'independent agent' : 'agent with ' + a.agency) + '. Your agent ID is ' + id + '.\n\n' +
     'Our team will check your details, usually within 1 working day, and may call or WhatsApp you on ' + a.phone + '. We will email you as soon as your account is approved.\n\nWhile you wait, you can sign in and set up your profile. Nothing is shown publicly until you are approved:\n' + dhAgentSite_() + '/#agents=signin\n\nDwellHunt'));
   return { httpStatus: 200, status: 'pending', duplicate: false };
 }
@@ -82,9 +92,9 @@ function dhAgentReviewAlert_(id, key, a) {
   if (dhTelegramDisabled_()) { log(id, 'DEV_AGENT_TELEGRAM_SKIPPED'); return 'skipped'; }
   try {
     const h = dhLeadHtml_;
-    const lines = ['🧑‍💼 <b>NEW AGENT APPLICATION</b> · ' + h(id), '', '<b>' + h(a.name) + '</b> · ' + h(a.agency),
+    const lines = ['🧑‍💼 <b>NEW AGENT APPLICATION</b> · ' + h(id), '', '<b>' + h(a.name) + '</b> · ' + h(dhAgencyText_(a)),
       '📱 ' + h(a.phone) + dhLeadWhatsApp_(a.phone), '✉️ ' + h(a.email), '🪪 Registration: ' + h(a.registration || 'not given'), '',
-      '👉 Before approving, check the agency and call or WhatsApp the agent. Approved agents can sign in and send listings for your review.'];
+      '👉 Before approving, ' + (a.agency === a.name ? 'ask for one proof of their work as an agent' : 'check the agency') + ' and call or WhatsApp the agent. Approved agents can sign in and send listings for your review.'];
     tg('sendMessage', { chat_id: dhLeadChat_(), text: lines.join('\n'), parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: dhAgentButtons_(id, key, 'pending') });
     return now();
   } catch (e) { log(id, 'AGENT_TELEGRAM_FAILED'); return 'failed'; }
@@ -257,12 +267,13 @@ function dhAgentRevokeSessions_(id) {
 
 /** The signed-in agent's profile and listings (newest first). */
 function dhAgentMe_(p) {
-  const agent = dhAgentSession_(p.session, true).agent, oc = dhOwnerCol_;
+  const agent = dhAgentSession_(p.session, true).agent, oc = dhOwnerCol_, changes = dhListingChanges_(agent.id);
   const listings = dhOwnerRows_(dhOwnerSheet_()).filter(r => r[oc('Agent ID')] === agent.id).reverse().slice(0, 100).map(r => ({
     reference: r[oc('Reference')], title: r[oc('Title')], status: r[oc('Status')], purpose: r[oc('Purpose')], category: r[oc('Category')],
     price: r[oc('Price')], currency: r[oc('Currency')], pricePeriod: r[oc('Price Period')], city: r[oc('City')], sentAt: r[oc('Date')],
     publishedAt: r[oc('Published At')], expiresAt: r[oc('Expires At')],
-    check: r[oc('Status')] !== 'published' ? '' : !r[oc('Self Published')] ? 'checked' : r[oc('Self Published')] === 'check requested' ? 'requested' : 'not checked' }));
+    check: r[oc('Status')] !== 'published' ? '' : !r[oc('Self Published')] ? 'checked' : r[oc('Self Published')] === 'check requested' ? 'requested' : 'not checked',
+    ...dhAgentListingEditable_(r, changes) }));
   const extra = typeof dhProfileOf_ === 'function' ? { profile: dhProfileOf_(agent.id), posts: dhAgentMyPosts_(agent.id) } : {};
   if (typeof dhAgentTelegramState_ === 'function') extra.telegram = dhAgentTelegramState_(agent.id);
   return { httpStatus: 200, status: 'signed_in', agent: { id: agent.id, name: agent.name, agency: agent.agency, email: agent.email, phone: agent.phone, status: agent.status }, listings,
@@ -313,6 +324,96 @@ function dhAgentListingCheck_(p) {
   return { httpStatus: 200, status: 'check_requested' };
 }
 
+/* Edit my listings (dashboard): an agent changes their own live or ended listing. Only the status, the "Under offer" label,
+ * the price and the description can change; type, sale or rent, location, sizes and photos stay as they were checked.
+ * Every change is a row in DwellHunt_Listing_Changes. Rented / sold and Renew use dhOwnerApply_, as the bot's buttons do. */
+var DH_LISTING_CHANGE_SHEET = 'DwellHunt_Listing_Changes';
+var DH_LISTING_CHANGE_COLUMNS = ['Date', 'Reference', 'Agent ID', 'Field', 'Old', 'New'];
+var DH_LISTING_PRICE_CHECK = 0.3;          // a Verified property whose price goes up by more than this is checked again
+var DH_LISTING_RENEW_DAYS = 7;             // Renew shows in the last days of a listing, or after it ends
+var DH_LISTING_HISTORY_SHOWN = 5;
+function dhListingChangeSheet_() { return sheet(DH_LISTING_CHANGE_SHEET, DH_LISTING_CHANGE_COLUMNS); }
+/** This agent's changes, newest first, grouped by listing. */
+function dhListingChanges_(agentId) {
+  const out = {};
+  try {
+    const s = dhListingChangeSheet_(), n = s.getLastRow() - 1;
+    if (n > 0) s.getRange(2, 1, n, DH_LISTING_CHANGE_COLUMNS.length).getDisplayValues().reverse().forEach(r => {
+      if (r[2] !== agentId) return;
+      (out[r[1]] = out[r[1]] || []).length < DH_LISTING_HISTORY_SHOWN && out[r[1]].push({ at: r[0], field: r[3], old: r[4], now: r[5] });
+    });
+  } catch (e) { log(agentId, 'LISTING_HISTORY_FAILED'); }
+  return out;
+}
+/** What the Edit panel needs for one listing row. */
+function dhAgentListingEditable_(r, changes) {
+  const oc = dhOwnerCol_, status = r[oc('Status')], expires = Date.parse(r[oc('Expires At')]);
+  if (['published', 'expired'].indexOf(status) < 0) return { editable: false };
+  let pub = {}; try { pub = JSON.parse(r[oc('Public Listing')]) || {}; } catch (e) { /* shown without the text */ }
+  return { editable: true, description: pub.description || '', underOffer: pub.underOffer === true, verified: !r[oc('Self Published')],
+    canRenew: status === 'expired' || !(expires > Date.now() + DH_LISTING_RENEW_DAYS * 86400000), history: (changes || {})[r[oc('Reference')]] || [] };
+}
+function dhAgentListingEdit_(p) {
+  const agent = dhAgentSession_(p.session).agent, s = dhOwnerSheet_(), col = dhOwnerCol_, rows = dhOwnerRows_(s);
+  const ref = clean(p.reference, 20), i = rows.findIndex(r => r[col('Reference')] === ref && r[col('Agent ID')] === agent.id);
+  if (i < 0) fail('NOT_FOUND', 404);
+  const r = rows[i], row = i + 2, status = r[col('Status')], op = clean(p.op, 20);
+  if (['published', 'expired'].indexOf(status) < 0) fail('LISTING_NOT_EDITABLE', 409);
+  let pub; try { pub = JSON.parse(r[col('Public Listing')]); } catch (e) { pub = null; }
+  if (!pub || typeof pub !== 'object') fail('LISTING_NOT_EDITABLE', 409);
+  const record = (field, from, to) => dhListingChangeSheet_().appendRow([now(), ref, agent.id, field, String(from == null ? '' : from).slice(0, 300), String(to == null ? '' : to).slice(0, 300)]);
+  const savePub = () => s.getRange(row, col('Public Listing') + 1).setValue(JSON.stringify(pub));
+  const done = extra => ({ httpStatus: 200, status: 'listing_saved', ...extra });
+  if (op === 'sold') {
+    const res = dhOwnerApply_(ref, 'x', 'dashboard');
+    if (!res.ignored) record('Status', status, 'rented / sold');
+    return done({ listing: res.status });
+  }
+  if (op === 'renew') {
+    const ticks = p.confirm || {};
+    if (ticks.available !== true || ticks.price !== true || ticks.photos !== true) fail('INVALID_REQUEST', 422, ['confirm']);
+    if (!dhAgentListingEditable_(r).canRenew) fail('RENEW_NOT_YET', 409);
+    const res = dhOwnerApply_(ref, 'n', 'dashboard');
+    record('Renewed', dhOwnerDateText_(r[col('Expires At')]), dhOwnerDateText_(res.expires));
+    return done({ listing: res.status, expiresAt: res.expires });
+  }
+  if (op === 'offer') {
+    if (status !== 'published') fail('LISTING_NOT_EDITABLE', 409);
+    const on = p.value === true;
+    if (on === (pub.underOffer === true)) return done({ duplicate: true });
+    if (on) pub.underOffer = true; else delete pub.underOffer;
+    savePub(); record('Under offer', on ? 'no' : 'yes', on ? 'yes' : 'no');
+    return done({ underOffer: on });
+  }
+  if (op !== 'details') fail('INVALID_REQUEST', 422, ['op']);
+  const fields = [];
+  if (p.price !== undefined) {
+    const price = Number(p.price);
+    if (!Number.isFinite(price) || price <= 0 || price > 1e11) fail('INVALID_REQUEST', 422, ['price']);
+    const old = Number(pub.price);
+    if (price !== old) {
+      pub.price = Math.round(price); s.getRange(row, col('Price') + 1).setValue(pub.price);
+      record('Price', old || '', pub.price); fields.push('price');
+      // A big rise after DwellHunt checked it could be a different home: the team looks again. The listing stays live.
+      if (!r[col('Self Published')] && old > 0 && pub.price > old * (1 + DH_LISTING_PRICE_CHECK)) {
+        const h = dhLeadHtml_, money = v => (pub.currency || 'LKR') + ' ' + Number(v).toLocaleString('en-US');
+        dhOwnerAdminNote_(ref, r[col('Review Key')], ['💰 <b>PRICE UP ' + Math.round((pub.price / old - 1) * 100) + '%</b> · ' + h(ref),
+          '<b>' + h(pub.title || r[col('Title')]) + '</b>', h(money(old)) + ' → ' + h(money(pub.price)), h(agent.agency) + ' · agent ' + h(agent.id) + ' · 📱 ' + h(agent.phone), '',
+          '👉 A Verified property. Still live. Check that it is the same home, then do nothing, or Hide it.'].join('\n'), status);
+      }
+    }
+  }
+  if (p.description !== undefined) {
+    const hidden = [agent.phone, String(agent.phone || '').replace(/^\+94/, '0'), agent.email].map(v => String(v || '').trim()).filter(v => v.length >= 3);
+    let text = clean(String(p.description), 4000).replace(/[<>]/g, '');
+    hidden.forEach(x => { text = text.split(x).join('[private detail omitted]'); });
+    if (text.length < 20) fail('INVALID_REQUEST', 422, ['description']);
+    if (text !== (pub.description || '')) { record('Description', (pub.description || '').slice(0, 120), text.slice(0, 120)); pub.description = text; fields.push('description'); }
+  }
+  if (fields.length) savePub();
+  return done({ changed: fields });
+}
+
 /** Emails a saved, non-spam buyer enquiry to the agent whose listing it is about. Failures are logged, never lost. */
 function dhAgentForwardLead_(lead, scored, id, key) {
   try {
@@ -332,8 +433,9 @@ function dhAgentForwardLead_(lead, scored, id, key) {
     }
     return dhAgentMail_(id, agent.email, profileLead ? 'New enquiry from your DwellHunt profile' : 'New enquiry: ' + (listing[oc('Title')] || lead.propertyId) + ' (' + lead.propertyId + ')',
       'Hi ' + agent.name + ',\n\nA buyer has contacted you through ' + about + '.\n\n' +
-      'Name: ' + lead.name + '\nEmail: ' + (lead.email || '-') + '\nPhone / WhatsApp: ' + (lead.phone || '-') + '\nPriority: ' + scored.priority +
-      (lead.preferredDate ? '\nPreferred date: ' + lead.preferredDate : '') + '\n\nMessage:\n' + (lead.message || '-') +
+      'Name: ' + lead.name + '\nEmail: ' + (lead.email || '-') + '\nPhone / WhatsApp: ' + (lead.phone || '-') + '\nPriority: ' + (scored.priority === 'COLD' ? 'Later' : scored.priority) + (scored.labels && scored.labels.length ? ' (' + scored.labels.join(', ') + ')' : '') +
+      (lead.preferredDate ? '\nPreferred ' + (lead.preferredTime ? 'time' : 'date') + ': ' + dhLeadWhenBoth_(lead.preferredDate, lead.preferredTime, lead.zone) : '') +
+      (lead.enquiryType === 'video_viewing' ? '\n\nThis buyer wants a video viewing. ' + DH_AGENT_VIDEO_TIP : '') + '\n\nMessage:\n' + (lead.message || '-') +
       '\n\nThe buyer agreed that DwellHunt and the listing agent may use these details to reply. Please contact them soon.' +
       (line => line ? '\n\n' + line : '')(typeof dhAgentTelegramEmailLine_ === 'function' ? dhAgentTelegramEmailLine_(agent.id) : '') + '\n\nDwellHunt');
   } catch (e) { log(id, 'AGENT_LEAD_FORWARD_FAILED'); return 'failed'; }

@@ -1,6 +1,7 @@
 /* DwellHunt Agents bot (AGENT_BOT_TOKEN). A signed-in agent taps "Connect Telegram" on their dashboard (gateway action
  * agent_telegram) and opens a one-time link (t.me/<agents bot>?start=<code>, 7 days). After that the bot sends them:
- *  - every new enquiry on their listings or profile, with buttons that record what happened (G|leadId|key|op);
+ *  - every new enquiry on their listings or profile, with buttons that record what happened (G|leadId|key|op) and set a
+ *    reminder, and a short morning list (AgentReminders.gs);
  *  - listing decisions, expiry reminders and renew / close buttons (the M| buttons of OwnerTelegram.gs).
  * Anything an agent types goes to the DwellHunt team. Only approved agents' chats are ever used.
  * Bot updates arrive through gateway action "telegram_bot" (dhBotUpdate_ in OwnerTelegram.gs). */
@@ -54,7 +55,7 @@ function dhAgentTelegramEmailLine_(agentId) {
   try {
     if (dhBotFor_('agent') !== 'agent' || !dhAgentApproved_(agentId)) return '';
     if (dhAgentChat_(agentId)) return 'On Telegram: your enquiries and listing updates also arrive instantly in https://t.me/' + dhBotUsername_('agent');
-    return 'Get new enquiries instantly on Telegram, with buttons to record what happened, plus listing approvals and renewal reminders: open this link and press Start.\n' +
+    return 'See new buyers on Telegram at once, and tap a button to mark what happened. We also tell you when a listing is approved or needs renewing. Open this link and press Start.\n' +
       dhAgentConnectLinkFor_(agentId) + '\nThe link works once and expires in 7 days. Please do not share it.';
   } catch (e) { log(agentId, 'TELEGRAM_EMAIL_LINE_FAILED'); return ''; }
 }
@@ -93,11 +94,14 @@ function dhAgentWelcome_(name, agent) {
   return ['👋 <b>Welcome' + (name ? ', ' + h(name) : '') + '!</b>', '',
     'This chat is now connected to your DwellHunt agent account ' + h(agent.id) + ' (' + h(agent.agency) + ').', '',
     '<b>What you will get here</b>',
-    '📩 New enquiries on your listings, straight away, with buttons to record what happened: Contacted, Viewing done, Deal or Not interested.',
-    '🏠 Listing updates: approved, changes needed or not approved, plus reminders before a listing ends with buttons to renew or close it.',
-    '📋 /mylistings shows your live listings with renew and close buttons.',
+    '📩 New buyers on your listings, at once. Tap a button to mark what happened or to set a reminder.',
+    '☀️ A short list each morning of who to reply to. /morning off stops it.',
+    typeof dhNudgePlan_ === 'function' && dhNudgePlan_(DH_VIEWING_CONTEXT_ === 'production' ? 'LIVE_' : '') ? '⏰ Reminders about buyers who are still waiting. /nudges off stops them.' : null,
+    '📋 /leads shows your open leads, the most urgent first.',
+    '🏠 Listing news: approved, needs changes or not approved. Before a listing ends, we remind you, with buttons to renew or close it.',
+    '🏘 /mylistings shows your live listings with renew and close buttons.',
     '💬 Type a message here to reach the DwellHunt team.',
-    '❓ /help shows this message again.'].join('\n');
+    '❓ /help shows this message again.'].filter(line => line !== null).join('\n');
 }
 function dhAgentStrangerReply_() {
   const site = cfg('WEBSITE_URL', 'https://mfds824.github.io/DwellHunt/').replace(/\/?$/, '/');
@@ -117,6 +121,9 @@ function dhAgentTgMessage_(m) {
   if (!agent || String((m.from && m.from.id) || chat) !== chat) { dhTgSendVerified_(chat, dhAgentStrangerReply_()); return { status: 'stranger_replied' }; }
   const h = dhLeadHtml_;
   if (/^\/(start|help)\b/.test(text)) { dhTgSendVerified_(chat, dhAgentWelcome_('', agent)); return { status: 'agent_help' }; }
+  if (/^\/leads\b/.test(text)) return dhAgentLeadsCommand_(chat, agent);
+  if (/^\/morning\b/.test(text)) return dhAgentMorningCommand_(chat, agent, text);
+  if (/^\/nudges\b/.test(text) && typeof dhAgentNudgesCommand_ === 'function') return dhAgentNudgesCommand_(chat, agent, text);
   if (/^\/mylistings\b/.test(text)) {
     const oc = dhOwnerCol_;
     const mine = dhOwnerRows_(dhOwnerSheet_()).filter(r => r[oc('Agent ID')] === agent.id && ['published', 'expired'].indexOf(r[oc('Status')]) >= 0)
@@ -145,34 +152,41 @@ function dhAgentReplyCommand_(text) {
   return { status: sent ? 'admin_agentreply_sent' : 'admin_send_failed' };
 }
 
-/** Lead status buttons on the Agents bot: G|leadId|key|op, ops as on the team's lead alerts. */
-function dhAgentLeadButtons_(id, key, status) {
-  const b = op => ({ text: DH_LEAD_OPS[op][0], callback_data: 'G|' + id + '|' + key + '|' + op });
-  const done = status && status !== 'new' && status !== 'follow-up' ? [[{ text: '💾 ' + status.charAt(0).toUpperCase() + status.slice(1), callback_data: 'G|' + id + '|' + key + '|s' }]] : [];
-  const ops = DH_LEAD_NEXT_OPS[status || 'new'] || [], rows = done;
-  for (let i = 0; i < ops.length; i += 2) rows.push(ops.slice(i, i + 2).map(b));
-  return { inline_keyboard: rows };
-}
+/** What an agent does with a video viewing request. DwellHunt does not book or host these calls. */
+var DH_AGENT_VIDEO_TIP = 'Agree a time with the buyer, then show the home on a WhatsApp video call or your own meeting link.';
 /** Sends a saved enquiry to the agent whose listing (or profile) it is about. Returns a sheet note, or ''. */
 function dhAgentLeadTelegram_(agent, lead, scored, id, key, about) {
   const chat = dhAgentChat_(agent.id);
   if (!chat || dhBotFor_('agent') !== 'agent' || !key) return '';
   const h = dhLeadHtml_, style = DH_LEAD_STYLE[scored.priority] || DH_LEAD_STYLE.COLD;
   const viewing = lead.enquiryType === 'video_viewing' ? '🎥 Wants a video viewing' : lead.enquiryType === 'schedule_tour' ? '📅 Wants a viewing' : '';
-  const text = ['📩 <b>New enquiry</b> · ' + h(about), style[0] + ' ' + style[1].replace(' LEAD', '') + ' · ' + style[2], '',
+  // Who else asked for this time, and the Confirm button. A problem here must not stop the enquiry itself.
+  let times = '', time = null, r = null, wa = '';
+  try { r = dhLeadRows_(dhLeadSheet_()).find(x => x[dhLeadCol_('Lead ID')] === id); wa = r ? dhAgentWaText_(agent, r) : ''; } catch (e) { log(id, 'AGENT_WA_TEXT_FAILED'); }
+  if (lead.preferredTime) try {
+    times = dhAvAlertLines_(agent.id, id);
+    time = r ? dhAvStateNow_(agent.id, r) : null;
+  } catch (e) { log(id, 'AGENT_TIMES_LINE_FAILED'); }
+  const text = ['📩 <b>New enquiry</b> · ' + h(about), style[0] + ' ' + style[1].replace(' LEAD', '') + ' · ' + style[2],
+    scored.labels && scored.labels.length ? '✅ ' + h(scored.labels.join(' · ')) : null, '',
     '👤 ' + h(lead.name), lead.phone ? '📱 ' + h(lead.phone) + dhLeadWhatsApp_(lead.phone) : null, lead.email ? '✉️ ' + h(lead.email) : null,
-    viewing ? viewing + (lead.preferredDate ? ': ' + h(dhLeadNiceDate_(lead.preferredDate)) : '') : null, '',
+    dhLeadOverseas_(lead.phone, lead.zone) ? '🌍 ' + h(dhLeadOverseas_(lead.phone, lead.zone)) : null,
+    viewing ? viewing + (lead.preferredDate ? ': ' + h(dhLeadWhenBoth_(lead.preferredDate, lead.preferredTime, lead.zone)) : '') : null,
+    lead.enquiryType === 'video_viewing' ? '👉 ' + DH_AGENT_VIDEO_TIP : null, '',
     lead.message ? '💬 "' + h(lead.message.length > 600 ? lead.message.slice(0, 597) + '…' : lead.message) + '"' : '💬 (no message)', '',
+    times ? times + '\n' : null,
     'The buyer agreed that DwellHunt and the listing agent may contact them. Tap a button after you reply, so DwellHunt can see how enquiries go.']
     .filter(line => line !== null).join('\n');
-  return dhTgSendVerified_(chat, text, dhAgentLeadButtons_(id, key, 'new'), 'agent') ? 'telegram ' + now() : 'telegram failed';
+  return dhTgSendVerified_(chat, text, dhAgentLeadButtons_(id, key, 'new', { phone: lead.phone, text: wa, time }), 'agent') ? 'telegram ' + now() : 'telegram failed';
 }
 /** An agent pressed a lead button. Only the agent the lead belongs to, in their own connected chat, may record it. */
 function dhAgentLeadAction_(q) {
-  const parts = String(q.data || '').split('|'), id = parts[1], key = parts[2], op = parts[3];
+  const parts = String(q.data || '').split('|'), id = parts[1], key = parts[2], op = String(parts[3] || '');
   const fromChat = q.message && q.message.chat ? String(q.message.chat.id) : '';
   const agent = fromChat && String(q.from && q.from.id) === fromChat ? dhAgentByChat_(fromChat) : null;
   if (!agent) fail('UNAUTHORIZED_AGENT', 403);
+  const list = /^G\|(all|day)(?:\|(\d{1,4}))?$/.exec(q.data);
+  if (list) { ack(q, 'Your leads'); return dhAgentLeadsCommand_(fromChat, agent, Number(list[2] || 0), list[1] === 'day'); }
   const s = dhLeadSheet_(), col = dhLeadCol_, rows = dhLeadRows_(s);
   const index = rows.findIndex(r => r[col('Lead ID')] === id);
   if (index < 0 || !rows[index][col('Alert Key')] || !equal(key, rows[index][col('Alert Key')])) fail('UNAUTHORIZED_AGENT', 403);
@@ -181,11 +195,20 @@ function dhAgentLeadAction_(q) {
   if (!owns) fail('UNAUTHORIZED_AGENT', 403);
   const current = rows[index][col('Lead Status')];
   if (op === 's') { ack(q, 'Saved: ' + current); return { ignored: true }; }
-  if (!DH_LEAD_OPS[op]) fail('INVALID_AGENT_ACTION', 400);
+  const extra = dhAgentLeadExtra_(q, agent, s, index, rows[index], op);
+  if (extra) return extra;
+  if (!Object.prototype.hasOwnProperty.call(DH_LEAD_OPS, op)) fail('INVALID_AGENT_ACTION', 400);
+  // The same lead can be open in two messages: a button from an older one must not move it backwards.
+  const stage = current || 'new', allowed = (DH_LEAD_NEXT_OPS[stage] || []).concat(stage === 'new' || stage === 'follow-up' ? ['x'] : []);
+  if (allowed.indexOf(op) < 0) {
+    dhAgentLeadShow_(q, id, key, stage, { phone: rows[index][col('Phone')], text: dhAgentWaText_(agent, rows[index]), followUp: dhAgentNote_(agent.id, id).followUp, time: dhAvStateNow_(agent.id, rows[index]) });
+    ack(q, 'This lead is already "' + stage + '".'); return { ignored: true };
+  }
   const status = dhLeadRecordStatus_(s, index, rows[index], op);
   if (!status) { ack(q, 'Already saved.'); return { ignored: true }; }
-  try { tg('editMessageReplyMarkup', { chat_id: fromChat, message_id: q.message.message_id, reply_markup: dhAgentLeadButtons_(id, key, status) }); }
-  catch (e) { log(id, 'LEAD_BUTTON_UPDATE_FAILED'); }
-  ack(q, 'Saved: ' + status);
+  // A closed lead needs no reminder; any other stage asks for the next day at once.
+  const ask = DH_AGENT_CLOSED.indexOf(status) < 0;
+  dhAgentLeadShow_(q, id, key, status, { phone: rows[index][col('Phone')], text: dhAgentWaText_(agent, dhLeadRows_(s)[index]), undo: current || 'new', ask, time: ask ? dhAvStateNow_(agent.id, dhLeadRows_(s)[index]) : null });
+  ack(q, 'Saved: ' + status + (ask ? '. When should I remind you?' : ''));
   return { status: 'agent_lead_' + status.replace(/ /g, '_') };
 }

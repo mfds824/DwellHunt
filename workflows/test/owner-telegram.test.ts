@@ -53,9 +53,9 @@ const submission = { selection: { listingRole: 'owner', listingPurpose: 'rent', 
 const msg = (chat: string, text: string, extra: any = {}) => ({ message: { message_id: 1, text, chat: { id: Number(chat), type: 'private' }, from: { id: Number(chat), first_name: 'Nimal', is_bot: false }, ...extra } });
 const press = (chat: string, data: string) => ({ callback_query: { id: 'cb', data, from: { id: Number(chat) }, message: { message_id: 9, text: 'original message', chat: { id: Number(chat) } } } });
 
-function publishedAndConnected() {
+function publishedAndConnected(sub: any = submission) {
   const h = harness();
-  const { reference } = h.c.dhOwnerListing_(submission);
+  const { reference } = h.c.dhOwnerListing_(sub);
   const key = h.sheets.DwellHunt_Owner_Listings.rows[1][h.c.DH_OWNER_COLUMNS.indexOf('Review Key')];
   h.c.agentAction(press(ADMIN, `O|${reference}|${key}|p`));
   const link = /https:\/\/t\.me\/DwellHuntViewingStagingBot\?start=([A-Za-z0-9_-]+)/.exec(h.mail.at(-1).body)!;
@@ -147,9 +147,22 @@ test('owners renew or close from Telegram, see /mylistings, and get reminders th
   s.rows[1][col.indexOf('Expires At')] = new Date(Date.now() + 1.5 * 86400000).toISOString();
   h.c.dhOwnerMaintenance_();
   assert.match(h.messages(OWNER).at(-1).text, /ends on[\s\S]*Tap Renew/);
-  assert.equal(h.c.agentAction(press(OWNER, 'M|OL-2611-0001|n')).status, 'owner_renewed');
+  // Renew asks DwellHunt first: nothing changes until the team approves it on the admin bot.
+  const before = s.rows[1][col.indexOf('Expires At')];
+  assert.equal(h.c.agentAction(press(OWNER, 'M|OL-2611-0001|n')).status, 'owner_renewal_requested');
+  assert.equal(s.rows[1][col.indexOf('Expires At')], before, 'not renewed before approval');
+  assert.match(h.messages(OWNER).at(-1).text, /asked DwellHunt to renew/);
+  const ask = h.messages(ADMIN).at(-1);
+  assert.match(ask.text, /Owner asks to renew/);
+  const [approve, decline] = ask.reply_markup.inline_keyboard.flat().map((b: any) => b.callback_data);
+  assert.match(approve, /^O\|OL-2611-0001\|.+\|n$/);
+  assert.equal(h.c.agentAction(press(ADMIN, decline)).status, 'owner_renewal_declined');
+  assert.equal(s.rows[1][col.indexOf('Expires At')], before, 'declining changes nothing');
+  assert.match(h.messages(OWNER).at(-1).text, /could not renew/);
+  assert.equal(h.c.agentAction(press(ADMIN, approve)).status, 'owner_published');
   assert.ok(Date.parse(s.rows[1][col.indexOf('Expires At')]) > Date.now() + 28 * 86400000);
-  assert.match(h.messages(ADMIN).at(-1).text, /Owner renewed/);
+  assert.match(h.messages(OWNER).at(-1).text, /was renewed/);
+  assert.match(s.rows[1][col.indexOf('Notes')], /renewal requested[\s\S]*renewal declined[\s\S]*published/);
   assert.equal(h.c.agentAction(press(OWNER, 'M|OL-2611-0001|x')).status, 'owner_closed');
   assert.equal(s.rows[1][col.indexOf('Status')], 'withdrawn');
   assert.equal(h.c.dhOwnerListingsPublic_().listings.length, 0);
@@ -158,7 +171,7 @@ test('owners renew or close from Telegram, see /mylistings, and get reminders th
 
 test('the public feed, the agent dashboard and the free viewing times skip the script lock; every other action still takes it', () => {
   const code = read('Code.gs');
-  assert.match(code, /\['owner_listings_public', 'agent_me', 'agents_public', 'agent_public', 'owner_slots_public'\]\.indexOf\(p\.action\) < 0 && !lock\.tryLock\(1500\)/);
+  assert.match(code, /\['owner_listings_public', 'agent_me', 'agent_leads', 'agents_public', 'agent_public', 'owner_slots_public'\]\.indexOf\(p\.action\) < 0 && !lock\.tryLock\(dhLockWaitMs_\(p\.action\)\)/);
 });
 
 test('an enquiry on an owner listing gets a Forward to owner button that sends only the first name, date and message', () => {
@@ -182,6 +195,30 @@ test('an enquiry on an owner listing gets a Forward to owner button that sends o
   assert.doesNotMatch(sentToOwner[0].text, /Silva|kamal@example|770000001/, 'no surname, email or phone reaches the owner');
   assert.deepEqual([...sentToOwner[0].reply_markup.inline_keyboard.flat().map((b: any) => b.callback_data)], [`M|${h.reference}|a`, `M|${h.reference}|u`]);
   assert.throws(() => h.c.agentAction(press(STRANGER, forward.callback_data)), /UNAUTHORIZED/, 'only the admin can forward');
+});
+
+test('an enquiry without a name reaches the owner as "A buyer" on a sale and "A tenant" on a rental', () => {
+  const sale = { ...submission, selection: { ...submission.selection, listingPurpose: 'buy' },
+    publicListing: { ...submission.publicListing, title: '2-Bedroom Apartment for Sale in Colombo 05', purpose: 'buy', price: 45000000, billingPeriod: '' } };
+  for (const [sub, word] of [[sale, 'A buyer'], [submission, 'A tenant']] as const) {
+    const h = publishedAndConnected(sub);
+    h.c.agentAction(msg(OWNER, '/start ' + h.code));
+    h.c.SpreadsheetApp = { openById: () => ({ getSheetByName: () => null }) };
+    h.c.PropertiesService.getScriptProperties().setProperty('LIVE_SPREADSHEET_ID', 'test-sheet');
+    h.c.all = () => [];
+    h.c.dhLead_({ customer_name: 'Nameless', email: 'someone@example.test', enquiry_type: 'schedule_tour', property: sub.publicListing.title,
+      property_id: h.reference, message: 'Is it still available?', consent: true });
+    // Enquiries from other channels can arrive without a name: blank it in the saved lead.
+    const leads: any = Object.values(h.sheets).find((x: any) => x.rows && x.rows[0] && x.rows[0].includes('Customer Name'));
+    leads.rows.at(-1)[leads.rows[0].indexOf('Customer Name')] = '';
+    const alert = h.messages(ADMIN).filter(m => /Owner listing/.test(m.text)).at(-1);
+    const forward = alert.reply_markup.inline_keyboard.flat().find((b: any) => /Forward to owner/.test(b.text));
+    const before = h.messages(OWNER).length;
+    h.c.agentAction(press(ADMIN, forward.callback_data));
+    const text = h.messages(OWNER).slice(before)[0].text;
+    assert.match(text, new RegExp('👤 ' + word));
+    if (word === 'A buyer') assert.doesNotMatch(text, /tenant/);
+  }
 });
 
 test('Forward to owner explains what to do when the owner has not connected Telegram', () => {
@@ -209,7 +246,7 @@ test('a COLD enquiry on an owner listing still alerts at once with Forward to ow
     preferred_date: '', message: `Hello, I'm interested in renting "${title}". Is it still available?`, consent: true });
   const alert = h.messages(ADMIN).filter(m => /Owner listing/.test(m.text)).at(-1);
   assert.ok(alert, 'COLD owner-listing enquiries do not wait for the digest');
-  assert.match(alert.text, /COLD LEAD/);
+  assert.match(alert.text, /🔵 <b>LATER<\/b> · Reply within 2 days/);
   assert.match(alert.text, /Sent the standard message only/);
   assert.ok(alert.reply_markup.inline_keyboard.flat().some((b: any) => /Forward to owner/.test(b.text)));
 });
@@ -224,7 +261,7 @@ test('a video viewing request scores as a viewing and tells the owner they will 
     preferred_date: '', message: 'I live in Kandy. Could the owner show me the flat on a video call?', consent: true });
   const alert = h.messages(ADMIN).filter(m => /Owner listing/.test(m.text)).at(-1);
   assert.match(alert.text, /🎥 Wants a video viewing \(owner hosts the call\)/);
-  assert.match(alert.text, /Video viewing request/);
+  assert.match(alert.text, /✅ Wants a video viewing/);
   const forward = alert.reply_markup.inline_keyboard.flat().find((b: any) => /Forward to owner/.test(b.text));
   const before = h.messages(OWNER).length;
   h.c.agentAction(press(ADMIN, forward.callback_data));

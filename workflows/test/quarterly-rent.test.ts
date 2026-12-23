@@ -8,7 +8,7 @@ import { runInNewContext } from 'node:vm';
 
 // listing-page.js imports other site modules by versioned URLs; copy the two it needs with the versions removed.
 const dir = mkdtempSync(join(tmpdir(), 'dh-quarter-'));
-for (const name of ['listing-page', 'verified-badge'])
+for (const name of ['listing-page', 'verified-badge', 'fact-icons'])
   writeFileSync(join(dir, name + '.mjs'), readFileSync(new URL(`../.wrangler/site-agents/${name}.js`, import.meta.url), 'utf8')
     .replace(/from '\.\/([\w-]+)\.js\?v=[\w-]+'/g, "from './$1.mjs'"));
 

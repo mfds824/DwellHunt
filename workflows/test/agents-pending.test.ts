@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { agentSafeResponse } from '../cloudflare/worker';
 
 const EMAIL = 'kamal@gmail.com', ID = 'AG-2611-0001', KEY = 'k'.repeat(12);
-const source = ['Code.gs', 'Agents.gs', 'AgentProfiles.gs', 'AgentTelegram.gs']
+const source = ['Code.gs', 'Agents.gs', 'AgentProfiles.gs', 'AgentTelegram.gs', 'AgentViewings.gs']
   .map(f => readFileSync(new URL('../apps-script/' + f, import.meta.url), 'utf8')).join('\n');
 
 function setup(status = 'pending') {

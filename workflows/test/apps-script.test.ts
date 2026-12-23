@@ -250,15 +250,15 @@ test('HOT lead is stored, scored from buyer actions and sent once as a tidy aler
   assert.deepEqual(sent.sheets, ['DwellHunt_Leads@live-sheet']);
   const row = rowOf();
   assert.equal(row['Email'], 'buyer@example.test'); assert.equal(Number(row['Ai lead score']), 65); assert.equal(row['Ai lead priority'], 'HOT');
-  assert.match(String(row['Ai lead reason']), /Schedule Tour \(\+20\).*own message \(\+20\).*3 day\(s\) \(\+15\).*phone\/WhatsApp number \(\+10\)/);
-  assert.equal(row['Score Version'], 'v3'); assert.equal(row['Lead Status'], 'new'); assert.equal(String(row['Alert Key']).length, 12);
+  assert.match(String(row['Ai lead reason']), /Schedule Tour \(\+30\).*3 day\(s\) \(\+15\).*own message \(\+10\).*phone\/WhatsApp number \(\+10\)/);
+  assert.equal(row['Score Version'], 'v5'); assert.equal(row['Lead Status'], 'new'); assert.equal(String(row['Alert Key']).length, 12);
   assert.equal(sent.telegram.length, 1);
   const alert = sent.telegram[0];
   assert.equal(alert.chat_id, '111'); assert.equal(alert.parse_mode, 'HTML');
-  assert.match(alert.text, /^🔥 <b>HOT LEAD<\/b> · Reply within 1 hour\n\n🏠 <b>Demo Villa<\/b>\n📅 Wants a viewing: Fri, 20 Nov 2026/);
+  assert.match(alert.text, /^🔥 <b>HOT LEAD<\/b> · Reply within 2 hours \(daytime\)\n\n🏠 <b>Demo Villa<\/b>\n📅 Wants a viewing: Fri, 20 Nov 2026/);
   assert.match(alert.text, /📱 \+94 77 000 0000 · <a href="https:\/\/wa\.me\/94770000000">WhatsApp ↗<\/a>/);
   assert.match(alert.text, /💬 "Is the price negotiable\? I can view it on Friday\."/);
-  assert.match(alert.text, /✅ Viewing request · Wrote own message · Viewing in 3 days · Gave phone\n👉 Call or WhatsApp today/);
+  assert.match(alert.text, /✅ Wants to view in 3 days · Gave phone · Wrote own message\n👉 Call or WhatsApp now/);
   assert.doesNotMatch(alert.text, /score|\+20|Ai /i);
   assert.equal(JSON.stringify(alert.reply_markup.inline_keyboard[0].map((b: any) => b.text)), JSON.stringify(['✅ Contacted', '❌ Not interested']));
   assert.equal(sent.email.length, 1); assert.equal(sent.email[0].to, 'buyer@example.test');
@@ -297,22 +297,23 @@ test('Template-only enquiries score nothing and COLD leads wait for the evening 
   assert.equal(c.dhLeadIsTemplate_('Hello, I’m interested in renting “Demo Villa”. Is it still available?', 'Demo Villa'), true);
   // An earlier enquiry with no good outcome adds nothing.
   c.dhLead_({ ...templateLead, property_id: 'p2', phone: '+94771111111', message: 'Is the price negotiable?' });
-  assert.equal(Number(rowOf()['Ai lead score']), 30); assert.equal(rowOf()['Ai lead priority'], 'WARM');
+  assert.equal(Number(rowOf()['Ai lead score']), 20); assert.equal(rowOf()['Ai lead priority'], 'WARM');
   assert.doesNotMatch(String(rowOf()['Ai lead reason']), /Earlier enquiry|Enquired before/);
   assert.equal(sent.telegram.length, 1); assert.match(sent.telegram[0].text, /🟡 <b>WARM LEAD<\/b>/);
   c.DH_VIEWING_CONTEXT_ = '';
 });
 
-test('Low-urgency wording lowers the score; an existing viewing booking raises it; far dates count less', () => {
+test('Low-urgency wording is noted but costs nothing; an existing viewing booking makes it at least WARM; far dates add nothing', () => {
   const { c, rowOf } = leadHarness();
   c.DH_VIEWING_CONTEXT_ = 'production';
   c.dhLead_({ ...templateLead, email: 'a@example.test', message: 'Just browsing for now, maybe next year.' });
-  assert.equal(Number(rowOf()['Ai lead score']), 0); assert.match(String(rowOf()['Ai lead reason']), /low urgency \(-20\)/);
+  assert.equal(Number(rowOf()['Ai lead score']), 10); assert.match(String(rowOf()['Ai lead reason']), /low urgency, not scored/);
   c.all = () => [{ email: 'b@example.test', booking_status: 'confirmed' }];
   c.dhLead_({ ...templateLead, email: 'B@example.test' });
-  assert.equal(Number(rowOf()['Ai lead score']), 25); assert.match(String(rowOf()['Ai lead reason']), /Already booked a virtual viewing \(\+25\)/);
+  assert.equal(Number(rowOf()['Ai lead score']), 10); assert.match(String(rowOf()['Ai lead reason']), /Already booked a virtual viewing \(\+10\)/);
+  assert.equal(rowOf()['Ai lead priority'], 'WARM');
   c.dhLead_({ ...goodLead, email: 'c@example.test', preferred_date: inDays(45) });
-  assert.equal(Number(rowOf()['Ai lead score']), 53); assert.equal(rowOf()['Ai lead priority'], 'WARM');
+  assert.equal(Number(rowOf()['Ai lead score']), 50); assert.equal(rowOf()['Ai lead priority'], 'WARM');
   c.all = () => { throw new Error('state unavailable'); };
   assert.equal(c.dhLead_({ ...goodLead, email: 'd@example.test' }).status, 'received');
   c.DH_VIEWING_CONTEXT_ = '';
@@ -351,7 +352,7 @@ test('Evening digest sends one summary of COLD leads after 18:00, once per day',
   const r = c.dhLeadDigest_();
   assert.equal(r.processed, 2); assert.equal(r.errors, 0); assert.equal(sent.telegram.length, 1);
   const text = sent.telegram[0].text;
-  assert.match(text, /^🔵 <b>Cold leads today<\/b> · 2 new/);
+  assert.match(text, /^🔵 <b>Leads for later<\/b> · 2 new/);
   assert.match(text, /• <b>Ann<\/b> — Demo Villa\n   📱 \+94771234567 · <a href="https:\/\/wa\.me\/94771234567">WhatsApp ↗<\/a>/);
   assert.match(text, /• <b>Ben<\/b> — Sea View Flat\n   ✉️ ben@example\.test/);
   assert.ok(rows.every(r => String(r[(c.DH_LEAD_COLUMNS as string[]).indexOf('Telegram Sent')]).startsWith('in digest ')));
@@ -372,14 +373,19 @@ test('A failed digest is retried later and an empty digest sends nothing', () =>
   c.DH_VIEWING_CONTEXT_ = '';
 });
 
-test('Links or disposable emails are stored as SPAM without alerts or emails', () => {
+test('Disposable emails are stored as SPAM; an unknown link is shown with a warning and never HOT; our own links are fine', () => {
   const { c, sent, rowOf } = leadHarness();
   c.DH_VIEWING_CONTEXT_ = 'production';
-  c.dhLead_({ ...goodLead, message: 'Cheap loans at https://spam.example.test' });
-  assert.equal(rowOf()['Ai lead priority'], 'SPAM'); assert.equal(rowOf()['Lead Status'], 'spam'); assert.equal(rowOf()['Alert Key'], '');
   c.dhLead_({ ...goodLead, email: 'x@mailinator.com', property_id: 'p3' });
-  assert.equal(rowOf()['Ai lead priority'], 'SPAM');
+  assert.equal(rowOf()['Ai lead priority'], 'SPAM'); assert.equal(rowOf()['Lead Status'], 'spam'); assert.equal(rowOf()['Alert Key'], '');
   assert.equal(sent.telegram.length, 0); assert.equal(sent.email.length, 0);
+  c.dhLead_({ ...goodLead, message: 'Cheap loans at https://spam.example.test' });
+  assert.equal(rowOf()['Ai lead priority'], 'WARM'); assert.doesNotMatch(String(rowOf()['Ai lead reason']), /own message/);
+  assert.match(sent.telegram[0].text, /⚠️ Check the link/);
+  for (const url of ['https://mfds824.github.io/DwellHunt/#owner-listing=OL-1', 'mfds824.github.io/DwellHunt'])
+    assert.equal(c.dhLeadForeignLink_('Is this free? ' + url), false, url);
+  for (const url of ['https://mfds824.github.io/DwellHuntFake/', 'https://evil.test/?https://mfds824.github.io/DwellHunt/', 'https://mfds824.github.io/DwellHunt/ www.evil.test'])
+    assert.equal(c.dhLeadForeignLink_('Look ' + url), true, url);
   c.DH_VIEWING_CONTEXT_ = '';
 });
 
@@ -402,11 +408,11 @@ test('Lead requires consent and a valid contact, neutralises spreadsheet formula
 test('An existing leads tab from an earlier version gains the newer header columns', () => {
   const { c } = leadHarness();
   const all = c.DH_LEAD_COLUMNS as string[];
-  for (const width of [22, 23]) {
-    const writes: unknown[] = [];
-    c.SpreadsheetApp = { openById: () => ({ getSheetByName: () => ({ getLastColumn: () => width,
+  for (const width of [22, 23, 30]) {
+    const writes: unknown[] = []; let room = width === 22 ? 40 : width; // a tab with no spare columns must grow first
+    c.SpreadsheetApp = { openById: () => ({ getSheetByName: () => ({ getLastColumn: () => width, getMaxColumns: () => room, insertColumnsAfter: (_at: number, n: number) => { room += n; },
       getRange: (r: number, col: number, nr: number, nc: number) => ({ getDisplayValues: () => [all.slice(0, width)],
-        setValues: (v: unknown) => writes.push([r, col, nr, nc, v]) }) }) }) };
+        setValues: (v: unknown) => { assert.ok(col + nc - 1 <= room, 'past the last column'); writes.push([r, col, nr, nc, v]); } }) }) }) };
     c.dhLeadSheet_();
     assert.equal(JSON.stringify(writes), JSON.stringify([[1, width + 1, 1, all.length - width, [all.slice(width)]]]));
   }
@@ -453,9 +459,49 @@ test('An exact repeat is dropped, but a new message about the same property beco
   assert.equal(sent.email.length, 1);
   assert.equal(sent.telegram.length, 2);
   const note = sent.telegram[1].text;
-  assert.match(note, /^💬 <b>Follow-up from Test Buyer<\/b> · 🔥 HOT\n🏠 Demo Villa\n📱 \+94 77 000 0000 · <a href="https:\/\/wa\.me\/94770000000">WhatsApp ↗<\/a>/);
+  assert.match(note, /^💬 <b>Follow-up from Test Buyer<\/b> · 🔥 HOT\n🏠 Demo Villa\n📅 Wants a viewing: .+\n📱 \+94 77 000 0000 · <a href="https:\/\/wa\.me\/94770000000">WhatsApp ↗<\/a>/);
   assert.match(note, /💬 "Also, is parking included\?"/);
   assert.equal(sent.telegram[1].reply_markup.inline_keyboard[0].length, 2);
+  c.DH_VIEWING_CONTEXT_ = '';
+});
+
+test('Switching to a video call, or to another date, is never dropped as a repeat', () => {
+  const { c, rows, sent, rowOf } = leadHarness();
+  c.DH_VIEWING_CONTEXT_ = 'production';
+  c.dhLead_({ ...templateLead });
+  const video = { ...templateLead, enquiry_type: 'video_viewing' };
+  assert.equal(c.dhLead_(video).duplicate, false, 'same message, but now a video call');
+  assert.equal(rowOf()['Customer Type'], 'video_viewing'); assert.equal(rowOf()['Lead Status'], 'follow-up');
+  assert.match(sent.telegram.at(-1).text, /Follow-up from[\s\S]*🎥 Wants a video viewing/);
+  assert.equal(c.dhLead_(video).duplicate, true, 'a double tap is still dropped');
+  assert.equal(c.dhLead_({ ...templateLead }).duplicate, true, 'a plain repeat adds nothing');
+  assert.equal(c.dhLead_({ ...video, preferred_date: inDays(4) }).duplicate, false, 'a new date');
+  assert.equal(c.dhLead_({ ...video, preferred_date: inDays(4) }).duplicate, true);
+  assert.equal(rows.length, 3);
+  c.DH_VIEWING_CONTEXT_ = '';
+});
+
+test('A chosen time is saved with the enquiry, shown in the alert, and another time is not dropped as a repeat', () => {
+  const { c, rows, sent, rowOf } = leadHarness();
+  c.DH_VIEWING_CONTEXT_ = 'production';
+  const ask = { ...goodLead, preferred_time: '14:00' };
+  c.dhLead_(ask);
+  assert.equal(String(rowOf()['Preferred Time']).replace(/^'/, ''), '2:00 pm');
+  assert.match(sent.telegram.at(-1).text, /Wants a viewing: [^\n]+, 2:00 pm/);
+  assert.equal(c.dhLead_(ask).duplicate, true);
+  assert.equal(c.dhLead_({ ...ask, preferred_time: '15:00' }).duplicate, false, 'another time');
+  assert.equal(rows.length, 2);
+  c.DH_VIEWING_CONTEXT_ = '';
+});
+
+test('An enquiry whose hidden box was filled is saved and the team is told at once to check it', () => {
+  const { c, rows, sent, rowOf } = leadHarness();
+  c.DH_VIEWING_CONTEXT_ = 'production';
+  c.dhLead_({ ...templateLead, hidden_box: true });
+  assert.equal(rows.length, 1); assert.match(rowOf()['Ai lead reason'], /Hidden box filled, check$/);
+  assert.equal(sent.telegram.length, 1, 'not left for the evening list'); assert.match(sent.telegram[0].text, /hidden anti-spam box was filled in/);
+  c.dhLead_({ ...templateLead, email: 'other@example.test' });
+  assert.equal(sent.telegram.length, 1); assert.doesNotMatch(rowOf()['Ai lead reason'], /Hidden box/);
   c.DH_VIEWING_CONTEXT_ = '';
 });
 
@@ -508,7 +554,7 @@ test('A returning customer scores +10 only when an earlier enquiry was marked go
     assert.match(String(rowOf()['Ai lead reason']), /Earlier enquiry led to a viewing or deal \(\+10\)/, outcome);
     assert.equal(Number(rowOf()['Ai lead score']), 10);
   }
-  assert.equal(sent.telegram.length, 0); // still COLD on its own, so it waits for the digest
+  assert.equal(rowOf()['Ai lead priority'], 'WARM'); assert.equal(sent.telegram.length, 3); // a returning buyer never waits for the digest
   c.DH_VIEWING_CONTEXT_ = '';
 });
 
@@ -518,7 +564,7 @@ test('Outcome buttons record viewing done and deal, and show only the next sensi
   c.dhLead_({ ...goodLead });
   const keyboard = sent.telegram[0].reply_markup.inline_keyboard;
   assert.equal(JSON.stringify(keyboard.map((r: any[]) => r.map(b => b.text))),
-    JSON.stringify([['✅ Contacted', '❌ Not interested'], ['🏠 Viewing done', '🤝 Deal / offer']]));
+    JSON.stringify([['✅ Contacted', '❌ Not interested'], ['🏠 Viewing done', '🤝 Deal done']]));
   const data = (op: string) => keyboard.flat().find((b: any) => b.callback_data.endsWith('|' + op)).callback_data;
   const press = (op: string) => c.agentAction({ callback_query: { id: 'cb', data: data(op), message: { chat: { id: 111 }, message_id: 9 }, from: { id: 111 } } });
   assert.equal(press('c').status, 'lead_contacted');
@@ -529,10 +575,10 @@ test('Outcome buttons record viewing done and deal, and show only the next sensi
   assert.equal(rowOf()['Status Updated At'], firstPress);
   let edit = sent.calls.filter(([m]) => m === 'editMessageReplyMarkup').at(-1)![1];
   assert.equal(JSON.stringify(edit.reply_markup.inline_keyboard.map((r: any[]) => r.map(b => b.text))),
-    JSON.stringify([['🏠 Marked: viewing done'], ['🤝 Deal / offer', '❌ Not interested']]));
+    JSON.stringify([['🏠 Marked: viewing done'], ['💰 Offer made', '🤝 Deal done'], ['❌ Not interested']]));
   assert.equal(press('d').status, 'lead_deal'); assert.equal(rowOf()['Outcome'], 'deal');
   edit = sent.calls.filter(([m]) => m === 'editMessageReplyMarkup').at(-1)![1];
-  assert.equal(JSON.stringify(edit.reply_markup.inline_keyboard.map((r: any[]) => r.map(b => b.text))), JSON.stringify([['🤝 Marked: deal / offer']]));
+  assert.equal(JSON.stringify(edit.reply_markup.inline_keyboard.map((r: any[]) => r.map(b => b.text))), JSON.stringify([['🤝 Marked: deal done']]));
   c.DH_VIEWING_CONTEXT_ = '';
 });
 
@@ -574,6 +620,7 @@ test('Weekly report shows counts, outcome shares per signal and an early-data wa
   assert.match(text, /All time: 🏠 1 viewings · 🤝 1 deals · ❌ 0 not interested · 💤 1 no response · ⏳ 1 open/);
   assert.match(text, /• Schedule Tour: 100% \(2 of 2\)/);
   assert.match(text, /• Standard message only: 50% \(1 of 2\)/);
+  assert.doesNotMatch(text, /• HOT:/, 'labels from older scoring rules are not compared');
   assert.match(text, /• Overseas number: 100% \(1 of 1\)/);
   assert.match(text, /• Price under 50M: 0% \(0 of 1\)/);
   assert.match(text, /⚠️ Early signs only: 3 lead\(s\) with an outcome/);

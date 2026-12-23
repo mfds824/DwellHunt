@@ -261,6 +261,15 @@ function dhOwnerAction_(q) {
 }
 function dhOwnerActionRun_(q, reference, key, op, fromChat, current) {
   if (op === 's') { ack(q, 'Status: ' + current); return { ignored: true }; }
+  if (op === 'd') { // decline an owner's renewal request: nothing changes, the listing ends on its date
+    try { tg('editMessageReplyMarkup', { chat_id: fromChat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [[{ text: '❌ Renewal declined', callback_data: 'O|' + reference + '|' + key + '|s' }]] } }); }
+    catch (e) { log(reference, 'OWNER_BUTTON_UPDATE_FAILED'); }
+    dhOwnerNote_(reference, 'renewal declined');
+    const row = dhOwnerRows_(dhOwnerSheet_()).find(r => r[dhOwnerCol_('Reference')] === reference);
+    const title = row ? row[dhOwnerCol_('Title')] : reference;
+    dhOwnerNotify_(reference, 'DwellHunt could not renew your listing <b>' + dhLeadHtml_(title || reference) + '</b> this time. It ends on its current date. We will contact you if we need anything.');
+    ack(q, 'Renewal declined.'); return { status: 'owner_renewal_declined' };
+  }
   if (op === 'k') {
     try { tg('editMessageReplyMarkup', { chat_id: fromChat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [[{ text: '👍 Kept live', callback_data: 'O|' + reference + '|' + key + '|s' }]] } }); }
     catch (e) { log(reference, 'OWNER_BUTTON_UPDATE_FAILED'); }
@@ -274,6 +283,14 @@ function dhOwnerActionRun_(q, reference, key, op, fromChat, current) {
   return { status: 'owner_' + result.status.replace(/ /g, '_') };
 }
 
+/** Adds a dated line to the listing's Notes column. */
+function dhOwnerNote_(reference, text) {
+  const s = dhOwnerSheet_(), col = dhOwnerCol_, rows = dhOwnerRows_(s);
+  const index = rows.findIndex(r => r[col('Reference')] === reference);
+  if (index < 0) return;
+  const old = rows[index][col('Notes')];
+  s.getRange(index + 2, col('Notes') + 1).setValue((old ? old + '\n' : '') + now() + ' ' + text);
+}
 /** Applies one status change. by = 'admin' (review buttons) or 'owner' (the owner's own Telegram buttons: renew, close). */
 function dhOwnerApply_(reference, op, by) {
   const s = dhOwnerSheet_(), col = dhOwnerCol_, rows = dhOwnerRows_(s);
@@ -283,7 +300,7 @@ function dhOwnerApply_(reference, op, by) {
   const o = { name: r[col('Owner Name')], email: r[col('Email')] };
   let pub = {};
   try { pub = JSON.parse(r[col('Public Listing')]); } catch (e) { pub = { title: r[col('Title')] }; }
-  const allowed = (by === 'owner' ? { n: ['published', 'expired'], x: ['published', 'expired'] }
+  const allowed = (by === 'owner' || by === 'dashboard' ? { n: ['published', 'expired'], x: ['published', 'expired'] }
     : { p: ['pending review', 'changes requested'], c: ['pending review'], r: ['pending review', 'changes requested'], n: ['published', 'expired'], x: ['published'],
         h: ['published'], u: ['hidden'], v: ['published'] })[op];
   if (!allowed) fail('INVALID_AGENT_ACTION', 400);
@@ -306,7 +323,7 @@ function dhOwnerApply_(reference, op, by) {
   else if (op === 'h') { status = 'hidden'; set('Status', status); set('Decided At', at); }
   else if (op === 'u') { status = 'published'; set('Status', status); set('Decided At', at); }
   else if (op === 'v') { self = ''; set('Self Published', ''); set('Decided At', at); email = dhOwnerEmail_(o, reference, 'agent_checked', pub); }
-  set('Notes', (r[col('Notes')] ? r[col('Notes')] + '\n' : '') + at + ' ' + (op === 'v' ? 'verified property' : status) + (by === 'owner' ? ' (by owner on Telegram)' : '') +
+  set('Notes', (r[col('Notes')] ? r[col('Notes')] + '\n' : '') + at + ' ' + (op === 'v' ? 'verified property' : status) + (by === 'owner' ? ' (by owner on Telegram)' : by === 'dashboard' ? ' (by the agent on the dashboard)' : '') +
     (email && email !== 'skipped' && email !== 'failed' ? ' (owner emailed)' : email === 'failed' ? ' (owner email FAILED)' : ''));
   // Keep a connected owner informed of the team's decisions; owner-initiated changes are confirmed by the caller.
   if (by === 'admin' && op === 'n') dhOwnerNotify_(reference, '🔁 Your listing <b>' + dhLeadHtml_(pub.title || reference) + '</b> was renewed. It stays live until ' + dhLeadHtml_(dhOwnerDateText_(expires)) + '.');
@@ -323,20 +340,52 @@ function dhOwnerApply_(reference, op, by) {
   return { status, pub, expires, self };
 }
 
+/** A listing saved while its agent's agency read "No" is shown under the agent's own name; the saved listing is not changed. */
+function dhAgentListingContact_(pub, agentId) {
+  try {
+    const name = (pub.contact || {}).displayName;
+    if (dhAgencyOrName_(name, '') !== '') return {};
+    const agent = dhAgentRows_(dhAgentSheet_(), DH_AGENT_COLUMNS).find(x => x[dhAgentCol_('Agent ID')] === agentId);
+    return { contact: { via: 'DwellHunt', displayName: (agent && agent[dhAgentCol_('Name')]) || 'DwellHunt agent' } };
+  } catch (e) { return {}; }
+}
+/** What a buyer needs to reach each approved agent, by agent ID: sent with the listings so Call and WhatsApp show at once.
+ * The numbers are there only when the agent shows them. Each sheet is read once; a problem here never hides listings. */
+function dhAgentContacts_(ids) {
+  const out = {};
+  if (!ids.length) return out;
+  try {
+    const profiles = {};
+    dhAgentRows_(dhProfileSheet_(), DH_PROFILE_COLUMNS).forEach(r => { profiles[r[0]] = dhProfileFrom_(r); });
+    dhAgentRows_(dhAgentSheet_(), DH_AGENT_COLUMNS).forEach(r => {
+      const id = r[dhAgentCol_('Agent ID')];
+      if (ids.indexOf(id) < 0 || r[dhAgentCol_('Status')] !== 'approved') return;
+      const a = dhAgentProfile_(r), p = profiles[id] || {}, whatsapp = p.showWhatsApp ? String(a.phone).replace(/\D/g, '') : '';
+      out[id] = { id, name: a.name, agency: a.agency, logo: p.logo || '', videoViewings: p.videoViewings === true, ...(whatsapp ? { whatsapp, phone: p.callPhone || whatsapp } : {}) };
+    });
+  } catch (e) { log('', 'AGENT_CONTACTS_FAILED'); }
+  return out;
+}
 /** Published, unexpired listings for the website. Only the sanitised public JSON leaves this function. */
-function dhOwnerListingsPublic_() {
+function dhOwnerListingsPublic_(plain) { // plain: without the agents' contact details, for the agent pages
   const rows = dhOwnerRows_(dhOwnerSheet_()), col = dhOwnerCol_, nowMs = Date.now();
   const listings = rows.filter(r => r[col('Status')] === 'published' && Date.parse(r[col('Expires At')]) > nowMs).map(r => {
     let pub = null;
     try { pub = JSON.parse(r[col('Public Listing')]); } catch (e) { pub = null; }
     // agentId links an agent's listing to their public profile (it is an opaque ID, not contact details).
-    return pub && { ...pub, reference: r[col('Reference')], publishedAt: r[col('Published At')], expiresAt: r[col('Expires At')],
+    return pub && { ...pub, ...(r[col('Agent ID')] ? dhAgentListingContact_(pub, r[col('Agent ID')]) : {}), reference: r[col('Reference')], publishedAt: r[col('Published At')], expiresAt: r[col('Expires At')],
       // checked: DwellHunt verified this listing itself (a Verified property). An agent's self-published listing is shown as a plain listing.
       checked: !r[col('Self Published')], verified: !r[col('Self Published')],
       // Every private owner's listing, including ones published before video viewings were for all, is viewed by video first.
       ...(r[col('Agent ID')] ? { agentId: r[col('Agent ID')] } : { videoViewing: true }) };
   }).filter(Boolean);
-  return { httpStatus: 200, listings };
+  if (!plain) {
+    const contacts = dhAgentContacts_(listings.map(l => l.agentId).filter(Boolean));
+    listings.forEach(l => { if (contacts[l.agentId]) l.agentContact = contacts[l.agentId]; });
+  }
+  // The running split test, if any (Experiments.gs). Without it every visitor sees the normal form.
+  const experiment = !plain && typeof dhExperimentNow_ === 'function' ? dhExperimentNow_() : null;
+  return { httpStatus: 200, listings, ...(experiment ? { experiment } : {}) };
 }
 
 /** Daily: reminders 7 and 2 days before expiry (owner email + admin Telegram with Renew), then expiry. */

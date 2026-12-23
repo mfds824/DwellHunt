@@ -356,8 +356,8 @@ function dhAdminCommand_(text) {
 }
 
 /** Team notes about an owner's or agent's button press, naming which one it was. */
-function dhAdminSendAs_(contact, text) {
-  dhAdminSend_(contact && contact.bot === 'agent' ? String(text).replace('<b>Owner', '<b>Agent ' + dhLeadHtml_(contact.agent)) : text);
+function dhAdminSendAs_(contact, text, markup) {
+  dhAdminSend_(contact && contact.bot === 'agent' ? String(text).replace('<b>Owner', '<b>Agent ' + dhLeadHtml_(contact.agent)) : text, markup);
 }
 /** /moveowners: each owner still connected on the admin bot gets a one-time link to the Owners bot, sent here. */
 function dhMoveOwners_() {
@@ -386,7 +386,7 @@ function dhOwnerTgAction_(q) {
   if (!chat || fromChat !== chat || String(q.from && q.from.id) !== chat) fail('UNAUTHORIZED_AGENT', 403);
   const listing = dhOwnerListingRow_(reference);
   if (!listing) fail('UNAUTHORIZED_AGENT', 403);
-  const dhAdminSend_ = text => dhAdminSendAs_(contact, text);
+  const dhAdminSend_ = (text, markup) => dhAdminSendAs_(contact, text, markup);
   const h = dhLeadHtml_, original = String(q.message.text || '').slice(0, 1500);
   const done = label => { try { tg('editMessageReplyMarkup', { chat_id: fromChat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [[{ text: label, callback_data: 'M|' + reference + '|s' }]] } }); } catch (e) { log(reference, 'OWNER_BUTTON_UPDATE_FAILED'); } };
   const head = h(reference) + ' · ' + h(listing.title);
@@ -405,6 +405,18 @@ function dhOwnerTgAction_(q) {
     if (op === 't') dhTgSendVerified_(chat, 'Please type the days and times that suit you, and DwellHunt will arrange it with the visitor.');
     ack(q, 'Thanks, DwellHunt has been told.');
     return { status: { y: 'owner_viewing_accepted', d: 'owner_viewing_declined', t: 'owner_viewing_other_time' }[op] };
+  }
+  // Owners ask to renew; the team approves it on the admin bot (agents renew their own listings straight away).
+  if (op === 'n' && contact.bot !== 'agent') {
+    if (['published', 'expired'].indexOf(listing.status) < 0) { ack(q, 'This listing is ' + listing.status + '.'); return { ignored: true }; }
+    done('⏳ Renewal sent to DwellHunt');
+    dhTgSendVerified_(chat, '⏳ Thanks! We have asked DwellHunt to renew <b>' + h(listing.title) + '</b> for another month. You will get a message here once it is approved.');
+    dhOwnerNote_(reference, 'renewal requested (by owner on Telegram)');
+    const b = (text, o) => ({ text, callback_data: 'O|' + reference + '|' + listing.key + '|' + o });
+    dhAdminSend_('🔁 <b>Owner asks to renew</b> · ' + head + '\nLive until ' + h(dhOwnerDateText_(listing.expires)) + ' (' + h(listing.status) + ').\nApprove to keep it live for another month.',
+      { inline_keyboard: [[b('✅ Approve renewal', 'n'), b('❌ Decline', 'd')]] });
+    ack(q, 'Sent to DwellHunt for approval.');
+    return { status: 'owner_renewal_requested' };
   }
   if (op === 'n' || op === 'x') {
     const result = dhOwnerApply_(reference, op, 'owner');

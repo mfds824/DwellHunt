@@ -64,7 +64,10 @@ function dhVrFreeSlots_(reference, kind) {
 function dhVrSlotsPublic_(p) {
   const reference = String((p && p.reference) || '');
   if (!/^OL-\d{4}-\d{4}$/.test(reference)) fail('INVALID_REQUEST', 422);
-  // In-person visit times are never public: a buyer sees them only on their feedback page after a video call.
+  // An agent's listing: the free times that agent chose to share (AgentTimes.gs).
+  const agent = typeof dhAgentSlotsPublic_ === 'function' ? dhAgentSlotsPublic_(reference) : null;
+  if (agent) return { httpStatus: 200, ok: true, slots: agent.slots, visitSlots: agent.visitSlots };
+  // On an owner's listing in-person visit times are never public: a buyer sees them only on their feedback page after a video call.
   return { httpStatus: 200, ok: true, slots: dhVrFreeSlots_(reference, 'video'), visitSlots: [] };
 }
 

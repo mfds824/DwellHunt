@@ -157,3 +157,24 @@ test("asking for a listing check needs a session and no human check; post cards 
     assert.equal(b.topic, ""); assert.equal(b.listing, undefined);
   } finally { globalThis.fetch = original; }
 });
+
+test("editing a listing needs a session and no human check; the dashboard gets only the edit fields of a listing", async () => {
+  const original = globalThis.fetch;
+  try {
+    let calls = stub({ ok: true, httpStatus: 200, status: "listing_saved" });
+    assert.equal((await worker.fetch(post("listings/edit", { reference: "OL-2611-0002", op: "offer", value: true }), env)).status, 401);
+    assert.equal(calls.length, 0);
+    const ok = await worker.fetch(post("listings/edit", { session: SESSION, reference: "OL-2611-0002", op: "offer", value: true }), env);
+    assert.equal(ok.status, 200); assert.equal(calls[0].body.action, "agent_listing_edit");
+    assert.ok(!calls.some(c => c.url.includes("siteverify")));
+    calls = stub({ ok: true, httpStatus: 200, status: "signed_in", agent: { id: "AG-2611-0001" }, listings: [
+      { reference: "OL-2611-0002", status: "published", editable: true, description: "Nice", underOffer: true, verified: true, canRenew: "yes", street: "1 Private Road",
+        history: [{ at: "2026-12-22", field: "Price", old: "1", now: "2", agentId: "AG-2611-0001" }] },
+      { reference: "OL-2611-0003", status: "withdrawn", editable: false, description: "Old" }] });
+    const body = await (await worker.fetch(post("me", { session: SESSION }), env)).json() as any;
+    const [a, b] = body.listings;
+    assert.equal(a.editable, true); assert.equal(a.underOffer, true); assert.equal(a.canRenew, false, "only a real true");
+    assert.equal("street" in a, false); assert.deepEqual(a.history, [{ at: "2026-12-22", field: "Price", old: "1", now: "2" }]);
+    assert.equal(b.editable, undefined); assert.equal(b.description, undefined);
+  } finally { globalThis.fetch = original; }
+});

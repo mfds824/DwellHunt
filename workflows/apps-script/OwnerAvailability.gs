@@ -45,6 +45,8 @@ function dhAvailAddDays_(date, n) { return new Date(Date.parse(date + 'T00:00:00
 /** The Monday of the week to plan: next week on Sunday, otherwise this week. */
 function dhAvailUpcoming_(ms) { const t = dhAvailSl_(ms); return t.dow === 6 ? dhAvailAddDays_(t.date, 1) : dhAvailAddDays_(t.date, -t.dow); }
 function dhAvailThisMonday_(ms) { const t = dhAvailSl_(ms); return dhAvailAddDays_(t.date, -t.dow); }
+/** True when no time of that week can still be booked: its last start (Sunday 19:30) is less than DH_VR_LEAD_HOURS away. */
+function dhAvailFinished_(week) { return Date.parse(dhVrSlotIso_(week, '6-1930')) < Date.now() + DH_VR_LEAD_HOURS * 3600000; }
 function dhAvailDayText_(date) { const d = new Date(Date.parse(date + 'T00:00:00Z')); return DH_AVAIL_DAYS[(d.getUTCDay() + 6) % 7] + ' ' + d.getUTCDate() + ' ' + DH_AVAIL_MONTHS[d.getUTCMonth()]; }
 function dhAvailWeekText_(week) { return dhAvailDayText_(week) + ' to ' + dhAvailDayText_(dhAvailAddDays_(week, 6)); }
 function dhAvailCleanSlots_(list, times) {
@@ -178,6 +180,7 @@ function dhAvailTgAction_(q) {
   if (op !== 's' && op !== 'p') fail('INVALID_AGENT_ACTION', 400);
   if (!dhAvailLive_()) { ack(q, 'Viewing times are not open yet.'); return { ignored: true }; }
   if (week < dhAvailThisMonday_()) { ack(q, 'That week has passed.'); return { ignored: true }; }
+  if (op === 's' && dhAvailFinished_(week)) { ack(q, 'That week is finished. Send /times for next week.'); return { ignored: true }; }
   const found = dhAvailRow_(reference, week, true);
   const saved = dhAvailApply_(found, reference, week, op, [], []);
   if (!saved) { ack(q, 'No times were saved last week. Tap Choose my times.'); return { ignored: true }; }
@@ -191,12 +194,27 @@ function dhAvailTgAction_(q) {
   return { status: op === 'p' ? 'availability_paused' : 'availability_same' };
 }
 
+/** The "Plan next week" button on a finished week's page: a "get" for the week now being planned, with the key of an earlier
+ * week of the same listing. The old key never opens the other week: the bot sends that week's own link to the owner's chat. */
+function dhAvailSendUpcoming_(reference, week, key) {
+  const col = dhAvailCol_;
+  if (week !== dhAvailUpcoming_() || !dhAvailRows_(dhAvailSheet_()).some(r => r[col('Reference')] === reference && r[col('Week Start')] < week && equal(key, r[col('Link Key')]))) return null;
+  const listing = dhAvailListing_(reference);
+  if (!listing) fail('LISTING_NOT_AVAILABLE', 409);
+  if (!dhAvailLive_()) fail('NOT_OPEN', 409);
+  if (!dhAvailSend_(listing, week, 'manual')) fail('TELEGRAM_FAILED', 503);
+  return { httpStatus: 200, ok: true, status: 'link_sent' };
+}
+
 /** Gateway action "owner_availability" from the slot page: { reference, week, key, op: get | save | same | pause, slots, visitSlots }. */
 function dhAvailPage_(p) {
   const reference = String(p.reference || ''), week = String(p.week || ''), op = String(p.op || '');
   if (!/^OL-\d{4}-\d{4}$/.test(reference) || !/^\d{4}-\d{2}-\d{2}$/.test(week) || ['get', 'save', 'same', 'pause'].indexOf(op) < 0) fail('INVALID_REQUEST', 422);
   const found = dhAvailRow_(reference, week, false);
-  if (!found || !equal(p.key, found.r[dhAvailCol_('Link Key')])) fail('LINK_INVALID', 403);
+  if (!found || !equal(p.key, found.r[dhAvailCol_('Link Key')])) {
+    const sent = op === 'get' ? dhAvailSendUpcoming_(reference, week, p.key) : null;
+    return sent || fail('LINK_INVALID', 403);
+  }
   const listing = dhAvailListing_(reference);
   if (!listing || !listing.video) fail('LISTING_NOT_AVAILABLE', 409);
   const col = dhAvailCol_;

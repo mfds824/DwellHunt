@@ -19,6 +19,7 @@ const ROUTES: Record<string, string> = {
   "/api/dwellhunt/owner-listings": "dwellhunt-owner-listing",
   "/api/dwellhunt/owner-listings/public": "dwellhunt-owner-listings-public",
   "/api/dwellhunt/listing-report": "dwellhunt-listing-report",
+  "/api/dwellhunt/experiment-view": "dwellhunt-experiment-view",
   "/api/dwellhunt/agents/signup": "dwellhunt-agent-signup",
   "/api/dwellhunt/agents/code": "dwellhunt-agent-code",
   "/api/dwellhunt/agents/verify": "dwellhunt-agent-verify",
@@ -29,6 +30,11 @@ const ROUTES: Record<string, string> = {
   "/api/dwellhunt/agents/signout": "dwellhunt-agent-signout",
   "/api/dwellhunt/agents/listings": "dwellhunt-agent-listing",
   "/api/dwellhunt/agents/listings/check": "dwellhunt-agent-listing-check",
+  "/api/dwellhunt/agents/listings/edit": "dwellhunt-agent-listing-edit",
+  "/api/dwellhunt/agents/leads": "dwellhunt-agent-leads",
+  "/api/dwellhunt/agents/leads/update": "dwellhunt-agent-lead-update",
+  "/api/dwellhunt/agents/times": "dwellhunt-agent-times",
+  "/api/dwellhunt/agent-viewing": "dwellhunt-agent-viewing",
   "/api/dwellhunt/agents/profile": "dwellhunt-agent-profile",
   "/api/dwellhunt/agents/posts": "dwellhunt-agent-post",
   "/api/dwellhunt/agents/posts/delete": "dwellhunt-agent-post-delete",
@@ -56,6 +62,9 @@ const OWNER_LISTING = "dwellhunt-owner-listing";
 const OWNER_PUBLIC = "dwellhunt-owner-listings-public";
 // Anonymous "Report this listing" (Apps Script ListingReports.gs). Needs a human check; only three fields are forwarded.
 const LISTING_REPORT = "dwellhunt-listing-report";
+// "A visitor saw version B of the running split test" (Apps Script Experiments.gs): only a count, with no visitor details.
+const EXPERIMENT_VIEW = "dwellhunt-experiment-view";
+const EXPERIMENT_KEY = /^[a-z0-9-]{1,40}$/;
 // Buyer video viewing requests on owner listings (Apps Script ViewingRequests.gs): free times (GET) and a request (human check).
 const OWNER_SLOTS = "dwellhunt-owner-slots";
 const VIEWING_REQUEST = "dwellhunt-viewing-request";
@@ -66,7 +75,8 @@ const AGENT_TASKS: Record<string, string> = {
   "dwellhunt-agent-me": "agent_me", "dwellhunt-agent-signout": "agent_signout", "dwellhunt-agent-listing": "agent_listing",
   "dwellhunt-agent-profile": "agent_profile_save", "dwellhunt-agent-post": "agent_post", "dwellhunt-agent-post-delete": "agent_post_delete",
   "dwellhunt-agent-telegram": "agent_telegram", "dwellhunt-agent-login": "agent_login", "dwellhunt-agent-password": "agent_password",
-  "dwellhunt-agent-listing-check": "agent_listing_check", "dwellhunt-agent-google": "agent_google",
+  "dwellhunt-agent-listing-check": "agent_listing_check", "dwellhunt-agent-leads": "agent_leads", "dwellhunt-agent-lead-update": "agent_lead_update", "dwellhunt-agent-google": "agent_google",
+  "dwellhunt-agent-times": "agent_times", "dwellhunt-agent-listing-edit": "agent_listing_edit",
 };
 // "Continue with Google": the browser gets a signed ID token from Google and the Worker checks it here (signature against
 // Google's published keys, issuer, our client ID, expiry, verified email). Apps Script only ever sees the proven email.
@@ -147,6 +157,8 @@ export function publicAgentSafe(x: unknown) {
     areas: Array.isArray(a.areas) ? a.areas.slice(0, 8).map(v => cut(v, 40)) : [], verified: a.verified === true,
     logo: /^https:\/\/res\.cloudinary\.com\//.test(String(a.logo ?? "")) ? cut(a.logo, 400) : "",
     videoViewings: a.videoViewings === true, registeredAgency: a.registeredAgency === true,
+    ...(/^\d{9,15}$/.test(String(a.whatsapp ?? "")) ? { whatsapp: String(a.whatsapp) } : {}),
+    ...(/^\d{9,15}$/.test(String(a.phone ?? "")) ? { phone: String(a.phone) } : {}),
     languages: Array.isArray(a.languages) ? a.languages.slice(0, 10).map(v => cut(v, 20)) : [] };
   if (Array.isArray(a.stories)) out.stories = a.stories.slice(0, 10).map(safePost);
   if (Array.isArray(a.posts)) out.posts = a.posts.slice(0, 30).map(safePost);
@@ -158,8 +170,20 @@ const AGENT_TURNSTILE_ACTIONS: Record<string, string> = {
   "dwellhunt-agent-signup": "agent_signup", "dwellhunt-agent-code": "agent_signin", "dwellhunt-agent-login": "agent_signin", "dwellhunt-agent-google": "agent_signin", "dwellhunt-agent-listing": "owner_listing",
 };
 const AGENT_SESSION_TASKS = new Set(["dwellhunt-agent-me", "dwellhunt-agent-signout", "dwellhunt-agent-listing",
-  "dwellhunt-agent-profile", "dwellhunt-agent-post", "dwellhunt-agent-post-delete", "dwellhunt-agent-telegram", "dwellhunt-agent-password", "dwellhunt-agent-listing-check"]);
+  "dwellhunt-agent-profile", "dwellhunt-agent-post", "dwellhunt-agent-post-delete", "dwellhunt-agent-telegram", "dwellhunt-agent-password", "dwellhunt-agent-listing-check", "dwellhunt-agent-listing-edit", "dwellhunt-agent-leads", "dwellhunt-agent-lead-update", "dwellhunt-agent-times"]);
 /** Only these fields of an agent reply reach the browser. */
+/** The agent's own viewing times (Apps Script AgentTimes.gs): rebuilt field by field, numbers and known words only. */
+function agentTimesSafe(value: unknown) {
+  const o = (x: unknown) => x && typeof x === "object" ? x as Record<string, unknown> : {};
+  const list = (x: unknown, max: number) => Array.isArray(x) ? x.slice(0, max) : [];
+  const t = o(value), kinds = o(t.kinds), n = (x: unknown) => Number(x) || 0;
+  return {
+    share: t.share === true, hours: list(t.hours, 7).map(x => ({ on: o(x).on === true, from: n(o(x).from), to: n(o(x).to) })),
+    kinds: { video: kinds.video === true, visit: kinds.visit === true }, gap: n(t.gap), notice: n(t.notice), cap: n(t.cap),
+    busy: list(t.busy, 450).map(x => String(x).slice(0, 15)),
+    plan: Array.isArray(t.plan) ? list(t.plan, 90).map(x => ({ d: String(o(x).d).slice(0, 10), s: n(o(x).s), k: o(x).k === "visit" ? "visit" : "video" })) : null,
+  };
+}
 export function agentSafeResponse(value: unknown) {
   const safe = safeResponse(value);
   const r = value && typeof value === "object" ? value as Record<string, unknown> : {};
@@ -172,16 +196,44 @@ export function agentSafeResponse(value: unknown) {
     // Only the two states a signed-in agent can be in.
     if (a.status === "pending" || a.status === "approved") (safe.agent as Record<string, string>).status = a.status;
   }
-  if (r.profile && typeof r.profile === "object") { const p = publicAgentSafe(r.profile); safe.profile = { bio: p.bio, areas: p.areas, logo: p.logo, videoViewings: p.videoViewings, languages: p.languages }; }
+  if (r.profile && typeof r.profile === "object") { const p = publicAgentSafe(r.profile); safe.profile = { bio: p.bio, areas: p.areas, logo: p.logo, videoViewings: p.videoViewings, languages: p.languages,
+    showWhatsApp: (r.profile as Record<string, unknown>).showWhatsApp === true,
+    callPhone: /^\d{9,15}$/.test(String((r.profile as Record<string, unknown>).callPhone ?? "")) ? String((r.profile as Record<string, unknown>).callPhone) : "" }; }
   // Telegram connect: only a t.me start link and two flags reach the browser.
   if (typeof r.link === "string" && /^https:\/\/t\.me\/[A-Za-z0-9_]{5,32}\?start=[A-Za-z0-9_-]{8,64}$/.test(r.link)) safe.link = r.link;
   if (r.telegram && typeof r.telegram === "object") { const t = r.telegram as Record<string, unknown>; safe.telegram = { available: t.available === true, connected: t.connected === true }; }
+  if (r.times && typeof r.times === "object") safe.times = agentTimesSafe(r.times);
+  if (Array.isArray(r.booked)) safe.booked = r.booked.slice(0, 200).map(x => cut(x, 15));
+  if (typeof r.emailed === "boolean") Object.assign(safe, { emailed: r.emailed, others: Number(r.others) || 0, missed: Number(r.missed) || 0 });
+  if (Array.isArray(r.areas)) safe.areas = r.areas.slice(0, 12).map(x => { const a = x && typeof x === "object" ? x as Record<string, unknown> : {};
+    return { area: String(a.area ?? "").slice(0, 60), listings: Number(a.listings) || 0, asked: Number(a.asked) || 0 }; });
   if (Array.isArray(r.posts)) safe.posts = r.posts.slice(0, 50).map(x => { const p = x && typeof x === "object" ? x as Record<string, unknown> : {};
     return { ...safePost(p), expired: p.expired === true }; });
+  if (Array.isArray(r.leads)) safe.leads = r.leads.slice(0, 200).map(item => {
+    const l = item && typeof item === "object" ? item as Record<string, unknown> : {};
+    const out: Record<string, unknown> = Object.fromEntries(["id", "date", "name", "phone", "email", "reference", "about", "message", "budget", "preferredDate", "preferredTime", "zone", "priority", "status", "note", "followUp"]
+      .map(k => [k, String(l[k] ?? "").slice(0, 1000)]));
+    out.next = Array.isArray(l.next) ? l.next.filter(x => ["c", "n", "v", "d", "m", "p"].includes(String(x))) : [];
+    // What the agent can do about the viewing time this buyer chose (Apps Script AgentViewings.gs).
+    if (l.time && typeof l.time === "object") { const t = l.time as Record<string, unknown>;
+      out.time = { confirmed: t.confirmed === true, ahead: t.ahead === true, taken: t.taken === true, told: t.told === true, when: cut(t.when, 40), people: Number(t.people) || 0, place: Number(t.place) || 0, answer: t.answer === "yes" ? "yes" : "", start: Number(t.start) || 0, theirs: cut(t.theirs, 60) }; }
+    out.erased = l.erased === true;
+    return out;
+  });
+  // The agent's own free start times, for the "Send 3 times" button.
+  if (r.free && typeof r.free === "object") { const f = r.free as Record<string, unknown>;
+    const times = (v: unknown) => (Array.isArray(v) ? v : []).filter(x => typeof x === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00Z$/.test(x)).slice(0, 200);
+    safe.free = { slots: times(f.slots), visitSlots: times(f.visitSlots) }; }
   if (Array.isArray(r.listings)) safe.listings = r.listings.slice(0, 100).map(item => {
     const l = item && typeof item === "object" ? item as Record<string, unknown> : {};
-    return Object.fromEntries(["reference", "title", "status", "purpose", "category", "price", "currency", "pricePeriod", "city", "sentAt", "publishedAt", "expiresAt", "check"]
+    const out: Record<string, unknown> = Object.fromEntries(["reference", "title", "status", "purpose", "category", "price", "currency", "pricePeriod", "city", "sentAt", "publishedAt", "expiresAt", "check"]
       .map(k => [k, String(l[k] ?? "").slice(0, 200)]));
+    // Edit my listings (Apps Script Agents.gs): the agent's own text, three flags and the last few changes.
+    if (l.editable === true) Object.assign(out, { editable: true, description: String(l.description ?? "").slice(0, 4000), underOffer: l.underOffer === true,
+      verified: l.verified === true, canRenew: l.canRenew === true,
+      history: (Array.isArray(l.history) ? l.history : []).slice(0, 5).map(x => { const c = x && typeof x === "object" ? x as Record<string, unknown> : {};
+        return { at: cut(c.at, 40), field: cut(c.field, 40), old: cut(c.old, 300), now: cut(c.now, 300) }; }) });
+    return out;
   });
   return safe;
 }
@@ -312,6 +364,7 @@ const GATEWAY_ACTIONS: Record<string, string> = {
   [OWNER_LISTING]: "owner_listing",
   [OWNER_PUBLIC]: "owner_listings_public",
   [LISTING_REPORT]: "listing_report",
+  [EXPERIMENT_VIEW]: "experiment_view",
   ...AGENT_TASKS,
   ...AGENT_PUBLIC_TASKS,
   "dwellhunt-viewing-booking": "intake",
@@ -327,6 +380,7 @@ const GATEWAY_ACTIONS: Record<string, string> = {
   "dwellhunt-owner-slots": "owner_slots_public",
   "dwellhunt-viewing-request": "viewing_request",
   "dwellhunt-viewing-manage": "viewing_manage",
+  "dwellhunt-agent-viewing": "agent_viewing",
 };
 const GATEWAY_TIMEOUT_MS = 60_000;
 
@@ -347,7 +401,18 @@ function jsonObject(value: string | undefined, code: string): Record<string, unk
 }
 
 /** Same contract as src/gateway.ts callGateway, for the Cloudflare runtime. */
+// Apps Script runs one change at a time and answers BUSY_RETRY before doing anything, so asking again is safe.
+// The timed sweeps are not repeated: the next minute runs them anyway.
+const BACKGROUND_ACTIONS = new Set(["reminders", "followup", "viewing_health", "lead_digest", "meet_readiness", "owner_availability_tick", "viewing_requests_tick"]);
+export const BUSY_RETRY_DELAYS_MS = [1500, 4000];
 export async function callAppsScript(action: string, payload: Record<string, unknown>, env: Env) {
+  for (let attempt = 0; ; attempt++) {
+    const result = await callAppsScriptOnce(action, payload, env);
+    if (result.code !== "BUSY_RETRY" || BACKGROUND_ACTIONS.has(action) || attempt >= BUSY_RETRY_DELAYS_MS.length) return result;
+    await new Promise(resolve => setTimeout(resolve, BUSY_RETRY_DELAYS_MS[attempt]));
+  }
+}
+async function callAppsScriptOnce(action: string, payload: Record<string, unknown>, env: Env) {
   let url: URL;
   try { url = new URL(env.APPS_SCRIPT_EXEC_URL || ""); } catch { throw new GatewayFailure("CONFIG_EXEC_URL"); }
   if (url.protocol !== "https:" || url.hostname !== "script.google.com" || !url.pathname.endsWith("/exec"))
@@ -442,6 +507,24 @@ export function availabilitySafe(x: unknown) {
     visitSlots: Array.isArray(r.visitSlots) ? r.visitSlots.filter(s => typeof s === "string" && VISIT_SLOT.test(s)).slice(0, 7 * 12) : [],
     video: r.video === true, paused: r.paused === true, lastWeek: Number.isInteger(r.lastWeek) ? r.lastWeek : 0, editable: r.editable === true };
 }
+async function handleExperimentView(request: Request, env: Env, cors: HeadersInit): Promise<Response> {
+  if (!request.headers.get("Origin")) return json({ ok: false, code: "ORIGIN_DENIED" }, 403, cors);
+  const raw = await request.text();
+  if (raw.length > 300) return json({ ok: false, code: "PAYLOAD_TOO_LARGE" }, 413, cors);
+  let body: { key?: unknown; variant?: unknown } | null = null;
+  try { body = JSON.parse(raw); } catch { /* refused below */ }
+  if (!body || typeof body.key !== "string" || !EXPERIMENT_KEY.test(body.key) || (body.variant !== "A" && body.variant !== "B"))
+    return json({ ok: false, code: "INVALID_REQUEST" }, 422, cors);
+  if (!usesAppsScriptDirect(env, EXPERIMENT_VIEW)) return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
+  try {
+    const safe = safeResponse(await callAppsScript("experiment_view", { key: body.key, variant: body.variant }, env));
+    return json(safe, Number(safe.httpStatus), cors);
+  } catch (error) {
+    console.error("Apps Script gateway failed", { action: "experiment_view", reason: failureCode(error) });
+    return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
+  }
+}
+
 async function handleOwnerAvailability(request: Request, env: Env, cors: HeadersInit): Promise<Response> {
   const contentType = request.headers.get("Content-Type")?.toLowerCase() ?? "";
   if (!contentType.startsWith("application/json") && !contentType.startsWith("text/plain")) return json({ ok: false, code: "JSON_REQUIRED" }, 415, cors);
@@ -505,6 +588,40 @@ async function handleViewingManage(request: Request, env: Env, cors: HeadersInit
     return json(safe, Number(safe.httpStatus), cors);
   } catch (error) {
     console.error("Apps Script gateway failed", { action: "viewing_manage", reason: failureCode(error) });
+    return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
+  }
+}
+
+// The buyer's answer about a viewing an agent confirmed (agent-viewing.html, Apps Script AgentViewings.gs): the key from the
+// buyer's email is the proof, so no human check is needed. Opening the page only reads ("get").
+const AGENT_VIEWING = "dwellhunt-agent-viewing";
+export function agentViewingRequest(x: unknown) {
+  const p = x && typeof x === "object" && !Array.isArray(x) ? x as Record<string, unknown> : {};
+  return typeof p.id === "string" && /^lead[a-f0-9]{16}$/.test(p.id) && typeof p.key === "string" && /^[a-f0-9]{64}$/.test(p.key) &&
+    typeof p.op === "string" && ["get", "yes", "no", "change"].includes(p.op) ? { id: p.id, key: p.key, op: p.op } : null;
+}
+export function agentViewingSafe(x: unknown) {
+  const r = x && typeof x === "object" ? x as Record<string, unknown> : {};
+  const safe = safeResponse(r) as Record<string, unknown>;
+  if (r.ok !== true || safe.ok !== true) return safe;
+  const start = Date.parse(String(r.start ?? ""));
+  return { ...safe, status: ["confirmed", "cancelled", "past"].includes(String(r.status)) ? r.status : "cancelled", title: cut(r.title, 160), agent: cut(r.agent, 120),
+    reference: /^OL-\d{4}-\d{4}$/.test(String(r.reference ?? "")) ? r.reference : "", start: Number.isFinite(start) ? new Date(start).toISOString() : "",
+    kind: r.kind === "visit" ? "visit" : "video", answer: ["yes", "no", "change"].includes(String(r.answer)) ? r.answer : "" };
+}
+async function handleAgentViewing(request: Request, env: Env, cors: HeadersInit): Promise<Response> {
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > 1024) return json({ ok: false, code: "PAYLOAD_TOO_LARGE" }, 413, cors);
+  let body: unknown;
+  try { body = JSON.parse(raw); } catch { return json({ ok: false, code: "INVALID_JSON" }, 400, cors); }
+  const payload = agentViewingRequest(body);
+  if (!payload) return json({ ok: false, code: "INVALID_REQUEST" }, 422, cors);
+  if (!usesAppsScriptDirect(env, AGENT_VIEWING)) return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
+  try {
+    const safe = agentViewingSafe(await callAppsScript("agent_viewing", payload, env));
+    return json(safe, Number(safe.httpStatus), cors);
+  } catch (error) {
+    console.error("Apps Script gateway failed", { action: "agent_viewing", reason: failureCode(error) });
     return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
   }
 }
@@ -678,15 +795,20 @@ export default {
         const result = await callAppsScript(GATEWAY_ACTIONS[taskId], {}, env);
         const listings = result.ok === true && Array.isArray(result.listings) ? result.listings.slice(0, 200) : null;
         if (!listings) throw new GatewayFailure("GATEWAY_INVALID_RESPONSE");
-        return json({ ok: true, listings }, 200, { ...cors, "Cache-Control": "public, max-age=120" });
+        const test = result.experiment as { key?: unknown; split?: unknown } | undefined;
+        const experiment = test && typeof test.key === "string" && EXPERIMENT_KEY.test(test.key) && Number(test.split) > 0 && Number(test.split) < 100
+          ? { experiment: { key: test.key, split: Number(test.split) } } : {};
+        return json({ ok: true, listings, ...experiment }, 200, { ...cors, "Cache-Control": "public, max-age=120" });
       } catch (error) {
         console.error("Apps Script gateway failed", { action: GATEWAY_ACTIONS[taskId], reason: failureCode(error) });
         return json({ ok: false, code: "SERVICE_UNAVAILABLE" }, 503, cors);
       }
     }
     if (request.method !== "POST") return json({ ok: false, code: "METHOD_NOT_ALLOWED" }, 405, cors);
+    if (taskId === EXPERIMENT_VIEW) return handleExperimentView(request, env, cors);
     if (taskId === OWNER_AVAILABILITY) return handleOwnerAvailability(request, env, cors);
     if (taskId === VIEWING_MANAGE) return handleViewingManage(request, env, cors);
+    if (taskId === AGENT_VIEWING) return handleAgentViewing(request, env, cors);
     if(env.AUTOMATION_ENVIRONMENT === "production" && env.PUBLIC_BOOKINGS_ENABLED !== "true" &&
       ["dwellhunt-viewing-booking","dwellhunt-viewing-buyer-actions"].includes(taskId))
       return json({ok:false,code:"BOOKINGS_NOT_OPEN"},503,cors);
@@ -712,7 +834,7 @@ export default {
     if (AGENT_SESSION_TASKS.has(taskId) && !(typeof data.session === "string" && /^[a-f0-9]{64}$/.test(data.session)))
       return json({ ok: false, code: "SIGNED_OUT" }, 401, cors);
     if (taskId !== "dwellhunt-viewing-agent-approval" && !(taskId in BOT_TASKS) && !["dwellhunt-agent-verify", "dwellhunt-agent-me", "dwellhunt-agent-signout",
-      "dwellhunt-agent-profile", "dwellhunt-agent-post", "dwellhunt-agent-post-delete", "dwellhunt-agent-telegram", "dwellhunt-agent-password", "dwellhunt-agent-listing-check"].includes(taskId)) {
+      "dwellhunt-agent-profile", "dwellhunt-agent-post", "dwellhunt-agent-post-delete", "dwellhunt-agent-telegram", "dwellhunt-agent-password", "dwellhunt-agent-listing-check", "dwellhunt-agent-listing-edit", "dwellhunt-agent-leads", "dwellhunt-agent-lead-update", "dwellhunt-agent-times"].includes(taskId)) {
       const turnstileToken = data.turnstile_token ?? data.turnstileToken ?? data["cf-turnstile-response"];
       if (taskId === "dwellhunt-viewing-booking" || taskId === "dwellhunt-viewing-buyer-actions") {
         // Apps Script is the sole Siteverify verifier for bookings and management actions. Forward the fresh token

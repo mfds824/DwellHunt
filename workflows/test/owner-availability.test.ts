@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
 
 const read = (f: string) => readFileSync(new URL('../apps-script/' + f, import.meta.url), 'utf8');
-const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs', 'OwnerAvailability.gs', 'ViewingRequests.gs', 'ViewingApproval.gs', 'ViewingConfirm.gs', 'ViewingReminders.gs', 'ViewingFeedback.gs', 'AdminListings.gs'].map(read).join('\n');
+const source = ['Code.gs', 'Leads.gs', 'OwnerListings.gs', 'OwnerTelegram.gs', 'Agents.gs', 'AgentTelegram.gs', 'AgentViewings.gs', 'OwnerAvailability.gs', 'ViewingRequests.gs', 'ViewingApproval.gs', 'ViewingConfirm.gs', 'ViewingReminders.gs', 'ViewingFeedback.gs', 'AdminListings.gs'].map(read).join('\n');
 const ADMIN = '8394706632', OWNER = '5550001', AGENT = '6660001', STRANGER = '7770002';
 const BOT_NAMES: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'DwellHuntViewingStagingBot', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'DwellHuntOwnersBot', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'DwellHuntAgentsBot' };
 const TOKEN_BOT: Record<string, string> = { '100001:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA': 'admin', '100002:OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO': 'owner', '100003:GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG': 'agent' };
@@ -206,6 +206,33 @@ test('the admin /times command checks the listing and can send next week\'s link
   assert.equal(link(lastOwner(h))[2], '2026-11-30');
   assert.match(h.messages(ADMIN, 'admin').at(-1).text, /Sent OL-\d{4}-\d{4} the viewing-times link for Mon 30 Nov to Sun 6 Dec/);
   assert.match(h.c.DH_ADMIN_HELP_, /\/times OL-2611-0001/);
+});
+
+test('"Plan next week": an old link has the bot send the owner the right week, and never opens that week itself', () => {
+  const h = harness(); h.store.OWNER_AVAILABILITY_LIVE = 'on'; at(h, WED);
+  const ref = videoListing(h), other = videoListing(h);
+  h.c.dhAvailSend_(h.c.dhAvailListing_(other), '2026-11-23', 'manual');
+  const otherKey = link(lastOwner(h))[3];
+  h.c.dhAvailSend_(h.c.dhAvailListing_(ref), '2026-11-23', 'manual');
+  const [, , oldWeek, oldKey] = link(lastOwner(h)), next = '2026-11-30';
+  const ask = (extra: any = {}) => h.c.dhAvailPage_({ reference: ref, week: next, key: oldKey, op: 'get', ...extra });
+  assert.equal(h.c.dhAvailFinished_(oldWeek), false);
+  assert.throws(() => ask(), /LINK_INVALID/, 'not while this week is still being planned');
+  at(h, SUN_1700);
+  assert.equal(h.c.dhAvailFinished_(oldWeek), true); assert.equal(h.c.dhAvailFinished_(next), false);
+  const before = h.messages(OWNER, 'owner').length, reply = ask();
+  assert.deepEqual(JSON.parse(JSON.stringify(reply)), { httpStatus: 200, ok: true, status: 'link_sent' }, 'no key, times or title in the reply');
+  assert.equal(h.messages(OWNER, 'owner').length, before + 1);
+  assert.match(lastOwner(h).text, /Viewing times for next week/);
+  const [, r, w, newKey] = link(lastOwner(h));
+  assert.deepEqual([r, w], [ref, next]); assert.notEqual(newKey, oldKey);
+  assert.throws(() => ask({ key: otherKey }), /LINK_INVALID/, "another listing's key");
+  assert.throws(() => ask({ key: 'b'.repeat(64) }), /LINK_INVALID/);
+  assert.throws(() => ask({ week: '2026-12-07' }), /LINK_INVALID/, 'only the week being planned');
+  for (const op of ['save', 'same', 'pause']) assert.throws(() => ask({ op, slots: ['0-0900'] }), /LINK_INVALID/, op + ' with an old key');
+  assert.equal(ask({ key: newKey }).week, next, 'the new link works as usual');
+  // The old message's "Same as last week" button no longer saves times nobody can book.
+  assert.equal(bot(h, 'owner', press(OWNER, `A|${ref}|${oldWeek}|s`)).ignored, true);
 });
 
 // --- Stage 2: buyer video viewing requests ---
