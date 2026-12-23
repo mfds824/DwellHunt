@@ -1,5 +1,6 @@
 /* The "Your leads" panel on the agent dashboard: enquiries about the agent's own listings and profile, the stage of
  * each, one-tap contact, and a private note with a follow-up date. Backend: AgentLeads.gs via agents/leads. */
+import { localTime, theirTime, placeName, sameTime, threeTimes, threeText } from './time-zones.js?v=20261223-tz1';
 export const LEAD_STAGES = { new: 'New', 'follow-up': 'New again', contacted: 'Contacted', 'no answer': 'No answer', 'viewing booked': 'Viewing confirmed', 'did not come': 'Did not come', 'offer made': 'Offer made',
   'viewing done': 'Viewing done', deal: 'Deal done', 'not interested': 'Not interested' };
 const STEP_LABELS = { c: 'Contacted', v: 'Viewing done', m: 'Did not come', p: 'Offer made', d: 'Deal done', n: 'Not interested' };
@@ -105,13 +106,25 @@ export function whatsappText(lead, agent = {}) {
   const first = String(lead.name || '').trim().split(/\s+/)[0];
   const about = String(lead.about || ''), video = /Video viewing/.test(about), home = about.replace(/ · .*$/, '').trim();
   const me = agent.name ? 'this is ' + agent.name + (agent.agency && agent.agency !== agent.name ? ' from ' + agent.agency : '') : '';
-  const when = lead.time && lead.time.when ? lead.time.when
+  const theirs = lead.time && lead.time.start ? theirTime(lead.time.start, lead.zone) : '';
+  const when = lead.time && lead.time.when ? lead.time.when + (theirs ? ' in Sri Lanka, which is ' + theirs : '')
     : lead.preferredDate ? dayWords(lead.preferredDate) + (lead.preferredTime ? ', ' + lead.preferredTime : '') : '';
   return [`Hello${first ? ' ' + first : ''}${me ? ', ' + me : ''}.`,
     home && home !== 'Your profile' ? `Thank you for asking about "${home}" on DwellHunt.` : 'Thank you for contacting me on DwellHunt.',
     video ? 'I can show it to you on a video call.' : '',
     when ? `You asked for ${when}. Does that still suit you?` : home && home !== 'Your profile' ? 'When would you like to see it?' : 'How can I help you?',
     'You can reply here or call me.'].filter(Boolean).join(' ');
+}
+
+/** Stages where a buyer may still need times to choose from (Apps Script AgentTimes.gs DH_THREE_STAGES). */
+const THREE_STAGES = ['new', 'follow-up', 'contacted', 'no answer', 'did not come'];
+export const canSendTimes = (lead, free) => !!free && !lead.erased && !!(lead.phone || lead.email) && THREE_STAGES.includes(lead.status) && !(lead.time && lead.time.confirmed);
+/** Three of the agent's free times for this buyer, the message in the buyer's own time, and where it opens. */
+export function threeForLead(lead, agent, free, now = Date.now()) {
+  const home = String(lead.about || '').replace(/ · .*$/, '').trim(), pick = threeTimes(leadType(lead), lead.zone, free, now);
+  const text = pick.times.length ? threeText(agent || {}, lead.name, home === 'Your profile' ? '' : home, lead.zone, pick) : '';
+  const wa = text && whatsappLink(lead.phone, text);
+  return { ...pick, text, whatsapp: !!wa, link: wa || (text && lead.email ? `mailto:${lead.email}?subject=${encodeURIComponent('Times to choose from')}&body=${encodeURIComponent(text)}` : '') };
 }
 
 /** Calls back when the agent returns to the page (another app, tab or window), at most once every `gap` ms. Returns a stop function. */
@@ -137,7 +150,7 @@ export function createLeadStore(React, agentCall) {
       if (!session.session) return;
       let live = true;
       agentCall('leads', { session: session.session })
-        .then(r => { if (live) setData({ loading: false, leads: r.leads || [], message: '' }); })
+        .then(r => { if (live) setData({ loading: false, leads: r.leads || [], free: r.free, message: '' }); })
         // A failed refresh in the background keeps the leads already on screen.
         .catch(error => { if (live) setData(o => tick.quiet && o.leads.length && error.code !== 'SIGNED_OUT' ? o : { ...o, loading: false, message: error.message }); });
       return () => { live = false; };
@@ -154,21 +167,36 @@ export function createLeadInbox(React, agentCall) {
   /** The time this buyer chose: who else wants it, and one button to confirm it. Emails go out only after a second tap. */
   function ViewingTime({ time: t, name, busy, onSend }) {
     const [sure, setSure] = React.useState(false), who = name || 'the buyer', others = t.people - 1;
+    const theirs = t.theirs && h('span', { className: 'dh-lead-theirs' }, `For the buyer: ${t.theirs}`);
     const tap = (text, onClick, main) => h('button', { type: 'button', className: main ? 'dh-agent-primary' : 'dh-agent-secondary', disabled: busy, onClick }, text);
     if (t.confirmed) return h('div', { className: 'dh-lead-time is-set' },
-      h('strong', null, (t.ahead ? 'Confirmed: ' : 'Viewing was ') + t.when),
+      h('strong', null, (t.ahead ? 'Confirmed: ' : 'Viewing was ') + t.when), theirs,
       h('span', null, !t.ahead ? 'How did it go? Choose below.' : t.answer === 'yes' ? `${who} said they are coming.` : `We ask ${who} by email the day before if they can still come.`),
       t.ahead && (sure ? h('div', { className: 'dh-lead-actions' }, h('span', null, 'The buyer will be told and offered your other free times.'),
         tap('Yes, cancel it', () => onSend('zy')), tap('Keep it', () => setSure(false), true)) : tap('I can’t make it', () => setSure(true))));
     if (t.taken) return h('div', { className: 'dh-lead-time' }, h('strong', null, t.when + ' is taken'), h('span', null, 'You confirmed someone else. ' + (t.told ? 'We emailed this buyer your other free times.' : 'Please offer this buyer another time.')));
     return h('div', { className: 'dh-lead-time' },
-      h('strong', null, others > 0 ? `${t.people} people asked for ${t.when}` : 'Asked for ' + t.when),
+      h('strong', null, others > 0 ? `${t.people} people asked for ${t.when}` : 'Asked for ' + t.when), theirs,
       h('span', null, sure ? `We will email ${who}${others > 0 ? ` and offer ${others === 1 ? 'the other buyer' : `the other ${others} buyers`} your other free times` : ''}. This time comes off all your listings.`
         : others > 0 ? (t.place === 1 ? 'Best match of the ' + t.people + '. ' : t.place ? `Number ${t.place} of ${t.people}, best match first. ` : '') + 'You choose one person.' : 'It is not booked until you confirm.'),
       sure ? h('div', { className: 'dh-lead-actions' }, tap(busy ? 'Saving…' : 'Yes, confirm', () => onSend('by'), true), tap('Back', () => setSure(false))) : tap('Confirm this time', () => setSure(true), true));
   }
 
-  function LeadCard({ session, lead, onChanged, focused }) {
+  /** Three free times to look at first; the agent then opens WhatsApp (or email) with the message ready, and sends it. */
+  function SendTimes({ lead, agent, free }) {
+    const [open, setOpen] = React.useState(false), t = open ? threeForLead(lead, agent, free) : null, what = t && (t.kind === 'video' ? 'video call' : 'visit');
+    return h('div', { className: 'dh-lead-three' },
+      h('button', { type: 'button', className: 'dh-agent-secondary', 'aria-expanded': open, onClick: () => setOpen(!open) }, open ? 'Hide times' : 'Send 3 times'),
+      open && (t.times.length ? h('div', { className: 'dh-lead-time' },
+        h('strong', null, t.times.length === 1 ? `Your free ${what} time` : `Your free ${what} times`),
+        h('ol', null, t.times.map(iso => { const ms = Date.parse(iso), at = localTime(ms, 'Asia/Colombo'), theirs = theirTime(ms, lead.zone);
+          return h('li', { key: iso }, `${at.date}, ${at.time}`, theirs && h('span', { className: 'dh-lead-theirs' }, ` · ${theirs}`)); })),
+        h('span', null, lead.zone ? 'You can change the message before you send it. Nothing is booked yet.' : 'We do not know this buyer’s time zone, so the message says Sri Lanka time. Nothing is booked yet.'),
+        h('a', { className: 'dh-agent-primary', href: t.link, ...(t.whatsapp ? { target: '_blank', rel: 'noopener noreferrer' } : {}) }, t.whatsapp ? 'Open WhatsApp' : 'Open email'))
+        : h('p', { className: 'dh-agent-meta', role: 'status' }, t.free ? `All your free ${what} times are at night in ${placeName(lead.zone || 'Asia/Colombo')}. Please add other times under Times.` : `You have no free ${what} times to send. Please set them under Times first.`)));
+  }
+
+  function LeadCard({ session, lead, free, onChanged, focused }) {
     const [note, setNote] = React.useState(lead.note || '');
     const [followUp, setFollowUp] = React.useState(lead.followUp || '');
     const [state, setState] = React.useState({ busy: false, message: '' });
@@ -212,13 +240,15 @@ export function createLeadInbox(React, agentCall) {
         badge && h('span', { className: 'dh-lead-priority', 'data-priority': badge[0] }, badge[1]),
         h('span', { className: 'dh-lead-stage' }, LEAD_STAGES[lead.status] || lead.status),
         h('span', { className: 'dh-agent-meta' }, niceDate(lead.date))),
-      h('p', { className: 'dh-agent-meta' }, [lead.about, lead.budget && 'Budget: ' + lead.budget, lead.preferredDate && 'Wants: ' + lead.preferredDate + (lead.preferredTime ? ', ' + lead.preferredTime : '')].filter(Boolean).join(' · ')),
+      h('p', { className: 'dh-agent-meta' }, [lead.about, lead.budget && 'Budget: ' + lead.budget, lead.preferredDate && 'Wants: ' + lead.preferredDate + (lead.preferredTime ? ', ' + lead.preferredTime : ''),
+        !lead.erased && lead.zone && !sameTime(Date.now(), lead.zone) && `${placeName(lead.zone)} time, ${localTime(Date.now(), lead.zone).time} there now`].filter(Boolean).join(' · ')),
       !lead.erased && lead.time && h(ViewingTime, { key: lead.time.confirmed + lead.time.when, time: lead.time, name: lead.name, busy: state.busy, onSend: sendTime }),
       lead.message && h('p', { className: 'dh-lead-message' }, lead.message),
       !lead.erased && h('div', { className: 'dh-lead-actions' },
         lead.phone && h('a', { className: 'dh-agent-secondary', href: 'tel:' + lead.phone }, 'Call'),
         wa && h('a', { className: 'dh-agent-secondary', href: wa, target: '_blank', rel: 'noopener noreferrer', title: 'Opens WhatsApp with a message ready. You can change it before sending.' }, 'WhatsApp'),
         lead.email && h('a', { className: 'dh-agent-secondary', href: 'mailto:' + lead.email }, 'Email')),
+      canSendTimes(lead, free) && h(SendTimes, { lead, agent: session && session.agent, free }),
       !lead.erased && lead.next.length > 0 && !(booked(lead) && booked(lead).ahead) && h('div', { className: 'dh-lead-steps' }, h('span', { className: 'dh-agent-meta' }, 'Mark as:'),
         lead.next.map(op => h('button', { key: op, type: 'button', disabled: state.busy, onClick: () => send({ op }, 'Saved.') }, STEP_LABELS[op]))),
       !lead.erased && h('details', { className: 'dh-lead-notes' },
@@ -265,7 +295,7 @@ export function createLeadInbox(React, agentCall) {
           h('button', { type: 'button', className: 'dh-next-arrow', disabled: at >= order.length - 1, onClick: () => goTo(at + 1), 'aria-label': 'Next buyer' }, h(NavArrow, {})))),
       h('p', { className: 'dh-next-why' }, STEP_WORDS[top.step],
         wait && h('span', { className: late ? 'dh-next-wait is-late' : 'dh-next-wait' }, ' · waiting ' + wait)),
-      h('ul', { className: 'dh-lead-list', 'data-dir': dir }, h(LeadCard, { key: top.lead.id, session, lead: top.lead, focused: false, onChanged: () => reload(false) })),
+      h('ul', { className: 'dh-lead-list', 'data-dir': dir }, h(LeadCard, { key: top.lead.id, session, lead: top.lead, free: data.free, focused: false, onChanged: () => reload(false) })),
       at < order.length - 1 && h('div', { className: 'dh-next-then' }, h('p', null, 'Then'),
         h('ol', null, order.slice(at + 1, at + 4).map((q, i) => h('li', { key: q.lead.id, 'data-score': scoreEdge(q.lead) },
           h('button', { type: 'button', onClick: () => goTo(at + 1 + i) },
@@ -308,7 +338,7 @@ export function createLeadInbox(React, agentCall) {
                 `${label} (${key === 'any' ? inGroup.length : inGroup.filter(l => leadType(l) === key).length})`))),
             shown.length ? h('ul', { className: 'dh-lead-list' }, visible.map((lead, n) => h(React.Fragment, { key: lead.id },
               isOld(lead) && !(n > 0 && isOld(visible[n - 1])) && h('li', { className: 'dh-lead-divider' }, 'Older than 2 weeks, still not answered'),
-              h(LeadCard, { session, lead, focused: focus === lead.id, onChanged: () => reload(false) }))))
+              h(LeadCard, { session, lead, free: data.free, focused: focus === lead.id, onChanged: () => reload(false) }))))
               : h('p', { className: 'dh-agent-meta' }, 'Nothing here.'),
             shown.length > visible.length && h('button', { type: 'button', className: 'dh-agent-secondary dh-lead-more', onClick: () => setLimit(upTo + LIST_STEP) },
               `Show ${Math.min(LIST_STEP, shown.length - visible.length)} more (${shown.length - visible.length} left)`)));

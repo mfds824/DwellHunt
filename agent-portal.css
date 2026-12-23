@@ -144,6 +144,8 @@
 .dh-lead-time { display: grid; gap: 8px; justify-items: start; background: #f3f5f8; border-radius: 12px; padding: 12px; font-size: 13px; }
 .dh-lead-time strong { font-size: 15px; color: #0b2a4a; }
 .dh-lead-time.is-set { background: #ecfdf3; }
+.dh-lead-three { display: grid; gap: 10px; justify-items: start; } .dh-lead-three .dh-lead-time { width: 100%; box-sizing: border-box; } .dh-lead-three ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 15px; }
+.dh-lead-theirs { color: #1d4f91; font-weight: 600; }
 .dh-at-slots button[data-state="booked"] { background: #ecfdf3; color: #05603a; opacity: 1; cursor: default; }
 .dh-lead-message { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .dh-lead-actions a { text-decoration: none; }
