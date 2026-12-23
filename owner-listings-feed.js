@@ -3,8 +3,9 @@
 import { isChecked, VERIFIED_MEANING } from './verified-badge.js?v=20261126-sp3';
 import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261221-fb1';
 import { placeLine } from './place-line.js?v=20261218-n1';
-import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261222-hw2";
+import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261223-nl1";
 import { experiments, whenSeen } from './experiments.js?v=20261221-ex1';
+import { loadDeedArt, deedFrame, deedSeal, sized, riseWhenSeen } from './deed-art.js?v=20261223-nl1';
 import { createPhoneField, phoneWithCode } from "./phone-field.js?v=20261218-p1";
 const DWELLHUNT_PHONE = '94770153678';
 const WHATSAPP = 'https://wa.me/' + DWELLHUNT_PHONE + '?text=';
@@ -23,6 +24,16 @@ export function ownerFacts(l) {
   if (Number(l.floorArea) > 0) facts.push(`${number(l.floorArea)} ${l.floorUnit || 'sqft'}`);
   if (Number(l.landArea) > 0) facts.push(`${number(l.landArea)} ${l.landUnit || 'perches'}`);
   return facts;
+}
+/** The same facts with a name for each, for the deed on a homepage slide. */
+export function factPairs(l) {
+  return [['Bedrooms', Number(l.bedrooms) > 0 ? String(l.bedrooms) : l.apartmentType === 'studio' ? 'Studio' : ''], ['Bathrooms', Number(l.bathrooms) > 0 ? String(l.bathrooms) : ''],
+    ['Size', Number(l.floorArea) > 0 ? `${number(l.floorArea)} ${l.floorUnit || 'sqft'}` : ''], ['Land', Number(l.landArea) > 0 ? `${number(l.landArea)} ${l.landUnit || 'perches'}` : '']].filter(([, v]) => v);
+}
+/** Where slide `i` of `n` sits while slide `at` is in front: 0 in front, -1 left, 1 right, further away is hidden. */
+export function slidePlace(i, at, n) {
+  const p = ((i - at) % n + n) % n;
+  return p > n / 2 || (n > 2 && p === n - 1) ? p - n : p;
 }
 export function ownerPlace(l, full = false) {
   return placeLine(l.location, full);
@@ -395,7 +406,7 @@ export function createOwnerFeed(React) {
         h('button', { type: 'submit', className: 'dh-button dh-enquiry-button', disabled: state.phase === 'sending' }, state.phase === 'sending' ? 'Sending…' : suggesting ? 'Send my request' : 'Send enquiry')));
   }
   const useSlots = reference => useOwnerSlots(React, reference);
-  const ListingPage = createListingPage(React, { AgentEnquiry, VideoBooking, useSlots, hasEnquiryForm, loadAgent, dwellhuntPhone: DWELLHUNT_PHONE, CATEGORY, safeImage, ownerPriceText, ownerPlace, ownerFacts, ownerEnquiryUrl, isAgentListing });
+  const ListingPage = createListingPage(React, { AgentEnquiry, VideoBooking, useSlots, hasEnquiryForm, loadAgent, dwellhuntPhone: DWELLHUNT_PHONE, CATEGORY, safeImage, ownerPriceText, ownerPlace, ownerFacts, ownerEnquiryUrl, isAgentListing, sized, deedFrame, deedSeal, riseWhenSeen });
 
   // One quiet trust line for every card: the same small green ticks for agents and owners (panel review, 18 Dec 2026).
   const chipSvg = (...paths) => h('svg', { viewBox: '0 0 24 24', width: 14, height: 14, fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' },
@@ -418,7 +429,7 @@ export function createOwnerFeed(React) {
           h('button', { type: 'button', className: 'dh-saved-close', ref: closeRef, onClick: onClose, 'aria-label': 'Close saved homes' }, '✕')),
         items.length ? h('ul', { className: 'dh-saved-list' }, items.map(l => h('li', { key: l.reference },
           h('button', { type: 'button', className: 'dh-saved-item', onClick: () => onOpen(l.reference) },
-            h('img', { src: safeImage(l.photos[0].url), alt: '', loading: 'lazy', width: 96, height: 72 }),
+            h('img', { src: sized(safeImage(l.photos[0].url), 240), alt: '', loading: 'lazy', width: 96, height: 72 }),
             h('span', null, h('strong', null, ownerPriceText(l)), h('span', null, l.title), h('small', null, ownerPlace(l)))),
           h('button', { type: 'button', className: 'dh-saved-remove', onClick: () => onRemove(l.reference), 'aria-label': 'Remove ' + l.title + ' from saved' }, '✕'))))
           : h('p', { className: 'dh-saved-empty' }, 'Nothing saved yet. Tap ♡ on any home to keep it here.'),
@@ -444,6 +455,11 @@ export function createOwnerFeed(React) {
       const sync = () => setOpen(referenceFromHash(location.hash));
       window.addEventListener('hashchange', sync); return () => window.removeEventListener('hashchange', sync);
     }, []);
+    // One home in front at a time, the next ones waiting at the sides: arrows, arrow keys or a swipe.
+    const [at, setAt] = React.useState(0);
+    const swipe = React.useRef({ from: null, moved: false });
+    React.useEffect(() => { loadDeedArt(); }, []);
+    React.useEffect(() => { setAt(0); }, [purpose, savedOnly]);
     const show = (reference, contact = false) => { history.replaceState(null, '', reference ? '#owner-listing=' + reference : location.pathname + location.search); setToContact(contact); setOpen(reference); };
     const agentOf = l => isAgentListing(l) && l.agentId ? agents[l.agentId] || l.agentContact || null : null;
     // One line: small photo or house icon, "Kasun · Parakrama ✓ Verified" or "Private owner ✓ Verified".
@@ -464,27 +480,33 @@ export function createOwnerFeed(React) {
     const savedHere = listings.filter(l => saved.includes(l.reference));
     const both = listings.some(l => l.purpose === 'buy') && listings.some(l => l.purpose === 'rent');
     const shown = savedOnly && savedHere.length ? savedHere : listingsFor(listings, both ? purpose : '');
+    const slides = shown.slice(0, 12), front = at % slides.length;
+    const move = way => setAt((front + way + slides.length) % slides.length);
+    const arrow = (way, label, d) => slides.length > 1 && h('button', { type: 'button', className: 'dh-slide-arrow ' + (way < 0 ? 'is-prev' : 'is-next'), 'aria-label': label, onClick: () => move(way) },
+      h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d })));
+    const swiping = {
+      onPointerDown: e => { swipe.current = { from: e.clientX, moved: false }; },
+      onPointerUp: e => { const s = swipe.current, by = s.from === null ? 0 : e.clientX - s.from; s.from = null; if (Math.abs(by) > 45 && slides.length > 1) { s.moved = true; move(by < 0 ? 1 : -1); } },
+      onPointerCancel: () => { swipe.current.from = null; },
+      // A swipe that ends on a photo must not also open that home.
+      onClickCapture: e => { if (swipe.current.moved) { swipe.current.moved = false; e.preventDefault(); e.stopPropagation(); } },
+      onKeyDown: e => { if (slides.length > 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); move(e.key === 'ArrowLeft' ? -1 : 1); } },
+    };
     const tab = (value, label) => h('button', { type: 'button', className: 'dh-chip', 'aria-pressed': !savedOnly && purpose === value,
       onClick: () => { setSavedOnly(false); setPurpose(value); } }, label);
     // The panel sits outside the section: the section's entrance animation would otherwise pin the panel inside it.
     const savedPanel = panel && h(SavedPanel, { items: savedHere, onClose: () => setPanel(false), onOpen: ref => { setPanel(false); show(ref); },
       onRemove: ref => setSaved(list => toggleSavedListing(list, ref)) });
-    return h(React.Fragment, null, savedPanel, h('section', { className: 'dh-section dh-owner-feed', id: 'dh-owner-listings', 'aria-labelledby': 'dh-owner-feed-title' },
-      h('div', { className: 'dh-section-heading' },
-        h('div', null, h('p', { className: 'dh-eyebrow' }, anyAgent ? 'Owners and verified agents' : 'Direct from owners'),
-          h('h2', { id: 'dh-owner-feed-title' }, anyAgent ? 'Listed by owners and DwellHunt Verified agents.' : 'Listed by owners, verified by DwellHunt.')),
-        h('div', { className: 'dh-feed-tabs', role: 'group', 'aria-label': 'Show' },
-          both && tab('', 'All'), both && tab('buy', 'For sale'), both && tab('rent', 'For rent'),
-        savedHere.length > 0 && h('button', { type: 'button', className: 'dh-chip dh-saved-chip', 'aria-pressed': savedOnly && savedHere.length > 0,
-          onClick: () => setSavedOnly(v => !v) }, `♥ Saved (${savedHere.length})`))),
-      h('div', { className: 'dh-property-grid' }, shown.slice(0, 12).map(l => {
-        const isSaved = saved.includes(l.reference), video = offersVideo(l), count = l.photos.length;
-        return h('article', { key: l.reference, className: 'dh-property' },
-        // Panel review (18 Dec 2026): the photo opens the listing; save heart, video chip and photo count sit on it.
+    return h(React.Fragment, null, savedPanel, h('section', { className: 'dh-owner-feed', id: 'dh-owner-listings', 'aria-labelledby': 'dh-owner-feed-title' },
+      h('h2', { id: 'dh-owner-feed-title', className: 'dh-feed-title' }, 'Listings'),
+      h('div', { className: 'dh-stage', role: 'group', tabIndex: 0, 'aria-roledescription': 'carousel', 'aria-label': 'Homes on DwellHunt', ...swiping }, slides.map((l, i) => {
+        const isSaved = saved.includes(l.reference), video = offersVideo(l), count = l.photos.length, p = slidePlace(i, front, slides.length);
+        return h('article', { key: l.reference, inert: p !== 0, style: { '--p': p, '--off': p ? 1 : 0 },
+          className: 'dh-property dh-slide' + (p === 0 ? ' is-front' : '') + (Math.abs(p) > 1 ? ' is-away' : '') },
+        // The photo opens the listing; the save heart, video chip and photo count sit on it.
         h('div', { className: 'dh-property-photo' },
           h('button', { type: 'button', className: 'dh-photo-open', onClick: () => show(l.reference), 'aria-label': 'Open ' + l.title },
-            h('img', { src: safeImage(l.photos[0].url), alt: l.title, loading: 'lazy', width: 600, height: 450 })),
-          h('span', { className: 'dh-purpose-badge' }, l.purpose === 'buy' ? 'For sale' : 'For rent'),
+            h('img', { src: sized(safeImage(l.photos[0].url), 1800), alt: l.title, loading: 'lazy', draggable: false, width: 1000, height: 600 })),
           l.underOffer === true && h('span', { className: 'dh-offer-badge' }, 'Under offer'),
           h('div', { className: 'dh-photo-actions' },
             h('button', { type: 'button', className: 'dh-icon-button', 'aria-pressed': isSaved, title: isSaved ? 'Saved on this browser' : 'Save',
@@ -492,18 +514,30 @@ export function createOwnerFeed(React) {
           (video || count > 1) && h('div', { className: 'dh-photo-chips' },
             video && h('span', { className: 'dh-photo-chip is-video' }, CHIP_ICON.video, 'Video viewing'),
             count > 1 && h('span', { className: 'dh-photo-chip', 'aria-label': count + ' photos' }, CHIP_ICON.camera, String(count)))),
-        // Calm card (panel and psychologist review, 19 Dec 2026): price, place, size, who is selling, one quiet link.
-        // The whole card opens the listing; the full title, loan basis and contact buttons are on the listing page.
-        h('div', { className: 'dh-property-body dh-calm-body' },
+        // The home's details as a small gold deed: place, price, facts, who is selling, one quiet link. The whole deed
+        // opens the listing; the full title, loan basis and contact buttons are on the listing page.
+        h('div', { className: 'dh-property-body dh-calm-body' }, deedFrame(h),
+          h('p', { className: 'dh-deed-kind' }, l.purpose === 'buy' ? 'For sale' : 'For rent'),
+          h('h3', { className: 'dh-calm-place', title: l.title }, ownerPlace(l) || l.title),
           h('p', { className: 'dh-price' }, ownerPriceText(l)),
           l.purpose === 'buy' && (l.currency || 'LKR') === 'LKR' && Number(l.price) > 0 &&
             h('p', { className: 'dh-monthly-estimate', title: 'Based on an 80% loan at 12% over 20 years' }, `≈ LKR ${shortLkr(monthlyPayment(Number(l.price) * 0.8, 12, 20))} a month with a loan`),
-          h('h3', { className: 'dh-calm-place', title: l.title }, ownerPlace(l) || l.title),
-          ownerFacts(l).length > 0 && h('p', { className: 'dh-calm-facts' }, ownerFacts(l).join(' · ')),
+          factPairs(l).length > 0 && h('dl', { className: 'dh-calm-facts' }, factPairs(l).map(([k, v]) => h('div', { key: k }, h('dt', null, k), h('dd', null, v)))),
           lister(l),
-          h('button', { type: 'button', className: 'dh-calm-open', onClick: () => show(l.reference), 'aria-label': 'View home: ' + l.title }, 'View home →')));
+          h('button', { type: 'button', className: 'dh-calm-open', onClick: () => show(l.reference), 'aria-label': 'View home: ' + l.title }, 'View home →'),
+          deedSeal(h)));
       })),
-      current && h(ListingPage, { listing: current, agentInfo: agentOf(current), toContact, others: listings.filter(o => o.reference !== current.reference), onClose: () => show(''), onOpen: show }),
-      open && !current && h('p', { className: 'dh-results-note', role: 'status' }, 'That listing is no longer available. Browse the other owner listings above.')));
+      arrow(-1, 'Previous home', 'M20 12H4M10 6l-6 6 6 6'), arrow(1, 'Next home', 'M4 12h16M14 6l6 6-6 6'),
+      h('div', { className: 'dh-feed-under' },
+        h('div', { className: 'dh-feed-tabs', role: 'group', 'aria-label': 'Show' },
+          both && tab('', 'All'), both && tab('buy', 'For sale'), both && tab('rent', 'For rent'),
+          savedHere.length > 0 && h('button', { type: 'button', className: 'dh-chip dh-saved-chip', 'aria-pressed': savedOnly && savedHere.length > 0,
+            onClick: () => setSavedOnly(v => !v) }, `♥ Saved (${savedHere.length})`)),
+        h('p', { className: 'dh-feed-count', 'aria-live': 'polite' }, slides.length > 1 ? `${front + 1} of ${slides.length} homes` : '1 home'),
+        h('p', { className: 'dh-feed-who' }, anyAgent ? 'Listed by owners and DwellHunt Verified agents.' : 'Listed by owners, verified by DwellHunt.')),
+      open && !current && h('p', { className: 'dh-results-note', role: 'status' }, 'That listing is no longer available. Browse the other homes above.')),
+      // Outside the section, so nothing in the section can hold the full-screen page back.
+      current && h(ListingPage, { listing: current, agentInfo: agentOf(current), toContact, saved: saved.includes(current.reference), onSave: () => setSaved(list => toggleSavedListing(list, current.reference)),
+        others: listings.filter(o => o.reference !== current.reference), onClose: () => show(''), onOpen: show }));
   };
 }

@@ -1,6 +1,6 @@
 // Full-page listing view for verified owner and agent listings (opened from the homepage feed at #owner-listing=OL-…).
-// Layout: photo collage + lightbox, price and key facts, highlights, facts & features, cost estimate, map, lister card,
-// and a sticky contact card. All contact still goes through DwellHunt (the agent enquiry form or DwellHunt's WhatsApp).
+// Layout: the home's name over a photo slider, about and key facts, facts & features beside the terms as a gold deed, cost
+// estimate, photo wall, map, the lister beside the enquiry form, questions, and a contact bar that stays on screen. All contact still goes through DwellHunt (the agent enquiry form or DwellHunt's WhatsApp).
 import { verifiedBadge, checkMark, isChecked } from './verified-badge.js?v=20261126-sp3';
 import { factIcon, rowIconName, itemIconName } from './fact-icons.js?v=20261219-i1';
 const LABEL = {
@@ -114,6 +114,22 @@ export function factGroups(l, category = {}) {
   ];
   return groups.map(([title, rows]) => [title, rows.filter(([, v]) => v)]).filter(([, rows]) => rows.length);
 }
+/** The big numbers under "About this home"; empty ones are left out. */
+export function glance(l, price) {
+  return [['Price', price], ['Bedrooms', Number(l.bedrooms) > 0 ? String(l.bedrooms) : l.apartmentType === 'studio' ? 'Studio' : ''], ['Bathrooms', Number(l.bathrooms) > 0 ? String(l.bathrooms) : ''],
+    ['Size', Number(l.floorArea) > 0 ? `${number(l.floorArea)} ${l.floorUnit || 'sqft'}` : ''], ['Land', Number(l.landArea) > 0 ? `${number(l.landArea)} ${l.landUnit || 'perches'}` : ''],
+    ['Floor', Number(l.floorNumber) > 0 ? ordinal(l.floorNumber) : ''], ['Parking', Number(l.parking) > 0 ? `${l.parking} space${Number(l.parking) === 1 ? '' : 's'}` : '']].filter(([, v]) => v);
+}
+/** The lister's own words as short paragraphs. The auto-made list after them repeats the facts, so it is left out, and text
+ * pasted as one long block is split at its sentences. */
+export function aboutParagraphs(description) {
+  const parts = String(description || '').split('•')[0].trim().split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+  if (parts.length !== 1 || parts[0].length <= 500) return parts;
+  return (parts[0].match(/[^.!?]+[.!?]+\s*|.+$/g) || parts).reduce((all, s) => {
+    if (all.length && all[all.length - 1].length < 260) all[all.length - 1] += s; else all.push(s);
+    return all;
+  }, []).map(s => s.trim());
+}
 /** Lists shown as chips with icons below the fact groups: building facilities, features and (rentals) bills in the rent. */
 export function chipGroups(l) {
   const list = v => (Array.isArray(v) ? v : []).map(x => String(x).trim()).filter(Boolean);
@@ -185,11 +201,11 @@ export function createListingPage(React, d) {
     return h('div', { className: 'dh-lp-lightbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Photos', tabIndex: -1, ref: box },
       h('div', { className: 'dh-lp-lightbox-bar' }, h('span', null, `${i + 1} / ${photos.length}`),
         h('button', { type: 'button', onClick: onClose, 'aria-label': 'Close photos' }, '×')),
-      h('img', { src: photos[i].url, alt: `${title} — ${photos[i].label || 'photo ' + (i + 1)}` }),
+      h('img', { src: d.sized(photos[i].url, 1800), alt: `${title} — ${photos[i].label || 'photo ' + (i + 1)}` }),
       photos.length > 1 && h('button', { type: 'button', className: 'dh-lp-lb-prev', onClick: () => go(-1), 'aria-label': 'Previous photo' }, '‹'),
       photos.length > 1 && h('button', { type: 'button', className: 'dh-lp-lb-next', onClick: () => go(1), 'aria-label': 'Next photo' }, '›'),
       h('div', { className: 'dh-lp-thumbs' }, photos.map((p, n) => h('button', { key: n, type: 'button', className: n === i ? 'is-on' : '', onClick: () => setI(n), 'aria-label': `Show ${p.label || 'photo ' + (n + 1)}` },
-        h('img', { src: p.url, alt: '', loading: 'lazy' })))));
+        h('img', { src: d.sized(p.url, 160), alt: '', loading: 'lazy' })))));
   }
 
   function Calculator({ listing: l }) {
@@ -234,16 +250,11 @@ export function createListingPage(React, d) {
       call: who && ok(who.phone) ? 'tel:+' + who.phone : '' };
   }
 
-  function ContactCard({ listing: l, ways }) {
+  function ContactCard({ listing: l }) {
     const agent = d.isAgentListing(l);
     // Every listing has the enquiry form. On owner listings with video viewings the form shows the owner's free video-call
     // times first (an in-person visit follows a video call, from the buyer's feedback page).
     return h('div', { className: 'dh-lp-contact', id: 'dh-lp-contact' },
-      h('p', { className: 'dh-lp-contact-price' }, d.ownerPriceText(l)),
-      (ways.chat || ways.call) && h('div', { className: 'dh-lp-ways' },
-        ways.call && h('a', { className: 'dh-button dh-call-button', href: ways.call }, icon('call'), `Call ${ways.name}`),
-        ways.chat && h('a', { className: 'dh-button dh-wa-button', href: ways.chat, target: '_blank', rel: 'noopener noreferrer' }, icon('wa'), `WhatsApp ${ways.name}`)),
-      (ways.chat || ways.call) && h('p', { className: 'dh-lp-ways-or' }, 'or send an enquiry'),
       // Keyed by listing, so opening another listing starts a fresh form (no message, agent or WhatsApp carried over).
       h(d.AgentEnquiry, { key: l.reference, listing: l }),
       h('div', { className: 'dh-lp-contact-actions' },
@@ -253,14 +264,77 @@ export function createListingPage(React, d) {
       h('p', { className: 'dh-lp-fine' }, `Ref ${l.reference}`));
   }
 
-  return function ListingPage({ listing: l, others = [], onClose, onOpen, agentInfo = null, toContact = false }) {
-    const page = React.useRef(null);
+  const line = d => h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d }));
+  const MOVE = 1200, REST = 4000; // one slide takes 1.2 seconds, then the photo rests for 4 seconds
+  /** The top of the page: the name over a big photo, with the next photo in a small gold frame. Both slide together. */
+  function Cover({ name, title, photos, count, video, onOpen, onContact }) {
+    const box = React.useRef(null), ctl = React.useRef({});
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const [playing, setPlaying] = React.useState(!still);
+    // The name fills one line across the photo; a very long one wraps instead of shrinking away.
+    React.useEffect(() => {
+      const h1 = box.current.querySelector('h1');
+      const fit = () => {
+        h1.style.whiteSpace = 'nowrap'; h1.style.fontSize = '100px';
+        const size = 100 * box.current.clientWidth * 0.92 / h1.scrollWidth, least = innerWidth > 800 ? 48 : 34;
+        h1.style.fontSize = Math.max(least, Math.min(innerWidth > 800 ? 168 : 80, size)) + 'px'; if (size < least) h1.style.whiteSpace = 'normal';
+      };
+      fit(); document.fonts?.ready.then(fit); window.addEventListener('resize', fit); return () => window.removeEventListener('resize', fit);
+    }, []);
+    React.useEffect(() => {
+      if (photos.length < 2) return undefined;
+      const el = box.current, c = ctl.current, reels = [...el.querySelectorAll('.lx-reel')];
+      let moving = false, timer = 0, hold = false, x = null, swiped = false;
+      const slide = (reel, way) => {
+        const panes = [...reel.querySelectorAll('.lx-pane')], from = Number(reel.dataset.n), to = (from + way + panes.length) % panes.length, a = panes[from], b = panes[to];
+        reel.dataset.n = to; reel.setAttribute('aria-label', `Open photo ${to + 1}`); b.hidden = false;
+        if (still) { a.hidden = true; return Promise.resolve(); }
+        const how = { duration: MOVE, easing: 'cubic-bezier(.65, 0, .2, 1)', fill: 'both' };
+        const out = a.animate([{ transform: 'none' }, { transform: `translateX(${-100 * way}%)` }], how), into = b.animate([{ transform: `translateX(${100 * way}%)` }, { transform: 'none' }], how);
+        return Promise.all([out.finished, into.finished]).then(() => { a.hidden = true; out.cancel(); into.cancel(); }, () => {});
+      };
+      const move = async way => { if (moving) return; moving = true; await Promise.all(reels.map(r => slide(r, way))); moving = false; };
+      const wait = () => { clearTimeout(timer); if (c.playing) timer = setTimeout(async () => {
+        if (!hold && !document.hidden && !document.querySelector('.dh-lp-lightbox') && el.getBoundingClientRect().bottom > 120) await move(1); wait(); }, REST); };
+      c.step = way => { move(way); wait(); }; c.wait = wait;
+      const focus = e => { hold = e.target.matches(':focus-visible'); }, blur = () => { hold = false; }, main = el.querySelector('.lx-main');
+      const down = e => { x = e.clientX; swiped = false; }, cancel = () => { x = null; };
+      const up = e => { if (x !== null && Math.abs(e.clientX - x) > 45) { swiped = true; c.step(e.clientX < x ? 1 : -1); } x = null; };
+      const click = e => { if (swiped && main.contains(e.target)) { e.stopPropagation(); e.preventDefault(); } swiped = false; }; // a swipe does not open the photo
+      el.addEventListener('focusin', focus); el.addEventListener('focusout', blur); main.addEventListener('pointerdown', down);
+      window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel); document.addEventListener('click', click, true);
+      return () => { clearTimeout(timer); c.playing = false; window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); document.removeEventListener('click', click, true); };
+    }, []);
+    React.useEffect(() => { ctl.current.playing = playing; ctl.current.wait?.(); }, [playing]);
+    const reel = (n, width, className) => h('button', { type: 'button', className: 'lx-shot lx-reel ' + className, 'data-n': n, 'aria-label': `Open photo ${n + 1}`, onClick: e => onOpen(Number(e.currentTarget.dataset.n)) },
+      h('span', { className: 'lx-track' }, photos.map((p, i) => h('span', { key: i, className: 'lx-pane', hidden: i !== n },
+        h('img', { src: d.sized(p.url, width), alt: i === 0 ? title : `${title} — ${p.label}`, draggable: false })))));
+    return h('div', { className: 'lx-cover', ref: box },
+      h('h1', { id: 'dh-lp-title', className: 'lx-name' }, name), reel(0, 1800, 'lx-main'),
+      photos.length > 1 && h('div', { className: 'lx-peek' }, reel(1, 700, ''),
+        video && h('a', { href: '#dh-lp-contact', onClick: onContact }, line('M3 7h12v10H3zM15 11l6-4v10l-6-4'), h('span', null, 'See it by video call'))),
+      h('button', { type: 'button', className: 'dh-lp-all lx-btn is-light', onClick: () => onOpen(0) }, count === 1 ? 'View photo' : `See all ${count} photos`),
+      photos.length > 1 && h('div', { className: 'lx-steer' },
+        h('button', { type: 'button', 'aria-label': 'Previous photo', onClick: () => ctl.current.step(-1) }, line('M15 5l-7 7 7 7')),
+        h('button', { type: 'button', 'aria-label': 'Next photo', onClick: () => ctl.current.step(1) }, line('M9 5l7 7-7 7')),
+        h('button', { type: 'button', 'aria-label': playing ? 'Stop the slides' : 'Play the slides', onClick: () => setPlaying(v => !v) }, line(playing ? 'M9 5v14M15 5v14' : 'M8 5l11 7-11 7z'))));
+  }
+  function About({ description, title }) {
+    const [more, setMore] = React.useState(false);
+    const words = aboutParagraphs(description), shown = more ? words : words.slice(0, 1);
+    return h('div', { className: 'lx-words', 'data-rise': '' }, (shown.length ? shown : [title]).map((p, n) => h('p', { key: n }, p)),
+      words.length > 1 && h('button', { type: 'button', className: 'dh-line', 'aria-expanded': more, onClick: () => setMore(v => !v) }, more ? 'Show less' : 'Read more'));
+  }
+
+  return function ListingPage({ listing: l, others = [], onClose, onOpen, agentInfo = null, toContact = false, saved = false, onSave = null }) {
+    const page = React.useRef(null), intro = React.useRef(null);
     const [lightbox, setLightbox] = React.useState(-1);
     const [shared, setShared] = React.useState('');
+    const [docked, setDocked] = React.useState(false);
     const photos = l.photos.map((p, n) => ({ url: d.safeImage(p && p.url), label: (p && p.caption) || `photo ${n + 1}` })).filter(p => p.url);
     const plan = d.safeImage(l.floorPlan);
     const gallery = plan ? [...photos, { url: plan, label: 'floor plan' }] : photos;
-    const agent = d.isAgentListing(l);
+    const agent = d.isAgentListing(l), buy = l.purpose === 'buy';
     const lister = (l.contact && l.contact.displayName) || (agent ? 'A DwellHunt agent' : 'Private owner');
     // The directory has no numbers; the agent's own profile request carries them when the agent switched them on.
     const [full, setFull] = React.useState(null);
@@ -271,27 +345,15 @@ export function createListingPage(React, d) {
     }, [l.reference]);
     // The listing brings the agent's name, photo and numbers with it; the full profile follows a few seconds later.
     const who = agent ? full || l.agentContact || agentInfo : null;
-    const whoName = (who && who.name) || lister;
+    const whoName = (who && who.name) || lister, first = String(whoName).split(/\s+/)[0];
     const ways = contactWays(l, who);
-    const place = titleCase(d.ownerPlace(l, true));
-    const mapQuery = [l.location && l.location.building, l.location && l.location.address, l.location && l.location.city, l.location && l.location.district, 'Sri Lanka'].filter(Boolean).join(', ');
-    const chips = [
-      [d.CATEGORY[l.category] || 'Property', l.apartmentType ? titleCase(l.apartmentType) : ''],
-      [LABEL.furnishing[l.furnishing] || '', ''],
-      [l.separateEntrance === 'yes' ? 'Separate entrance' : '', ''],
-      [l.kitchenType === 'own' ? 'Own kitchen' : '', ''],
-      [Number(l.parking) > 0 ? `${l.parking} parking` : '', l.parkingType ? LABEL.parkingType[l.parkingType] || l.parkingType : ''],
-      [Number(l.floorNumber) > 0 ? `${ordinal(l.floorNumber)} floor` : '', ''],
-      [pricePerArea(l) ? `${money(l, pricePerArea(l))}` : '', pricePerArea(l) ? 'per ' + (l.floorUnit || 'sqft') : ''],
-      [availableText(l), ''],
-      [listedAgo(l.publishedAt), 'on DwellHunt'],
-    ].filter(([a]) => a);
-    const facts = [
-      Number(l.bedrooms) > 0 ? [l.bedrooms, Number(l.bedrooms) === 1 ? 'bed' : 'beds'] : l.apartmentType === 'studio' ? ['Studio', ''] : null,
-      Number(l.bathrooms) > 0 ? [l.bathrooms, Number(l.bathrooms) === 1 ? 'bath' : 'baths'] : null,
-      Number(l.floorArea) > 0 ? [number(l.floorArea), l.floorUnit || 'sqft'] : null,
-      Number(l.landArea) > 0 ? [number(l.landArea), l.landUnit || 'perches'] : null,
-    ].filter(Boolean);
+    const video = agent ? !!(who && who.videoViewings === true) : l.videoViewing === true;
+    const place = titleCase(d.ownerPlace(l, true)), at = l.location || {};
+    const name = titleCase(at.building || at.city || d.CATEGORY[l.category] || l.title);
+    const area = titleCase([at.building ? at.city : '', at.district].filter((x, i, all) => x && all.indexOf(x) === i && !(i && String(all[0]).startsWith(x))).join(', ')) || place;
+    const mapQuery = [at.building, at.address, at.city, at.district, 'Sri Lanka'].filter(Boolean).join(', ');
+    const groups = factGroups(l, d.CATEGORY), terms = groups.find(([t]) => / terms$/.test(t)), perks = chipGroups(l);
+    const moveIn = !buy && moveInCost(l).total > 0;
 
     React.useEffect(() => {
       const previous = document.activeElement; page.current?.focus(); page.current?.scrollTo?.(0, 0);
@@ -300,6 +362,13 @@ export function createListingPage(React, d) {
       const key = e => { if (e.key === 'Escape') onClose(); };
       document.addEventListener('keydown', key); document.body.style.overflow = 'hidden'; document.body.classList.add('dh-lp-open');
       return () => { clearTimeout(jump); document.removeEventListener('keydown', key); document.body.style.overflow = ''; document.body.classList.remove('dh-lp-open'); previous?.focus?.(); };
+    }, [l.reference]);
+    React.useEffect(() => { d.riseWhenSeen(page.current); });
+    // On a computer the contact bar comes in once the buttons near the top have been scrolled past. On a phone it is always there.
+    React.useEffect(() => {
+      if (typeof IntersectionObserver !== 'function') { setDocked(true); return undefined; }
+      const watch = new IntersectionObserver(([e]) => setDocked(!e.isIntersecting && e.boundingClientRect.top < 0)); watch.observe(intro.current);
+      return () => watch.disconnect();
     }, [l.reference]);
 
     const share = async () => {
@@ -310,96 +379,102 @@ export function createListingPage(React, d) {
       } catch { setShared(''); }
       setTimeout(() => setShared(''), 2500);
     };
-    const tile = (p, n, extra = '') => h('button', { key: n, type: 'button', className: 'dh-lp-tile ' + extra, onClick: () => setLightbox(n), 'aria-label': `Open ${p.label}` },
-      h('img', { src: p.url, alt: n === 0 ? l.title : `${l.title} — ${p.label}`, loading: n === 0 ? 'eager' : 'lazy' }),
-      p.label === 'floor plan' && h('span', { className: 'dh-lp-tile-tag' }, 'Floor plan'));
+    const toForm = e => { e.preventDefault(); document.getElementById('dh-lp-contact')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+    const shot = (n, width) => h('button', { key: n, type: 'button', className: 'lx-shot', onClick: () => setLightbox(n), 'aria-label': `Open ${photos[n].label}` },
+      h('img', { src: d.sized(photos[n].url, width), alt: `${l.title} — ${photos[n].label}`, loading: 'lazy' }));
+    // The deed says "Sale terms" / "Rental terms"; every other group is a plain list with an icon beside each label.
+    const list = ([title, rows]) => h('div', { key: title }, h('h3', null, title), h('dl', null, rows.map(([k, v]) => h('div', { key: k }, h('dt', null, factIcon(h, rowIconName(k)), k), h('dd', null, v)))));
+    const questions = [
+      ['Is it furnished?', { 'fully-furnished': 'Yes, it is fully furnished.', 'semi-furnished': 'It is partly furnished.', unfurnished: 'No, it is unfurnished.' }[l.furnishing]],
+      buy ? ['Is the price negotiable?', l.negotiable && `Yes. The ${agent ? 'agent' : 'owner'} is open to offers.`] : ['Are pets allowed?', { yes: 'Yes, pets are allowed.', no: 'No, pets are not allowed.' }[l.petsAllowed]],
+      ['Can I see it by video call?', video && (agent ? `Yes. ${first} can show you the home on a video call.` : 'Yes. The owner shows you the home on a video call first. After the call you can book a visit.')],
+      [agent ? 'What does “verified agent” mean?' : 'What does “verified owner” mean?', agent ? 'DwellHunt verified this agent’s details before approving their account. ' + (isChecked(l) ? 'Our team also reviewed this listing before it went live.'
+        : 'Listings marked “Verified property” were also reviewed by our team.') + ' This is not a legal title check.'
+        : 'DwellHunt spoke to the owner by phone and saw one proof of ownership, such as a utility bill, rates notice or deed page. This is not a legal title check.'],
+    ].filter(([, answer]) => answer);
 
     return h('div', { className: 'dh-lp', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dh-lp-title', tabIndex: -1, ref: page },
       h('div', { className: 'dh-lp-bar' },
-        h('button', { type: 'button', className: 'dh-lp-back', onClick: onClose }, '← Back to listings'),
+        h('button', { type: 'button', className: 'dh-lp-back', onClick: onClose }, line('M19 12H5M11 6l-6 6 6 6'), h('span', null, 'Back to listings')),
+        h('span', { className: 'lx-logo', 'aria-hidden': 'true' }, 'DwellHunt'),
         h('div', { className: 'dh-lp-bar-actions' },
           shared && h('span', { role: 'status', className: 'dh-lp-shared' }, shared),
-          h('button', { type: 'button', onClick: share }, 'Share'),
+          h('button', { type: 'button', className: 'dh-line', onClick: share }, 'Share'),
+          onSave && h('button', { type: 'button', className: 'lx-save', onClick: onSave, 'aria-pressed': saved, 'aria-label': (saved ? 'Remove from saved: ' : 'Save ') + l.title }, line('M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.2C20 15 12 20 12 20z')),
           h('button', { type: 'button', onClick: onClose, 'aria-label': 'Close listing', className: 'dh-lp-x' }, '×'))),
-      // Two columns from the top: photos and details on the left, the contact panel on the right. The panel is pinned from
-      // the start, so scrolling the listing never moves it, and a long form scrolls inside the panel on its own.
-      h('div', { className: 'dh-lp-wrap' }, h('div', { className: 'dh-lp-grid' }, h('div', { className: 'dh-lp-left' },
-        gallery.length > 0 && h('div', { className: `dh-lp-gallery dh-lp-gallery-${Math.min(gallery.length, 5)}` },
-          gallery.slice(0, 5).map((p, n) => tile(p, n, (n === 0 ? 'is-main ' : '') + (p.label === 'floor plan' ? 'is-plan' : ''))),
-          h('button', { type: 'button', className: 'dh-lp-all', onClick: () => setLightbox(0) }, gallery.length === 1 ? 'View photo' : `See all ${gallery.length} photos`)),
-          h('main', { className: 'dh-lp-main' },
-            h('p', { className: 'dh-lp-status' }, h('span', { className: 'dh-lp-dot', 'aria-hidden': 'true' }), l.purpose === 'buy' ? 'For sale' : 'For rent',
+      h('main', { className: 'dh-lp-main' },
+        h('section', { className: 'lx-top' }, h('div', { className: 'lx-wrap' },
+          h(Cover, { key: l.reference, name, title: l.title, photos, count: gallery.length, video, onOpen: setLightbox, onContact: toForm }),
+          h('div', { className: 'lx-intro', ref: intro },
+            h('a', { className: 'lx-btn', href: '#dh-lp-contact', onClick: toForm }, video ? 'Book a viewing' : 'Send an enquiry'),
+            h('p', null, l.title, h('strong', null, place)),
+            h('p', { className: 'dh-lp-status' }, h('span', null, buy ? 'For sale' : 'For rent'),
               l.underOffer === true && h('span', { className: 'dh-lp-pill is-offer', title: 'Someone has made an offer. You can still ask about it.' }, 'Under offer'),
-              l.negotiable && h('span', { className: 'dh-lp-pill' }, 'Price negotiable'),
-              agent ? [verifiedBadge(h, 'sm', 'badge'), checkMark(h, l, 'check')] : h('span', { className: 'dh-lp-pill is-verified' }, '✓ Verified owner')),
-            h('div', { className: 'dh-lp-headline' },
-              h('p', { className: 'dh-lp-price' }, d.ownerPriceText(l)),
-              facts.length > 0 && h('ul', { className: 'dh-lp-facts' }, facts.map(([v, u], n) => h('li', { key: n }, h('strong', null, v), u ? ' ' + u : '')))),
-            h('h1', { id: 'dh-lp-title', className: 'dh-lp-title' }, l.title),
-            h('p', { className: 'dh-lp-address' }, place),
-            chips.length > 0 && h('ul', { className: 'dh-lp-chips' }, chips.map(([a, b], n) => h('li', { key: n }, h('strong', null, a), b && h('span', null, b)))),
+              l.negotiable && h('span', null, 'Price negotiable'),
+              agent ? [verifiedBadge(h, 'sm', 'badge'), checkMark(h, l, 'check')] : h('span', null, '✓ Verified owner'))))),
 
-            h('section', { className: 'dh-lp-section' },
-              h('h2', null, 'Facts & features'),
-              h('div', { className: 'dh-lp-groups' }, factGroups(l, d.CATEGORY).map(([title, rows]) => {
-                // Interior and Property rows carry an icon before the label; the terms groups are plain words and money.
-                const icons = title === 'Interior' || title === 'Property';
-                return h('div', { key: title, className: 'dh-lp-group' },
-                  h('h3', null, title),
-                  h('dl', null, rows.flatMap(([k, v]) => [h('dt', { key: k + 't' }, icons && factIcon(h, rowIconName(k)), k), h('dd', { key: k + 'd' }, v)])));
-              })),
-              chipGroups(l).map(([title, items]) => h('div', { key: title, className: 'dh-lp-group dh-lp-features' },
-                h('h3', null, title), h('ul', { className: 'dh-lp-tags' }, items.map(f => h('li', { key: f }, itemIconName(f) && factIcon(h, itemIconName(f)), f)))))),
+        h('section', { className: 'lx-about' }, h('div', { className: 'lx-wrap' },
+          h('h2', { 'data-rise': '' }, 'About this home'), h(About, { key: l.reference, description: l.description, title: l.title }),
+          h('dl', { className: 'lx-glance', 'data-rise': '' }, glance(l, d.ownerPriceText(l)).map(([k, v]) => h('div', { key: k }, h('dt', null, k), h('dd', null, v)))))),
 
-            plan && h('section', { className: 'dh-lp-section' },
-              h('h2', null, 'Floor plan'),
-              h('button', { type: 'button', className: 'dh-lp-plan', onClick: () => setLightbox(gallery.length - 1) }, h('img', { src: plan, alt: `Floor plan of ${l.title}`, loading: 'lazy' }))),
+        h('section', { className: 'lx-facts' }, h('div', { className: 'lx-wrap' },
+          h('div', { className: 'lx-lists', 'data-rise': '' }, h('h2', null, 'Facts and features'), h('div', null, groups.filter(g => g !== terms).map(list))),
+          terms && h('div', { className: 'lx-deed', 'data-rise': '' }, d.deedFrame(h),
+            h('h3', null, name), h('small', null, terms[0]),
+            h('dl', null, terms[1].map(([k, v]) => h('div', { key: k }, h('dt', null, k), h('dd', null, v)))),
+            h('p', null, `Ref ${l.reference}`, h('br'), listedAgo(l.publishedAt)), d.deedSeal(h, true)))),
 
-            Number(l.price) > 0 && h('section', { className: 'dh-lp-section' },
-              h('h2', null, l.purpose === 'buy' ? 'Monthly cost estimate' : 'Move-in cost'),
-              l.purpose === 'buy' ? h(Calculator, { listing: l }) : h(MoveIn, { listing: l })),
+        perks.length > 0 && h('section', { className: 'lx-perks' + (photos.length > 2 ? '' : ' is-bare') }, h('div', { className: 'lx-wrap' },
+          photos.length > 2 && h('div', { className: 'lx-pair' }, shot(2, 1100), photos[3] && shot(3, 800)),
+          h('div', { className: 'lx-panel', 'data-rise': '' }, perks.map(([title, items]) => h('div', { key: title }, h('h2', null, title),
+            h('ul', null, items.map(f => h('li', { key: f }, itemIconName(f) ? factIcon(h, itemIconName(f)) : line('M5 12.5l4.5 4.5L19 7.5'), f)))))))),
 
-            h('section', { className: 'dh-lp-section' },
-              h('h2', null, 'Location'),
-              h('p', { className: 'dh-lp-address' }, place),
-              h('div', { className: 'dh-lp-map' }, h('iframe', { title: `Map of ${place}`, loading: 'lazy', referrerPolicy: 'no-referrer',
-                src: 'https://maps.google.com/maps?q=' + encodeURIComponent(mapQuery) + '&z=14&output=embed' })),
-              h('a', { className: 'dh-text-button', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mapQuery), target: '_blank', rel: 'noopener noreferrer' }, 'Open in Google Maps')),
+        plan && h('section', { className: 'lx-plan' }, h('div', { className: 'lx-wrap' },
+          h('h2', { 'data-rise': '' }, 'Floor plan'),
+          h('button', { type: 'button', className: 'dh-lp-plan', onClick: () => setLightbox(gallery.length - 1), 'aria-label': 'Open floor plan' }, h('img', { src: d.sized(plan, 1400), alt: `Floor plan of ${l.title}`, loading: 'lazy' })))),
 
-            h('section', { className: 'dh-lp-section' },
-              h('h2', null, 'Listed by'),
-              h('div', { className: 'dh-lp-lister' },
-                h('span', { className: 'dh-lp-avatar', 'aria-hidden': 'true' }, String(lister).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('')),
-                h('div', null, h('strong', null, lister), h('p', null, agent ? 'Enquiries go through DwellHunt' : '✓ Verified owner · DwellHunt handles every enquiry'),
-                  agent && l.agentId && h('button', { type: 'button', className: 'dh-ap-link', onClick: () => { location.hash = 'agent=' + l.agentId; } }, `View ${lister}’s profile →`))),
-              h('details', { className: 'dh-ol-verified' }, h('summary', null, agent ? 'What does “verified agent” mean?' : 'What does “verified owner” mean?'),
-                h('p', null, agent ? 'DwellHunt verified this agent’s details before approving their account. ' + (isChecked(l) ? 'Our team also reviewed this listing before it went live.'
-                  : 'Listings marked “Verified property” were also reviewed by our team.') + ' This is not a legal title check.'
-                  : 'DwellHunt spoke to the owner by phone and saw one proof of ownership, such as a utility bill, rates notice or deed page. This is not a legal title check.')),
-              h('p', { className: 'dh-ol-diligence' }, 'DwellHunt checks who is listing a property but does not guarantee title, boundaries or approvals. Before paying any money, have a lawyer check the deed and do a title search.'),
-              h('p', { className: 'dh-lp-guide' }, 'Guide: ', h('a', { href: './guides/' + guideFor(l)[0] + '.html' }, guideFor(l)[1] + ' →')),
-              h('p', { className: 'dh-lp-fine' }, [listedAgo(l.publishedAt), `Ref ${l.reference}`].filter(Boolean).join(' · ')),
-              h(ReportListing, { key: l.reference, listing: l })),
+        Number(l.price) > 0 && (buy || moveIn) && h('section', { className: 'lx-cost' }, h('div', { className: 'lx-wrap' }, h('div', { className: 'lx-navy', 'data-rise': '' },
+          h('h2', null, buy ? 'Monthly cost estimate' : 'Move-in cost'), buy ? h(Calculator, { key: l.reference, listing: l }) : h(MoveIn, { listing: l })))),
 
-            others.length > 0 && h('section', { className: 'dh-lp-section' },
-              h('h2', null, 'More listings'),
-              h('div', { className: 'dh-lp-others' }, others.slice(0, 3).map(o => h('button', { key: o.reference, type: 'button', className: 'dh-lp-other', onClick: () => onOpen(o.reference) },
-                h('img', { src: d.safeImage(o.photos[0] && o.photos[0].url), alt: '', loading: 'lazy' }),
-                h('strong', null, d.ownerPriceText(o)), h('span', null, d.ownerFacts(o).join(' · ')), h('span', null, titleCase(d.ownerPlace(o))))))))),
+        photos.length > 4 && h('section', { className: 'lx-wall' }, h('div', { className: 'lx-wrap' },
+          h('h2', { 'data-rise': '' }, 'Look around'), h('div', { className: 'lx-tiles' }, photos.map((p, n) => shot(n, 900))))),
 
-          h('aside', { className: 'dh-lp-aside' }, h(ContactCard, { listing: l, ways })))),
-      // Phone bar, always on screen: Call and WhatsApp when there are numbers, and Message / Enquire (the enquiry form).
-      // Without numbers it shows who answers (agent) or the price (owner) beside the form button.
-      h('div', { className: 'dh-lp-mobilebar' + (ways.chat || ways.call ? ' has-ways' : '') },
-        (ways.chat || ways.call) ? null : agent ? h('span', { className: 'dh-lp-mb-who' },
-          h('span', { className: 'dh-lp-mb-avatar', 'aria-hidden': 'true' }, who && d.safeImage(who.logo) ? h('img', { src: who.logo, alt: '' })
+        h('section', { className: 'lx-where' }, h('div', { className: 'lx-wrap' },
+          h('div', { 'data-rise': '' }, h('h2', null, 'Location'), h('p', null, place),
+            h('a', { className: 'dh-line', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mapQuery), target: '_blank', rel: 'noopener noreferrer' }, 'Open in Google Maps')),
+          h('iframe', { title: `Map of ${place}`, loading: 'lazy', referrerPolicy: 'no-referrer', src: 'https://maps.google.com/maps?q=' + encodeURIComponent(mapQuery) + '&z=14&output=embed' }))),
+
+        h('section', { className: 'lx-meet' }, h('div', { className: 'lx-wrap' },
+          h('div', { 'data-rise': '' }, h('p', { className: 'lx-over' }, agent ? 'Meet the agent' : 'Listed by'),
+            h('h2', { className: whoName.length > 18 ? 'is-long' : '' }, whoName),
+            h('p', null, agent ? 'Enquiries go through DwellHunt' : '✓ Verified owner · DwellHunt handles every enquiry'),
+            (ways.chat || ways.call) && h('div', { className: 'dh-lp-ways' },
+              ways.call && h('a', { className: 'dh-button dh-call-button', href: ways.call }, icon('call'), `Call ${ways.name}`),
+              ways.chat && h('a', { className: 'dh-button dh-wa-button', href: ways.chat, target: '_blank', rel: 'noopener noreferrer' }, icon('wa'), `WhatsApp ${ways.name}`)),
+            agent && l.agentId && h('button', { type: 'button', className: 'dh-line', onClick: () => { location.hash = 'agent=' + l.agentId; } }, `View ${whoName}’s profile`)),
+          h(ContactCard, { listing: l }))),
+
+        h('section', { className: 'lx-ask' }, h('div', { className: 'lx-wrap' }, h('h2', { 'data-rise': '' }, 'Good to know'),
+          h('div', null, questions.map(([q, a]) => h('details', { key: q }, h('summary', null, q, h('i', { 'aria-hidden': 'true' })), h('p', null, a))),
+            h('p', { className: 'dh-ol-diligence' }, 'DwellHunt checks who is listing a property but does not guarantee title, boundaries or approvals. Before paying any money, have a lawyer check the deed and do a title search.'),
+            h('p', { className: 'dh-lp-guide' }, 'Guide: ', h('a', { href: './guides/' + guideFor(l)[0] + '.html' }, guideFor(l)[1] + ' →')),
+            h(ReportListing, { key: l.reference, listing: l })))),
+
+        others.length > 0 && h('section', { className: 'lx-others' }, h('div', { className: 'lx-wrap' }, h('h2', { 'data-rise': '' }, 'More listings'),
+          h('div', null, others.slice(0, 3).map(o => h('button', { key: o.reference, type: 'button', className: 'dh-lp-other', onClick: () => onOpen(o.reference) },
+            h('span', { className: 'lx-shot' }, h('img', { src: d.sized(d.safeImage(o.photos[0] && o.photos[0].url), 700), alt: '', loading: 'lazy' })),
+            h('strong', null, titleCase(d.ownerPlace(o))), h('span', null, d.ownerPriceText(o)), h('span', null, d.ownerFacts(o).join(' · ')))))))),
+      // Contact bar: Call and WhatsApp when there are numbers, and Message / Enquire (the enquiry form). It always shows the
+      // price on a computer; on a phone without numbers it shows who answers (agent) or the price (owner) beside the button.
+      h('div', { className: 'dh-lp-mobilebar' + (ways.chat || ways.call ? ' has-ways' : '') + (docked ? ' is-on' : '') },
+        h('span', { className: 'dh-lp-mb-who' },
+          agent && !(ways.chat || ways.call) && h('span', { className: 'dh-lp-mb-avatar', 'aria-hidden': 'true' }, who && d.safeImage(who.logo) ? h('img', { src: d.sized(who.logo, 120), alt: '' })
             : String(whoName).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('')),
-          h('span', null, h('strong', null, whoName), h('small', null, d.ownerPriceText(l))))
-          : h('span', null, h('strong', null, d.ownerPriceText(l))),
+          h('span', null, h('strong', null, d.ownerPriceText(l)), h('small', null, agent && !(ways.chat || ways.call) ? whoName : name))),
         h('span', { className: 'dh-lp-mb-actions' },
           ways.call && h('a', { className: 'dh-button dh-call-button', href: ways.call, 'aria-label': `Call ${ways.name}` }, icon('call'), 'Call'),
           ways.chat && h('a', { className: 'dh-button dh-wa-button', href: ways.chat, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `WhatsApp ${ways.name}` }, icon('wa'), 'WhatsApp'),
-          h('a', { className: 'dh-button dh-enquiry-button', href: '#dh-lp-contact', onClick: e => { e.preventDefault(); document.getElementById('dh-lp-contact')?.scrollIntoView({ behavior: 'smooth' }); } }, agent ? 'Message' : 'Enquire'))),
+          h('a', { className: 'dh-button dh-enquiry-button', href: '#dh-lp-contact', onClick: toForm }, agent ? 'Message' : 'Enquire'))),
       lightbox >= 0 && h(Lightbox, { photos: gallery, start: lightbox, title: l.title, onClose: () => setLightbox(-1) }));
   };
 }

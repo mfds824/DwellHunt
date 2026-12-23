@@ -1,12 +1,13 @@
 // "My profile" in the top bar: a signed-in agent's photo, opening a small menu: dashboard, edit profile, public page and
 // sign out. Shown only while an agent is signed in on this device. A waiting applicant has no public page yet.
-import { loadAgentSession, clearAgentSession, agentCall } from './agent-portal.js?v=20261222-hw2';
+import { loadAgentSession, clearAgentSession, agentCall } from './agent-portal.js?v=20261223-nl1';
 import { loadAgent, initials, openAgentDashboard } from './agent-profiles.js?v=20261221-fb1';
 
 const safePhoto = url => typeof url === 'string' && /^https:\/\/res\.cloudinary\.com\//.test(url) ? url : '';
 
-/** React component. `react` is passed in so both the homepage and the compiled app header can use it. */
-export function AgentChip({ react: React }) {
+/** React component. `react` is passed in so both the homepage and the compiled app header can use it.
+ * `inMenu` draws the same choices as a block that opens inside the side menu. */
+export function AgentChip({ react: React, inMenu = false }) {
   const h = React.createElement;
   const [session, setSession] = React.useState(() => loadAgentSession());
   const [photo, setPhoto] = React.useState('');
@@ -42,20 +43,27 @@ export function AgentChip({ react: React }) {
     clearAgentSession();
     location.assign(location.pathname);
   };
-  const item = (label, onClick) => h('button', { type: 'button', role: 'menuitem', onClick: () => { setOpen(false); onClick(); } }, label);
+  const item = (label, onClick) => h('button', { type: 'button', role: inMenu ? undefined : 'menuitem', onClick: () => { setOpen(false); onClick(); } }, label);
+  const face = h('span', { className: 'dh-my-profile-photo', 'aria-hidden': 'true' }, photo ? h('img', { src: photo, alt: '' }) : initials(name));
+  const items = [
+    item('My dashboard', () => openAgentDashboard()),
+    item('Edit profile', () => openAgentDashboard('profile')),
+    !pending && item('View public page', () => {
+      // On the homepage the profile opens over the page; elsewhere the homepage loads with the profile open.
+      if (document.querySelector('.dh-home-header')) location.hash = 'agent=' + id;
+      else location.assign(location.pathname + '?me=' + Date.now().toString(36) + '#agent=' + id);
+    }),
+    item('Sign out', signOut)];
+  if (inMenu) return h('details', { className: 'dh-me' },
+    h('summary', null, face, h('span', { className: 'dh-me-name' }, name, h('small', null, 'My profile')),
+      h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: 'M6 9l6 6 6-6' }))),
+    h('div', null, ...items));
   return h('div', { ref: box, className: 'dh-my-profile-wrap' },
     h('button', { type: 'button', className: 'dh-my-profile', title: `My profile · ${name}`, 'aria-label': 'My profile menu',
       'aria-haspopup': 'menu', 'aria-expanded': open, onClick: () => setOpen(v => !v) },
-      h('span', { className: 'dh-my-profile-photo', 'aria-hidden': 'true' }, photo ? h('img', { src: photo, alt: '' }) : initials(name)),
+      face,
       h('span', { className: 'dh-my-profile-label' }, 'My profile ▾')),
     open && h('div', { role: 'menu', className: 'dh-my-menu' },
       h('p', null, name),
-      item('My dashboard', () => openAgentDashboard()),
-      item('Edit profile', () => openAgentDashboard('profile')),
-      !pending && item('View public page', () => {
-        // On the homepage the profile opens over the page; elsewhere the homepage loads with the profile open.
-        if (document.querySelector('.dh-home-header')) location.hash = 'agent=' + id;
-        else location.assign(location.pathname + '?me=' + Date.now().toString(36) + '#agent=' + id);
-      }),
-      item('Sign out', signOut)));
+      ...items));
 }

@@ -1,7 +1,8 @@
 import { SORT_OPTIONS, budgetPresets, budgetValue, budgetError, selectedBudgetPreset, budgetSummary, rentalPeriod, filterHomeListings, sortHomeListings, locationSuggestions, locationQuery, budgetKind, priceForMonthly, monthlyForPrice, comparisonPriceLKR } from "./homepage-search.js?v=20261126-q1";
-import { createOwnerFeed, createSavedButton, showListings, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261222-hw2";
+import { createOwnerFeed, createSavedButton, showListings, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261223-nl1";
 import { createAgentProfiles } from "./agent-profiles.js?v=20261221-fb1";
-import { AgentChip } from "./agent-chip.js?v=20261222-hw2";
+import { AgentChip } from "./agent-chip.js?v=20261223-nl1";
+import { riseWhenSeen } from "./deed-art.js?v=20261223-nl1";
 // Homepage presentation only. Marketplace state, routes and integrations remain in app.js.
 /** Whether an agent sign-in is saved in this browser (agent-portal.js owns the value). */
 function agentSignedIn() {
@@ -43,7 +44,7 @@ export function createHomepage(
       let last = window.scrollY;
       const onScroll = () => {
         const y = window.scrollY;
-        setScrolled(y > 8);
+        setScrolled(y > 60);
         if (y < 120 || y < last - 4) setHidden(false);
         else if (y > last + 4) setHidden(true);
         last = y;
@@ -55,46 +56,65 @@ export function createHomepage(
     // The same top bar shows on every page; items that live on the homepage switch to it first.
     const home = (then) => { if (store.currentView !== "home") go(store, "home"); if (then) then(); };
     const browse = (purpose) => home(() => showListings(purpose));
+    const listProperty = () => go(store, "list-property");
+    const signedIn = agentSignedIn(), burger = React.useRef(null), menu = React.useRef(null);
+    // While the menu is open it pushes the page aside. Keyboard focus moves into it, and Escape puts it back on the button.
+    React.useEffect(() => {
+      document.documentElement.classList.toggle("dh-menu-open", menuOpen);
+      if (!menuOpen) return undefined;
+      menu.current?.querySelector("summary,button")?.focus({ preventScroll: true });
+      const outside = (event) => { if (!event.target.closest("#dh-home-navigation,.dh-menu-button")) setMenuOpen(false); };
+      const escape = (event) => { if (event.key === "Escape") { setMenuOpen(false); burger.current?.focus(); } };
+      document.addEventListener("click", outside); document.addEventListener("keydown", escape);
+      return () => { document.removeEventListener("click", outside); document.removeEventListener("keydown", escape); document.documentElement.classList.remove("dh-menu-open"); };
+    }, [menuOpen]);
     return h(
-      "header",
-      { className: "dh-home-header dh-topbar" + (scrolled ? " is-scrolled" : "") + (menuOpen ? " is-menu-open" : "") + (hidden && !menuOpen ? " dh-header-hidden" : ""), onFocus: () => setHidden(false) },
-      h(
-        "a",
-        {
-          href: "#dh-home",
-          className: "dh-brand",
-          onClick: (e) => { if (store.currentView !== "home") { e.preventDefault(); go(store, "home"); } },
-          "aria-label": "DwellHunt home",
-        },
-        h(OriginalBrand),
-      ),
-      h(AgentChip, { react: React }),
-      h(SavedButton, { onOpen: () => home(openSaved) }),
-      h("button", { type: "button", className: "dh-menu-button", onClick: () => setMenuOpen((open) => !open),
-        "aria-expanded": menuOpen, "aria-controls": "dh-home-navigation", "aria-label": menuOpen ? "Close menu" : "Open menu" },
-        h("span", { className: "dh-menu-icon" + (menuOpen ? " is-open" : ""), "aria-hidden": "true" }, h("i"), h("i"), h("i"))),
+      React.Fragment,
+      null,
       h(
         "nav",
         {
           id: "dh-home-navigation",
-          className: menuOpen ? "dh-navigation-open" : "",
+          ref: menu,
+          className: "dh-side-menu" + (menuOpen ? " is-open" : ""),
+          inert: !menuOpen,
           "aria-label": "Main navigation",
           onClick: (event) => {
             if (event.target.closest("a,button")) setMenuOpen(false);
           },
-          onKeyDown: (event) => {
-            if (event.key === "Escape") setMenuOpen(false);
-          },
         },
-        button("Buy", () => browse("buy"), "dh-nav-link"),
-        button("Rent", () => browse("rent"), "dh-nav-link"),
-        button("Find an agent", () => home(() => scrollToSection("dh-agents")), "dh-nav-link"),
-        button(agentSignedIn() ? "Agent portal" : "Agent sign in", () => {
-          if (!agentSignedIn()) history.replaceState(null, "", "#agents=signin");
-          go(store, "dashboard");
-        }, "dh-nav-link"),
-        h("a", { href: "#dh-journeys", className: "dh-nav-link dh-guide-link dh-menu-only", onClick: (e) => { e.preventDefault(); home(() => scrollToSection("dh-journeys")); } }, "How it works"),
-        button("List a property", () => go(store, "list-property")),
+        h(AgentChip, { react: React, inMenu: true }),
+        h("div", { className: "dh-side-links" },
+          button("Buy", () => browse("buy"), "dh-side-link"),
+          button("Rent", () => browse("rent"), "dh-side-link"),
+          button("Find an agent", () => home(() => scrollToSection("dh-agents")), "dh-side-link"),
+          button("List a property", listProperty, "dh-side-link"),
+          h("a", { href: "#dh-journeys", className: "dh-side-link", onClick: (e) => { e.preventDefault(); home(() => scrollToSection("dh-journeys")); } }, "How it works"),
+          button(signedIn ? "Agent portal" : "Agent sign in", () => {
+            if (!agentSignedIn()) history.replaceState(null, "", "#agents=signin");
+            go(store, "dashboard");
+          }, "dh-side-link")),
+      ),
+      h(
+        "header",
+        { className: "dh-home-header dh-topbar" + (store.currentView === "home" ? " is-home" : "") + (scrolled ? " is-scrolled" : "") + (hidden && !menuOpen ? " dh-header-hidden" : ""), onFocus: () => setHidden(false) },
+        h("button", { type: "button", ref: burger, className: "dh-menu-button", onClick: () => setMenuOpen((open) => !open),
+          "aria-expanded": menuOpen, "aria-controls": "dh-home-navigation", "aria-label": menuOpen ? "Close menu" : "Open menu" },
+          h("span", { className: "dh-menu-icon" + (menuOpen ? " is-open" : ""), "aria-hidden": "true" }, h("i"), h("i"))),
+        h(
+          "a",
+          {
+            href: "#dh-home",
+            className: "dh-brand",
+            onClick: (e) => { if (store.currentView !== "home") { e.preventDefault(); go(store, "home"); } },
+            "aria-label": "DwellHunt home",
+          },
+          h(OriginalBrand),
+        ),
+        h("div", { className: "dh-bar-right" },
+          h(AgentChip, { react: React }),
+          h(SavedButton, { onOpen: () => home(openSaved) }),
+          button("List a property", listProperty, "dh-line dh-bar-list")),
       ),
     );
   }
@@ -239,7 +259,7 @@ export function createHomepage(
       photo && h("img", { src: `./assets/feature-${photo}.webp`, alt: "", width: 590, height: 881, loading: "lazy" }), top,
       h("div", { className: "dh-feature-text" }, h("h3", null, title), h("p", null, text)));
     return h(React.Fragment, null,
-      h("div", { className: "dh-how-head" },
+      h("div", { className: "dh-how-head", "data-rise": "" },
         h("div", null, h("h2", { id: "dh-how-title" }, "See the home before you travel"), h("p", null, "Visit only the homes you like.")),
         h("div", { className: "dh-how-arrows" }, arrow(-1, "Previous card", "back", ends.start), arrow(1, "Next card", "next", ends.end))),
       h("ul", { className: "dh-how-row", ref: row, tabIndex: 0, "aria-label": "What DwellHunt gives you" },
@@ -272,10 +292,10 @@ export function createHomepage(
     const shown = areas.sort((a, b) => b.count - a.count).slice(0, 4);
     if (shown.length < 2) return null;
     return h("section", { className: "dh-section dh-areas", "aria-labelledby": "dh-areas-title" },
-      h("h2", { id: "dh-areas-title" }, "Explore by area"),
+      h("h2", { id: "dh-areas-title", "data-rise": "" }, "Explore ", h("em", null, "by area")),
       h("div", { className: "dh-area-grid" }, shown.map(a => h("button", { key: a.city, type: "button", className: "dh-area-tile", onClick: () => onPick(a.city) },
-        h("img", { src: a.photo, alt: "", loading: "lazy" }),
-        h("span", null, h("strong", null, a.city), h("small", null, `${a.count} home${a.count === 1 ? "" : "s"}`))))));
+        h("span", { className: "dh-drift" }, h("img", { src: a.photo, alt: "", loading: "lazy" })),
+        h("span", { className: "dh-area-name" }, h("strong", null, a.city), h("small", null, `${a.count} home${a.count === 1 ? "" : "s"}`))))));
   }
   function ResultsBar({ id, count, sortBy, onSort, featured = false, purpose, shown = count, invalid = false }) {
     return h("div", { className: "dh-results-bar" },
@@ -330,9 +350,28 @@ export function createHomepage(
         h("select", { id, value, "aria-label": title, onChange: (e) => onChange(e.target.value) },
           options.map(([value, text, disabled = false]) => h("option", { key: value, value, disabled }, text))));
     const budgetLabel = kind === "rent" ? "Budget · LKR thousands / month" : kind === "monthly" ? "Monthly payment · LKR thousands" : "Budget · LKR millions";
+    // Blocks fade up when first seen, and the big photos move a little slower than the page.
+    const page = React.useRef(null);
+    React.useEffect(() => riseWhenSeen(page.current));
+    React.useEffect(() => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+      const root = page.current, hero = root.querySelector(".dh-hero-photo"), title = root.querySelector(".dh-hero-title");
+      let frame = 0;
+      const paint = () => {
+        frame = 0; const y = window.scrollY, vh = window.innerHeight;
+        if (y < vh * 1.2) { hero.style.transform = `translateY(${y * 0.28 - vh * 0.02}px)`; title.style.transform = `translateY(${-y * 0.32}px)`; }
+        root.querySelectorAll(".dh-drift > img").forEach((img) => {
+          const box = img.parentElement.getBoundingClientRect(); if (box.bottom < -100 || box.top > vh + 100) return;
+          img.style.transform = `translateY(${-Math.max(0, Math.min(1, (vh - box.top) / (vh + box.height))) * box.height * 0.24}px)`;
+        });
+      };
+      const later = () => { frame = frame || requestAnimationFrame(paint); };
+      window.addEventListener("scroll", later, { passive: true }); window.addEventListener("resize", later); paint();
+      return () => { cancelAnimationFrame(frame); window.removeEventListener("scroll", later); window.removeEventListener("resize", later); };
+    }, []);
     return h(
       "div",
-      { id: "dh-home", className: "dh-home" },
+      { id: "dh-home", className: "dh-home", ref: page },
       h("section", { className: "dh-hero", "aria-labelledby": "dh-motto" },
         h("img", {
           className: "dh-hero-photo",
@@ -341,8 +380,9 @@ export function createHomepage(
           fetchPriority: "high", width: 1672, height: 941,
         }),
         h("div", { className: "dh-hero-content" },
-          h("h1", { id: "dh-motto" }, "A Higher Way Home."),
-          h("p", { className: "dh-intro" }, "Verified apartments and homes in Sri Lanka, starting with Colombo."),
+          h("div", { className: "dh-hero-title" },
+            h("h1", { id: "dh-motto" }, h("span", null, h("b", null, "A Higher")), " ", h("span", null, h("b", null, "Way Home"))),
+            h("p", { className: "dh-intro" }, "Verified apartments and homes in Sri Lanka, starting with Colombo.")),
           h("form", { className: "dh-home-search", onSubmit: search, "aria-label": "Find a home" },
             h("div", { className: "dh-mode", role: "group", "aria-label": "Buy or rent" },
               ["buy", "rent"].map((mode) => button(mode === "buy" ? "Buy" : "Rent", () => {
@@ -403,18 +443,21 @@ export function createHomepage(
         h(FeatureCards),
         h("div", { className: "dh-how-foot" },
           h("p", null, h("b", null, "How it works:"), " find a home, see it on video, then visit the one you like."),
-          button("Find a home", () => scrollToSection(document.getElementById("dh-owner-listings") ? "dh-owner-listings" : "dh-listings"), "dh-button")),
-        h("p", { className: "dh-how-owners" }, "Own a home or work as an agent? ",
-          button("List a property →", () => go(store, "list-property"), "dh-text-button"))),
+          button("Find a home", () => scrollToSection(document.getElementById("dh-owner-listings") ? "dh-owner-listings" : "dh-listings"), "dh-line"))),
+      h("section", { className: "dh-owners dh-how-owners", "aria-labelledby": "dh-owners-title" },
+        h("div", { className: "dh-drift is-tall" }, h("img", { src: "https://images.unsplash.com/photo-1668957065301-bc8cc8691c5f?auto=format&fit=crop&w=1100&q=80", alt: "", loading: "lazy" })),
+        h("div", { className: "dh-drift is-small" }, h("img", { src: "./assets/owner-keys.webp", alt: "An agent handing house keys to a home owner beside a small model house", loading: "lazy" })),
+        h("div", { className: "dh-owners-text", "data-rise": "" },
+          h("h2", { id: "dh-owners-title" }, "List ", h("em", null, "your property")),
+          h("p", null, "Own a home or work as an agent?"),
+          button("List a property", () => go(store, "list-property"), "dh-line"))),
       h(AgentStrip),
       h(AgentProfileOverlay),
-      h("section", { className: "dh-vision", "aria-labelledby": "dh-vision-title" },
-        h("div", { className: "dh-vision-panel" },
-          h("h2", { id: "dh-vision-title", className: "dh-vision-brand" }, "DwellHunt"),
-          h("div", { className: "dh-vision-block" }, h("h3", null, "Our Vision"),
-            h("p", null, "To become Sri Lanka’s most trusted marketplace for apartment and condominium living.")),
-          h("div", { className: "dh-vision-block" }, h("h3", null, "Our Mission"),
-            h("p", null, "To connect people with the right homes through accurate listings, thoughtful guidance and seamless property journeys."))))
+      h("section", { className: "dh-vision", "aria-label": "Our vision and mission" },
+        h("div", { "data-rise": "" }, h("h2", null, "Our vision"),
+          h("p", null, "To become Sri Lanka’s No.\u00a01 property marketplace.")),
+        h("div", { "data-rise": "" }, h("h2", null, "Our mission"),
+          h("p", null, "To connect people with the right homes through accurate listings, thoughtful guidance and seamless property journeys.")))
     );
   }
   /** Currency for the sample homes (real listings show their own price in LKR). Moved from the top bar. */
@@ -425,18 +468,23 @@ export function createHomepage(
         ["LKR", "USD", "AED", "GBP"].map((code) => h("option", { key: code, value: code }, code))));
   }
   function Footer() {
+    const store = useMarketplace();
+    const home = (then) => { if (store.currentView !== "home") go(store, "home"); then(); };
     return h(
       "footer",
       { className: "dh-home-footer" },
-      h("strong", null, "DwellHunt"),
-      h("span", null, "A Higher Way Home."),
-      h("span", null, "Thoughtful property search for Sri Lanka"),
-      h("a", { href: "#dh-journeys", className: "dh-footer-link" }, "How it works"),
-      h("a", { href: "./guides/", className: "dh-footer-link" }, "Renting & buying guides"),
-      h(FooterCurrency),
-      h("a", { href: "./privacy.html", className: "dh-footer-link" }, "Privacy Policy"),
+      h("img", { className: "dh-footer-photo", src: "./assets/feature-video.webp", alt: "", width: 590, height: 881, loading: "lazy" }),
+      h("div", { className: "dh-footer-main" },
+      h("div", { className: "dh-footer-brand" }, h("strong", null, "DwellHunt"), h("span", null, "A Higher Way Home."), h("span", null, "Thoughtful property search for Sri Lanka")),
+      h("nav", { "aria-label": "Homes" }, h("h2", null, "Homes"),
+        button("Buy", () => home(() => showListings("buy")), "dh-footer-link"), button("Rent", () => home(() => showListings("rent")), "dh-footer-link"),
+        button("List a property", () => go(store, "list-property"), "dh-footer-link")),
+      h("nav", { "aria-label": "Help" }, h("h2", null, "Help"),
+        h("a", { href: "#dh-journeys", className: "dh-footer-link", onClick: (e) => { e.preventDefault(); home(() => scrollToSection("dh-journeys")); } }, "How it works"),
+        h("a", { href: "./guides/", className: "dh-footer-link" }, "Renting & buying guides"),
+        h("a", { href: "./privacy.html", className: "dh-footer-link" }, "Privacy Policy")),
       // DwellHunt's own social pages (opened in a new tab).
-      h("nav", { className: "dh-footer-social", "aria-label": "DwellHunt on social media" },
+      h("nav", { className: "dh-footer-social", "aria-label": "DwellHunt on social media" }, h("h2", null, "Social"),
         h("a", { href: "https://www.instagram.com/dwellhunt/", target: "_blank", rel: "noopener noreferrer", "aria-label": "DwellHunt on Instagram" },
           h("svg", { viewBox: "0 0 24 24", width: 18, height: 18, "aria-hidden": "true", fill: "none", stroke: "currentColor", strokeWidth: 2 },
             h("rect", { x: 3, y: 3, width: 18, height: 18, rx: 5 }), h("circle", { cx: 12, cy: 12, r: 4 }), h("circle", { cx: 17.5, cy: 6.5, r: 1, fill: "currentColor", stroke: "none" })),
@@ -445,7 +493,8 @@ export function createHomepage(
           h("svg", { viewBox: "0 0 24 24", width: 18, height: 18, "aria-hidden": "true", fill: "currentColor" },
             h("path", { d: "M13.5 21v-7.5h2.5l.4-3h-2.9V8.6c0-.9.3-1.5 1.5-1.5h1.5V4.4c-.3 0-1.2-.1-2.2-.1-2.2 0-3.7 1.3-3.7 3.8v2.4H8.1v3h2.5V21h2.9z" })),
           "Facebook")),
-      h("small", { className: "dh-footer-note" }, "DwellHunt checks who is listing a property but does not guarantee title, boundaries or approvals. Before paying any money, have a lawyer check the deed and do a title search."),
+      h(FooterCurrency),
+      h("small", { className: "dh-footer-note" }, "DwellHunt checks who is listing a property but does not guarantee title, boundaries or approvals. Before paying any money, have a lawyer check the deed and do a title search.")),
     );
   }
   return { Header, Home, Footer };
