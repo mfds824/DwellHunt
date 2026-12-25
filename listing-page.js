@@ -2,8 +2,9 @@
 // Layout: the home's name over a photo slider, about and key facts, facts & features beside the terms as a gold deed, cost
 // estimate, photo wall, map, the lister beside the enquiry form, questions, and a contact bar that stays on screen. All contact still goes through DwellHunt (the agent enquiry form or DwellHunt's WhatsApp).
 import { verifiedBadge, checkMark, isChecked } from './verified-badge.js?v=20261126-sp3';
-import { videoSources } from './video-upload.js?v=20261227-de2';
-import { factIcon, rowIconName, itemIconName } from './fact-icons.js?v=20261219-i1';
+import { videoSources } from './video-upload.js?v=20261227-nb1';
+import { factIcon, rowIconName, itemIconName } from './fact-icons.js?v=20261227-nb1';
+import { cleanNearby, nearbyBoxes } from './nearby.js?v=20261227-nb1';
 const LABEL = {
   furnishing: { unfurnished: 'Unfurnished', 'semi-furnished': 'Partly furnished', 'fully-furnished': 'Fully furnished' },
   parkingType: { covered: 'covered', open: 'open', garage: 'garage', street: 'street' },
@@ -451,6 +452,10 @@ export function createListingPage(React, d) {
 
         photos.length > 4 && h('section', { className: 'lx-wall' }, h('div', { className: 'lx-wrap' },
           h('h2', { 'data-rise': '' }, 'Look around'), h('div', { className: 'lx-tiles' }, photos.map((p, n) => shot(n, 900))))),
+
+        cleanNearby(l.nearby).length > 0 && h('section', { className: 'lx-near' }, h('div', { className: 'lx-wrap' },
+          h('h2', { 'data-rise': '' }, 'What is nearby'),
+          nearbyBoxes(h, l.nearby, { area: l.location?.city || '' }))),
 
         h('section', { className: 'lx-where' }, h('div', { className: 'lx-wrap' },
           h('div', { 'data-rise': '' }, h('h2', null, 'Location'), h('p', null, place),

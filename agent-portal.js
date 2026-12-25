@@ -2,15 +2,16 @@
  * sign-in and the agent dashboard. Agents send listings through the owner form (owner-listing.js) with their session,
  * so every listing joins the same DwellHunt review. The backend is the Worker's /api/dwellhunt/agents/* routes. */
 import { passwordKey, passwordProblem, repeatProblem } from './password-strength.js?v=20261221-pw2';
-import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261227-de2';
-import { createAgentCrm } from './agent-crm.js?v=20261227-de2';
-import { createAgentAnalytics } from './agent-analytics.js?v=20261227-de2';
+import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261227-nb1';
+import { createAgentCrm } from './agent-crm.js?v=20261227-nb1';
+import { createAgentAnalytics } from './agent-analytics.js?v=20261227-nb1';
 import { createAgentTimes } from './agent-times.js?v=20261223-nl1';
 import { hasAgency, agencyText } from './agent-profiles.js?v=20261221-fb1';
 import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
-import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261227-de2';
-import { createDescriptionEditor } from './description-editor.js?v=20261227-de2';
+import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261227-nb1';
+import { createDescriptionEditor } from './description-editor.js?v=20261227-nb1';
+import { createNearbyEditor } from './nearby.js?v=20261227-nb1';
 import { formatPriceInput, priceInWords } from './price-input.js?v=20261126-pw2';
 import { createPhoneField, phoneWithCode, splitPhone } from './phone-field.js?v=20261218-p1';
 
@@ -132,7 +133,7 @@ export function firstTab(hash = '', storage = globalThis.sessionStorage) {
 const niceDate = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
 
 export function createListPropertyPage(React, { OwnerStart, OwnerListing, createOwnerDraft }) {
-  const h = React.createElement, DescriptionEditor = createDescriptionEditor(React);
+  const h = React.createElement, DescriptionEditor = createDescriptionEditor(React), NearbyEditor = createNearbyEditor(React);
   const PhoneField = createPhoneField(React);
   const primary = 'dh-agent-primary', secondary = 'dh-agent-secondary';
 
@@ -629,6 +630,10 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
           onClick: () => send({ op: 'details', ...changed }, 'Saved. Buyers see the change now.') }, state.busy ? 'Saving…' : 'Save price')),
       h('section', { className: 'dh-edit-part' }, h('h4', null, 'Description'),
         h(DescriptionEditor, { listing: l, busy: state.busy, onSave: description => send({ op: 'details', description }, 'Saved. Buyers see the new description now.') })),
+      // Left out while Apps Script does not send the list.
+      Array.isArray(l.nearby) && h('section', { className: 'dh-edit-part' }, h('h4', null, 'What is nearby'),
+        h('p', { className: 'dh-agent-meta' }, 'Buyers see these as boxes on the listing page.'),
+        h(NearbyEditor, { listing: l, busy: state.busy, onSave: nearby => send({ op: 'details', nearby }, 'Saved. Buyers see the places now.') })),
       l.media && h('section', { className: 'dh-edit-part' }, h('h4', null, 'Floor plan and video'),
         Object.keys(MEDIA).map(kind => h(MediaPart, { key: kind, kind, session, listing: l, onChanged }))),
       h('p', { className: 'dh-edit-locked' }, 'Type, sale or rent, location, sizes and photos stay as they were checked. To change these, send a new listing or message DwellHunt.'),

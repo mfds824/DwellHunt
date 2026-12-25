@@ -1,4 +1,4 @@
-import { rulesFor } from './owner-listing-model.js?v=20261227-de2';
+import { rulesFor } from './owner-listing-model.js?v=20261227-nb1';
 
 // The key facts and the description as the "how your listing will look" card shows them. Suggestions: description-editor.js.
 const text = value => String(value ?? '').trim().replace(/\s+/g, ' ');

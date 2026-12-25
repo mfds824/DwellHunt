@@ -1,4 +1,5 @@
-import { safeVideoUrl } from './video-upload.js?v=20261227-de2';
+import { cleanNearby } from './nearby.js?v=20261227-nb1';
+import { safeVideoUrl } from './video-upload.js?v=20261227-nb1';
 // Phase A owner listing model: a private owner lists ONE property; DwellHunt verifies it and stays in the middle.
 // Owner drafts never enter the marketplace's public property store. Public data is built only by publicOwnerListing().
 export const OWNER_DRAFT_KEY = 'dwellhunt_owner_draft_v2';
@@ -37,7 +38,7 @@ export function createOwnerDraft(selection) {
     apartmentType: '', commercialType: '', landType: '',
     annexPosition: '', separateEntrance: '', kitchenType: '', ownerOnPremises: '', saleScope: '',
     title: '', bedrooms: '', bathrooms: '', bathroomType: '', floorArea: '', floorUnit: 'sqft', furnishing: '', condition: '',
-    parking: '', parkingType: '', floorNumber: '', balcony: false, view: '', sharedFacilities: [], maintenance: '', maintenancePeriod: 'month',
+    parking: '', parkingType: '', floorNumber: '', balcony: false, view: '', sharedFacilities: [], nearby: [], maintenance: '', maintenancePeriod: 'month',
     landArea: '', landUnit: 'perches', floors: '', garden: false, pool: false, features: [],
     currency: 'LKR', price: '', negotiable: false, saleAvailability: '',
     rentalType: 'long-term', billingPeriod: 'month', minimumDuration: '', advanceMonths: '', securityDeposit: '',
@@ -48,6 +49,8 @@ export function createOwnerDraft(selection) {
     authorized: false, accurate: false, photoPermission: false, consent: false,
   };
 }
+/** Places nearby are saved only when buyers can see the area. */
+const nearbyOf = d => d.locationPrecision === 'district' ? [] : cleanNearby(d.nearby).filter(p => publicText(p.name, d) === p.name);
 const has = value => String(value ?? '').trim().length > 0;
 const validEmail = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value).trim());
 const validPhone = value => /^\+[1-9]\d{6,14}$/.test(String(value).replace(/[\s()-]/g, ''));
@@ -253,6 +256,7 @@ export function publicOwnerListing(d) {
       ...(rent ? { ownerOnPremises: d.ownerOnPremises } : { saleScope: d.saleScope, landArea: num(d.landArea), landUnit: d.landUnit }) } : {}),
     ...(rules.commercial ? { commercialType: d.commercialType } : {}),
     features: d.features.map(value => publicText(value, d)),
+    ...(nearbyOf(d).length ? { nearby: nearbyOf(d) } : {}),
     photos: d.photos.filter(p => p.status === 'ready' && safeUploadUrl(p.url)).map((p, index) => ({ url: p.url, alt: `Property photo ${index + 1}` })),
     floorPlan: d.floorPlan?.status === 'ready' && safeUploadUrl(d.floorPlan.url) ? d.floorPlan.url : null,
     ...(d.tourVideo?.status === 'ready' && safeVideoUrl(d.tourVideo.url) ? { tourVideo: d.tourVideo.url } : {}),
@@ -297,6 +301,7 @@ export function loadOwnerDraft(storage) {
   for (const key of Object.keys(clean)) if (Object.hasOwn(d, key) && typeof d[key] === typeof clean[key] && !Array.isArray(clean[key])) clean[key] = d[key];
   for (const key of ['features', 'sharedFacilities', 'utilities', 'tenantTypes'])
     if (Array.isArray(d[key])) clean[key] = d[key].filter(value => typeof value === 'string');
+  clean.nearby = cleanNearby(d.nearby);
   clean.photos = (Array.isArray(d.photos) ? d.photos : []).filter(p => p && p.status === 'ready' && safeUploadUrl(p.url))
     .slice(0, MAX_PROPERTY_PHOTOS).map(p => ({ id: String(p.id), name: String(p.name), kind: 'photo', status: 'ready', url: p.url, error: '' }));
   clean.floorPlan = d.floorPlan && d.floorPlan.status === 'ready' && safeUploadUrl(d.floorPlan.url)

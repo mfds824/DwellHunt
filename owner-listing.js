@@ -1,17 +1,18 @@
 import { OWNER_STEPS, CATEGORY_LABELS, APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_TYPES, TENANT_TYPES, ANNEX_POSITIONS, KITCHEN_TYPES, VIEWS, SALE_SCOPES, rulesFor, createOwnerDraft, validateOwnerStep,
   validateOwnerDraft, publicOwnerListing, ownerSubmission, unusualFigures, floorAreaWarning, saveOwnerDraft, loadOwnerDraft, OWNER_DRAFT_KEY, combineOwnerPhone,
-  validatePhotoCount, safeUploadUrl, titleProblem } from './owner-listing-model.js?v=20261227-de2';
+  validatePhotoCount, safeUploadUrl, titleProblem } from './owner-listing-model.js?v=20261227-nb1';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
-import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261227-de2';
+import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261227-nb1';
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { spellingFixes, applySpellingFixes } from './spelling.js?v=20261218-s1';
 import { loadAgent } from './agent-profiles.js?v=20261221-fb1';
 import { COLOMBO_AREAS } from './homepage-search.js?v=20261126-q1';
 import { createPhoneField } from './phone-field.js?v=20261218-p1';
 import { createPriceInput } from './price-input.js?v=20261126-pw2';
-import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261227-de2';
-import { descriptionBlocks, listingKeyFacts } from './description-draft.js?v=20261227-de2';
-import { createDescriptionWriter, draftListing } from './description-editor.js?v=20261227-de2';
+import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261227-nb1';
+import { descriptionBlocks, listingKeyFacts } from './description-draft.js?v=20261227-nb1';
+import { createDescriptionWriter, draftListing } from './description-editor.js?v=20261227-nb1';
+import { createNearbyPicker, nearbyBoxes, publicArea } from './nearby.js?v=20261227-nb1';
 
 const primary = 'px-6 py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-xs disabled:opacity-40';
 const secondary = 'px-5 py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-700 hover:bg-stone-50';
@@ -83,7 +84,7 @@ export function createOwnerStart(React) {
 export function createOwnerListing(React) {
   const h = React.createElement;
   const PhoneField = createPhoneField(React);
-  const PriceInput = createPriceInput(React), DescriptionWriter = createDescriptionWriter(React);
+  const PriceInput = createPriceInput(React), DescriptionWriter = createDescriptionWriter(React), NearbyPicker = createNearbyPicker(React);
   const button = (label, onClick, className = secondary, rest = {}) => h('button', { type: 'button', className, onClick, ...rest }, label);
   /** agent (optional): { session, agent } of a signed-in agent; the listing is then sent to the agent route. */
   return function OwnerListing({ draft, onDraftChange, onStart, agent }) {
@@ -116,7 +117,7 @@ export function createOwnerListing(React) {
     const latest = React.useRef(d); latest.current = d;
     const patch = changes => onDraftChange(value => ({ ...value, ...changes }));
     const change = (key, value) => {
-      onDraftChange(old => { const next = { ...old, [key]: value }; if (key === 'countryCode' || key === 'phoneNumber') next.phone = combineOwnerPhone(next.countryCode, next.phoneNumber); return next; });
+      onDraftChange(old => { const next = { ...old, [key]: value }; if (key === 'city' || key === 'district') next.nearby = []; if (key === 'countryCode' || key === 'phoneNumber') next.phone = combineOwnerPhone(next.countryCode, next.phoneNumber); return next; });
       setErrors(old => { const next = { ...old }; delete next[key]; if (key === 'publicBuildingName' || key === 'locationPrecision') delete next.title; return next; });
     };
     const go = step => { patch({ step }); setErrors({}); setNotice(''); };
@@ -256,6 +257,7 @@ export function createOwnerListing(React) {
           h('input', { type: 'radio', id: index ? undefined : 'dh-owner-locationPrecision', name: 'locationPrecision', value,
             checked: d.locationPrecision === value, onChange: () => change('locationPrecision', value) }),
           h('span', null, h('strong', null, title), h('small', null, `${typed ? 'Buyers see' : 'For example'}: ${shown}`)))),
+        d.locationPrecision === 'district' && d.nearby.length > 0 && h('p', { role: 'status', className: 'dh-desc-hint' }, 'The places nearby will not be shown, because their names would show people the area.'),
         errors.locationPrecision && h('p', { role: 'alert', className: 'text-rose-700 text-xs' }, errors.locationPrecision));
     };
     const preview = publicOwnerListing({ ...d, photos: d.photos.map(p => p.previewUrl && !p.url ? { ...p, status: 'ready', url: 'https://res.cloudinary.com/preview' } : p) });
@@ -272,6 +274,7 @@ export function createOwnerListing(React) {
         h('h3', { className: 'text-xl font-bold text-stone-900' }, preview.title || 'Your listing title'),
         h('p', { className: 'font-bold text-emerald-900' }, priceText()), h('p', null, locationText || 'Location'), keyFacts(),
         description(preview.description || 'Your description'),
+        preview.nearby && h('div', { className: 'dh-owner-near' }, h('p', { className: 'text-xs font-bold text-emerald-900' }, 'What is nearby'), nearbyBoxes(h, preview.nearby, { link: false })),
         h('p', { className: 'dh-owner-hint' }, agent ? `Listed by ${(agent.agent && agent.agent.agency) || preview.contact.displayName} · DwellHunt Verified agent · Enquiries through DwellHunt`
           : `Listed by ${preview.contact.displayName} · Verified by DwellHunt · Enquiries through DwellHunt`)));
 
@@ -374,7 +377,10 @@ export function createOwnerListing(React) {
         h('section', { className: 'dh-desc is-open', 'aria-labelledby': 'dh-owner-description-title' },
           h('h3', { id: 'dh-owner-description-title', className: 'block text-xs font-bold text-stone-700' }, 'Description'),
           h(DescriptionWriter, { listing: draftListing(preview), text: d.description, onText: value => change('description', value), id: 'dh-owner-description', error: errors.description }),
-          h('p', { className: 'dh-desc-hint' }, 'Avoid personal details. We remove them from the public listing.'))),
+          h('p', { className: 'dh-desc-hint' }, 'Avoid personal details. We remove them from the public listing.')),
+        h('section', { className: 'dh-desc is-open', 'aria-labelledby': 'dh-owner-nearby-title' },
+          h('h3', { id: 'dh-owner-nearby-title', className: 'block text-xs font-bold text-stone-700' }, 'What is nearby (optional)'),
+          h(NearbyPicker, { area: publicArea(draftListing(preview)), places: d.nearby, onPlaces: value => change('nearby', value), home: rules.landOnly ? 'land' : 'home' }))),
       () => h(React.Fragment, null,
         !agent && note('Enquiries and viewing requests come to DwellHunt first. We check them, then pass genuine ones to you. Your phone number and email are never shown.'),
         locationChoice(),
