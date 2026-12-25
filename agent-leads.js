@@ -186,7 +186,7 @@ export function createLeadInbox(React, agentCall) {
   function SendTimes({ lead, agent, free }) {
     const [open, setOpen] = React.useState(false), t = open ? threeForLead(lead, agent, free) : null, what = t && (t.kind === 'video' ? 'video call' : 'visit');
     return h('div', { className: 'dh-lead-three' },
-      h('button', { type: 'button', className: 'dh-agent-secondary', 'aria-expanded': open, onClick: () => setOpen(!open) }, open ? 'Hide times' : 'Send 3 times'),
+      h('button', { type: 'button', className: 'dh-agent-secondary', 'aria-expanded': open, onClick: () => setOpen(!open) }, open ? 'Hide times' : lead.time && !lead.time.confirmed && !lead.time.taken ? 'Can’t make it? Send 3 times' : 'Send 3 times'),
       open && (t.times.length ? h('div', { className: 'dh-lead-time' },
         h('strong', null, t.times.length === 1 ? `Your free ${what} time` : `Your free ${what} times`),
         h('ol', null, t.times.map(iso => { const ms = Date.parse(iso), at = localTime(ms, 'Asia/Colombo'), theirs = theirTime(ms, lead.zone);
