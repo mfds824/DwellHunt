@@ -2,14 +2,14 @@
  * sign-in and the agent dashboard. Agents send listings through the owner form (owner-listing.js) with their session,
  * so every listing joins the same DwellHunt review. The backend is the Worker's /api/dwellhunt/agents/* routes. */
 import { passwordKey, passwordProblem, repeatProblem } from './password-strength.js?v=20261221-pw2';
-import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261226-tv1';
-import { createAgentCrm } from './agent-crm.js?v=20261226-tv1';
-import { createAgentAnalytics } from './agent-analytics.js?v=20261226-tv1';
+import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261226-cb1';
+import { createAgentCrm } from './agent-crm.js?v=20261226-cb1';
+import { createAgentAnalytics } from './agent-analytics.js?v=20261226-cb1';
 import { createAgentTimes } from './agent-times.js?v=20261223-nl1';
 import { hasAgency, agencyText } from './agent-profiles.js?v=20261221-fb1';
 import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
-import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261226-tv1';
+import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261226-cb1';
 import { createPhoneField, phoneWithCode, splitPhone } from './phone-field.js?v=20261218-p1';
 
 const SESSION_KEY = 'dwellhunt_agent_session';
@@ -534,11 +534,12 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
     private: 'It shows a phone number, a house or vehicle number, or a document.', unsuitable: 'It is not suitable for DwellHunt.' };
   /** One file on a live listing. A new file waits for DwellHunt's check; removing one works at once. */
   function MediaPart({ kind, session, listing: l, onChanged }) {
-    const m = MEDIA[kind], picker = React.useRef(null), now = l[kind], status = (l.media || {})[kind];
+    const m = MEDIA[kind], picker = React.useRef(null), stop = React.useRef(null), now = l[kind], status = (l.media || {})[kind];
     const [agree, setAgree] = React.useState(false), [state, setState] = React.useState({ busy: '', message: '', ok: true });
     const run = async work => {
       try { setState({ busy: '', ok: true, message: await work() }); setAgree(false); onChanged(); }
-      catch (error) { setState({ busy: '', ok: false, message: error.message }); }
+      catch (error) { setState(stop.current?.signal.aborted ? { busy: '', ok: true, message: 'Upload cancelled. Your listing has not changed.' } : { busy: '', ok: false, message: error.message }); }
+      finally { stop.current = null; }
     };
     const pick = async event => {
       const file = event.target.files[0]; event.target.value = '';
@@ -546,10 +547,13 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       setState({ busy: 'Checking the file…', message: '', ok: true });
       const problem = await m.check(file);
       if (problem) { setState({ busy: '', message: problem, ok: false }); return; }
-      const progress = p => setState({ busy: kind === 'tourVideo' ? videoProgress(p) : `Uploading… ${p}%. Keep this page open.`, message: '', ok: true });
+      const cancel = stop.current = new AbortController();
+      const progress = p => !cancel.signal.aborted && setState({ cancel: true, busy: kind === 'tourVideo' ? videoProgress(p) : `Uploading… ${p}%. Keep this page open.`, message: '', ok: true });
       progress(0);
       run(async () => {
-        const { url } = await m.upload(file, { onProgress: progress });
+        const { url } = await m.upload(file, { onProgress: progress, signal: cancel.signal });
+        if (cancel.signal.aborted) throw new Error('Upload cancelled.');
+        setState({ busy: 'Saving…', message: '', ok: true });
         await agentCall('listings/edit', { session: session.session, reference: l.reference, op: 'media', kind, url, confirm: true });
         return 'Sent. It shows on your listing after DwellHunt checks it.';
       });
@@ -569,6 +573,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         (now || status === 'waiting') && h('button', { type: 'button', className: 'dh-agent-link', disabled: !!state.busy, onClick: remove }, 'Remove'),
         h('input', { ref: picker, hidden: true, type: 'file', accept: m.accept, onChange: pick })),
       state.busy && h('p', { role: 'status', className: 'dh-agent-meta' }, state.busy),
+      state.busy && state.cancel && h('button', { type: 'button', className: 'dh-agent-secondary dh-edit-media-cancel', onClick: () => stop.current?.abort() }, 'Cancel upload'),
       state.message && h('p', { role: state.ok ? 'status' : 'alert', className: state.ok ? 'dh-confirm is-ok' : 'dh-confirm is-error' }, state.message));
   }
 

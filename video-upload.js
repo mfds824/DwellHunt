@@ -71,13 +71,18 @@ export function prepareVideo(url, { fetcher = (...a) => fetch(...a), stopAfter =
 /** What to show while it uploads. After 100% the video service still has to save the file. */
 export const videoProgress = percent => percent < 100 ? `Uploading your video… ${percent}%. Please keep this page open.` : 'Your video is sent. It is now being saved, which can take a minute or two. Please keep this page open.';
 export const VIDEO_SAVE_WAIT = 3 * 60000; // sent, but no answer from the video service
-export async function uploadVideoFile(original, { onProgress = () => {}, xhrFactory = () => new XMLHttpRequest(), saveWait = VIDEO_SAVE_WAIT, prepare = prepareVideo } = {}) {
+const cancelled = () => Object.assign(new Error('Upload cancelled.'), { cancelled: true });
+/** Pressing Cancel aborts `signal`; the error then has cancelled: true. */
+export async function uploadVideoFile(original, { onProgress = () => {}, signal, xhrFactory = () => new XMLHttpRequest(), saveWait = VIDEO_SAVE_WAIT, prepare = prepareVideo } = {}) {
   const error = validateVideoFile(original);
   if (error) throw new Error(error);
   const file = await withoutPlace(original).catch(() => { throw new Error(UNREADABLE); });
+  if (signal?.aborted) throw cancelled(); // pressed while the file was being read
   return new Promise((resolve, reject) => {
     let timer;
-    const xhr = xhrFactory(), fail = message => { clearTimeout(timer); reject(new Error(message)); };
+    const xhr = xhrFactory(), stop = () => { clearTimeout(timer); reject(cancelled()); xhr.abort(); };
+    const end = () => { clearTimeout(timer); signal?.removeEventListener('abort', stop); }, fail = message => { end(); reject(new Error(message)); };
+    signal?.addEventListener('abort', stop, { once: true });
     xhr.open('POST', VIDEO_UPLOAD_URL); xhr.timeout = 15 * 60000; // a full-size video on a slow phone connection
     xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress(Math.round(e.loaded / e.total * 100)); };
     xhr.upload.onload = () => { timer = setTimeout(() => { fail('The video was sent, but the video service did not answer. Please try again in a few minutes.'); xhr.abort(); }, saveWait); };
@@ -86,7 +91,7 @@ export async function uploadVideoFile(original, { onProgress = () => {}, xhrFact
     xhr.onload = () => {
       let url = '';
       try { url = xhr.status >= 200 && xhr.status < 300 ? safeVideoUrl(JSON.parse(xhr.responseText).secure_url) : ''; } catch { /* handled below */ }
-      clearTimeout(timer);
+      end();
       if (url) { prepare(url); resolve({ url }); } else fail('The video service did not accept this video. Please try another one.');
     };
     const form = new FormData(); form.append('file', file); form.append('upload_preset', 'dwellhunt_properties');

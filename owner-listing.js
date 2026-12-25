@@ -1,16 +1,16 @@
 import { OWNER_STEPS, CATEGORY_LABELS, APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_TYPES, TENANT_TYPES, ANNEX_POSITIONS, KITCHEN_TYPES, VIEWS, SALE_SCOPES, rulesFor, createOwnerDraft, validateOwnerStep,
   validateOwnerDraft, publicOwnerListing, ownerSubmission, unusualFigures, floorAreaWarning, saveOwnerDraft, loadOwnerDraft, OWNER_DRAFT_KEY, combineOwnerPhone,
-  validatePhotoCount, safeUploadUrl, titleProblem } from './owner-listing-model.js?v=20261226-tv1';
+  validatePhotoCount, safeUploadUrl, titleProblem } from './owner-listing-model.js?v=20261226-cb1';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
-import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261226-tv1';
+import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261226-cb1';
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { spellingFixes, applySpellingFixes } from './spelling.js?v=20261218-s1';
 import { loadAgent } from './agent-profiles.js?v=20261221-fb1';
 import { COLOMBO_AREAS } from './homepage-search.js?v=20261126-q1';
 import { createPhoneField } from './phone-field.js?v=20261218-p1';
 import { createPriceInput } from './price-input.js?v=20261126-pw2';
-import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261226-tv1';
-import { draftOwnerDescription, descriptionFactsKey, descriptionBlocks, listingKeyFacts } from './description-draft.js?v=20261226-tv1';
+import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261226-cb1';
+import { draftOwnerDescription, descriptionFactsKey, descriptionBlocks, listingKeyFacts } from './description-draft.js?v=20261226-cb1';
 
 const primary = 'px-6 py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-xs disabled:opacity-40';
 const secondary = 'px-5 py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-700 hover:bg-stone-50';
@@ -111,7 +111,7 @@ export function createOwnerListing(React) {
     const [token, setToken] = React.useState('');
     const files = React.useRef(new Map());
     const heading = React.useRef(null), captcha = React.useRef(null), widget = React.useRef(null);
-    const photoPicker = React.useRef(null), floorPlanPicker = React.useRef(null), videoPicker = React.useRef(null);
+    const photoPicker = React.useRef(null), floorPlanPicker = React.useRef(null), videoPicker = React.useRef(null), stopVideo = React.useRef(null);
     const [videoState, setVideoState] = React.useState({ checking: false, error: '', percent: 0 });
     const latest = React.useRef(d); latest.current = d;
     const patch = changes => onDraftChange(value => ({ ...value, ...changes }));
@@ -412,7 +412,9 @@ export function createOwnerListing(React) {
           check('photoPermission', 'The photos and any video are of this property and I have the right to use them.'),
           check('consent', 'DwellHunt may use my details to verify this listing and contact me about enquiries, as described in the privacy policy.')),
         h('div', { ref: captcha, className: 'dh-captcha', 'aria-label': 'Security check' }),
-        send.message && h('p', { role: send.phase === 'error' ? 'alert' : 'status', className: send.phase === 'error' ? 'dh-owner-error-summary dh-confirm is-error' : 'dh-owner-note dh-confirm is-busy' }, send.message)),
+        send.message && h('p', { role: send.phase === 'error' ? 'alert' : 'status', className: send.phase === 'error' ? 'dh-owner-error-summary dh-confirm is-error' : send.phase === 'cancelled' ? 'dh-owner-note' : 'dh-owner-note dh-confirm is-busy' }, send.message),
+        send.phase === 'uploading' && send.cancel && button('Cancel video upload', () => stopVideo.current?.abort()),
+        send.phase === 'cancelled' && button('Choose another video', () => { setSend({ phase: 'idle', message: '', reference: '' }); go(4); })),
     ];
     const sendForReview = async () => {
       const problems = validateOwnerDraft({ ...latest.current }, true);
@@ -444,11 +446,14 @@ export function createOwnerListing(React) {
           const file = files.current.get(tour.id), mark = changes => onDraftChange(old => ({ ...old, tourVideo: old.tourVideo?.id === tour.id ? { ...old.tourVideo, ...changes } : old.tourVideo }));
           if (!file) throw Object.assign(new Error('Please remove the home tour video and add it again.'), { code: 'PHOTO' });
           mark({ status: 'uploading', error: '' });
-          const uploading = percent => setSend({ phase: 'uploading', message: videoProgress(percent), reference: '' });
+          const cancel = stopVideo.current = new AbortController();
+          const uploading = percent => !cancel.signal.aborted && setSend({ phase: 'uploading', message: videoProgress(percent), reference: '', cancel: true });
           uploading(0);
           let url;
-          try { url = (await uploadVideoFile(file, { onProgress: uploading })).url; }
-          catch (error) { mark({ status: 'failed', error: error.message }); throw Object.assign(new Error(`${error.message} You can also remove the video and send the listing without it.`), { code: 'PHOTO' }); }
+          try { url = (await uploadVideoFile(file, { onProgress: uploading, signal: cancel.signal })).url; }
+          catch (error) {
+            if (error.cancelled) { removeFile(tour); throw Object.assign(new Error('Video upload cancelled. Your listing has not been sent. Choose another video, or send the listing without one.'), { cancelled: true }); }
+            mark({ status: 'failed', error: error.message }); throw Object.assign(new Error(`${error.message} You can also remove the video and send the listing without it.`), { code: 'PHOTO' }); }
           mark({ status: 'ready', url });
           current = { ...current, tourVideo: { ...tour, status: 'ready', url, error: '' } };
         }
@@ -459,7 +464,7 @@ export function createOwnerListing(React) {
         setSend({ phase: 'done', message: '', reference: result.reference, live: result.status === 'published' });
       } catch (error) {
         setToken(''); try { if (widget.current !== null) window.turnstile?.reset(widget.current); } catch { /* ignore */ }
-        setSend({ phase: 'error', message: error.message, reference: '' });
+        setSend({ phase: error.cancelled ? 'cancelled' : 'error', message: error.message, reference: '' });
       }
     };
     const continueStep = event => {

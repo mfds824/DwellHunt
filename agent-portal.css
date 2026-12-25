@@ -534,3 +534,4 @@
 .dh-edit-media img, .dh-edit-media video { width: 100%; max-width: 360px; max-height: 240px; object-fit: contain; background: #f4f5f7; border-radius: 8px; }
 .dh-edit-media-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .dh-edit-wait { padding: 8px 12px; border-radius: 8px; background: #fbf1d9; color: #0b2a4a; font-size: 13px; font-weight: 700; }
+.dh-edit-media-cancel { justify-self: start; align-self: flex-start; }
