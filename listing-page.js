@@ -2,7 +2,7 @@
 // Layout: the home's name over a photo slider, about and key facts, facts & features beside the terms as a gold deed, cost
 // estimate, photo wall, map, the lister beside the enquiry form, questions, and a contact bar that stays on screen. All contact still goes through DwellHunt (the agent enquiry form or DwellHunt's WhatsApp).
 import { verifiedBadge, checkMark, isChecked } from './verified-badge.js?v=20261126-sp3';
-import { videoSources } from './video-upload.js?v=20261227-de1';
+import { videoSources } from './video-upload.js?v=20261227-de2';
 import { factIcon, rowIconName, itemIconName } from './fact-icons.js?v=20261219-i1';
 const LABEL = {
   furnishing: { unfurnished: 'Unfurnished', 'semi-furnished': 'Partly furnished', 'fully-furnished': 'Fully furnished' },

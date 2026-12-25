@@ -8,6 +8,11 @@ const lower = value => /^[A-Z][a-z]/.test(value) ? value[0].toLowerCase() + valu
 const upper = value => value ? value[0].toUpperCase() + value.slice(1) : '';
 const ordinal = n => { const t = n % 100; return n + (t > 10 && t < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'); };
 const plain = value => tidy(value).replace(/[•]/g, '').replace(/[.,;!\s]+$/, '');
+/** The agent's words as the end of our sentence: a repeated start is dropped, and only a small first word loses its capital, so names keep theirs. */
+const SMALL = /^(The|An?|Its?|Our|Your|All|Every|How|Morning|Evening|Natural|Large|Big|Quiet|Calm|Easy|Private|Open|High|Lovely|Beautiful|Great)\b/;
+const ending = (value, start) => { const t = plain(value).replace(start, ''); return SMALL.test(t) ? lower(t) : t; };
+const bestOf = value => ending(value, /^((the )?best (thing|part)( about (this|the) (home|land))?( is)?:?|it is|it's|we like)\s+/i);
+const placesOf = value => { const t = ending(value, /^((it|this home|the home|the land) is |it's )?((very )?(close to|near(by)?( to)?|next to)):?\s+/i); return / and | & /i.test(t) ? t : and(t.split(/\s*,\s*/).filter(Boolean)); };
 const TYPES = { apartment: 'apartment', house: 'house', villa: 'villa', annex: 'annex', room: 'room', commercial: 'commercial space', land: 'land' };
 const FURNISHED = { 'fully-furnished': 'fully furnished', 'semi-furnished': 'partly furnished', unfurnished: 'unfurnished' };
 const VIEW = { sea: 'a sea view', lake: 'a lake view', city: 'a city view', golf: 'a golf course view', garden: 'a garden view', pool: 'a pool view', mountain: 'a mountain view', paddy: 'a paddy field view' };
@@ -47,9 +52,9 @@ export function suggestDescription(l, { best = '', nearby = '' } = {}, turn = 0)
       `${upper(an([[state, isNew && 'new'].filter(Boolean).join(', '), type].filter(Boolean).join(' ')))}${place}${floor ? `, ${floor}` : ''}${view ? `, with ${view}` : ''}.`,
       floor ? `${upper(floor)}${place}, this ${isNew ? 'new ' : ''}${type} ${state || view ? and([state && `comes ${state}`, view && `has ${view}`].filter(Boolean)) : 'is ready to view'}.` : `Looking for ${an(type)}${place}? This one ${state || view ? and([state && `is ${state}`, view && `has ${view}`].filter(Boolean)) : 'is ready to view'}.`];
   const inside = [f.balcony && 'a balcony', f.garden && 'a garden', f.pool && 'a private pool', ...(f.features || []).map(lower)].filter(Boolean).slice(0, 5), shared = (f.sharedFacilities || []).map(x => lower(x.replace(/^Shared /, ''))).slice(0, 5);
-  const b = plain(best), near = plain(nearby);
-  return [[opening[turn % opening.length], b && [`What we like most: ${lower(b)}.`, `The best part: ${lower(b)}.`][turn % 2]].filter(Boolean).join(' '),
-    near && [`Close by: ${near}.`, `Nearby you will find: ${near}.`][turn % 2],
+  const b = bestOf(best), near = placesOf(nearby), home = land ? 'land' : 'home';
+  return [[opening[turn % opening.length], b && [`The best thing about this ${home} is ${b}.`, `What makes this ${home} special is ${b}.`][turn % 2]].filter(Boolean).join(' '),
+    near && [`It is close to ${near}.`, `You will be close to ${near}.`][turn % 2],
     [inside.length && `It comes with ${and(inside)}.`, shared.length && `The building also has: ${and(shared)}.`].filter(Boolean).join(' '),
     'Send a message to ask a question or choose a time to see it.'].filter(Boolean).join('\n\n');
 }
@@ -73,7 +78,7 @@ export function createDescriptionWriter(React) {
   const h = React.createElement;
   return function DescriptionWriter({ listing: l, text, onText, id, error = '' }) {
     const [answers, setAnswers] = React.useState({ best: '', nearby: '' }), [turn, setTurn] = React.useState(0), [before, setBefore] = React.useState(null), [kept, setKept] = React.useState([]);
-    const box = React.useRef(null), who = l.purpose === 'buy' ? 'buyers' : 'tenants';
+    const box = React.useRef(null), home = l.category === 'land' ? 'land' : 'home', who = l.purpose === 'buy' ? 'buyers' : 'tenants';
     // Grows with the text, so the whole description is seen at once on a phone.
     React.useLayoutEffect(() => { const el = box.current; if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; } }, [text]);
     const suggest = () => { if (text.trim() && before === null) setBefore(text); onText(suggestDescription(l, answers, turn)); setTurn(turn + 1); };
@@ -81,9 +86,9 @@ export function createDescriptionWriter(React) {
     const ask = (key, label, example) => h('label', null, label, h('input', { value: answers[key], maxLength: 160, placeholder: example, onChange: e => { const value = e.target.value; setAnswers(old => ({ ...old, [key]: value })); } }));
     return h(React.Fragment, null,
       h('div', { className: 'dh-desc-help' },
-        h('strong', null, 'Two quick questions'), h('p', { className: 'dh-desc-hint' }, 'You know this home best. Short answers are fine, and you can skip them.'),
-        ask('best', `What do ${who} like most about it?`, l.category === 'land' ? 'Example: a wide road in front' : 'Example: morning light in the living room'),
-        ask('nearby', 'What is nearby?', 'Example: Royal College, Viharamahadevi Park'),
+        h('strong', null, 'Finish these two sentences'), h('p', { className: 'dh-desc-hint' }, `You know this ${home} best. A few words are enough, and you can skip them.`),
+        ask('best', `The best thing about this ${home} is…`, l.category === 'land' ? 'the wide road in front' : 'the morning light in the living room'),
+        ask('nearby', 'It is close to…', 'Royal College, Viharamahadevi Park'),
         h('div', { className: 'dh-desc-row' }, h('button', { type: 'button', className: 'dh-desc-suggest', onClick: suggest }, turn ? '✨ Try another way' : '✨ Suggest a description'),
           before !== null && h('button', { type: 'button', className: 'dh-agent-link', onClick: () => { onText(before); setBefore(null); setTurn(0); } }, 'Bring back my text'))),
       h('label', { htmlFor: id }, `What ${who} will read`),

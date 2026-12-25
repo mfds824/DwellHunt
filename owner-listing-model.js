@@ -1,4 +1,4 @@
-import { safeVideoUrl } from './video-upload.js?v=20261227-de1';
+import { safeVideoUrl } from './video-upload.js?v=20261227-de2';
 // Phase A owner listing model: a private owner lists ONE property; DwellHunt verifies it and stays in the middle.
 // Owner drafts never enter the marketplace's public property store. Public data is built only by publicOwnerListing().
 export const OWNER_DRAFT_KEY = 'dwellhunt_owner_draft_v2';
