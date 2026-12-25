@@ -2,7 +2,7 @@
 // Agent listings (listedBy "agent") get an enquiry form: the lead is saved and scored by DwellHunt and emailed to the agent.
 import { isChecked, VERIFIED_MEANING } from './verified-badge.js?v=20261126-sp3';
 import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261221-fb1';
-import { buyerTimeZone, placeName, sameTime, localTime, zoneChoices } from './time-zones.js?v=20261223-tz1';
+import { buyerTimeZone, placeName, sameTime, localTime, zoneChoices, dayAndNight, firstGoodDay, nextGoodTime } from './time-zones.js?v=20261223-tz1';
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261223-nl1";
 import { experiments, whenSeen } from './experiments.js?v=20261221-ex1';
@@ -119,6 +119,12 @@ export const VR_QUESTIONS = (sale) => [
 /** "+94" and "077 123 4567" become "+94771234567": spaces dropped, and a leading 0 of the local number too. */
 export function whatsappNumber(code, number) { return phoneWithCode(code, number); }
 /** kind: 'video' (a 30-minute video call) or 'visit' (a 1-hour in-person visit). */
+/** One day's times as buttons. For a video call, times in the buyer's night come last, under their own heading; a visit is made here, so it has none. */
+export function slotButtons(h, slots, zone, video, button) {
+  const { day, night } = video ? dayAndNight(slots, zone) : { day: slots, night: [] };
+  return [day.length > 0 && h('div', { key: 'day', className: 'dh-vb-times' }, day.map(button)),
+    night.length > 0 && h('div', { key: 'night', className: 'dh-vb-night', role: 'group', 'aria-label': 'Night-time for you' }, h('p', null, 'Night-time for you'), h('div', { className: 'dh-vb-times' }, night.map(button)))];
+}
 export function videoRequestPayload(l, f, zone, kind = 'video') {
   const sale = l.purpose === 'buy', answers = { timeline: f.timeline, budget: f.budget };
   answers[sale ? 'payment' : 'occupants'] = sale ? f.payment : f.occupants;
@@ -156,7 +162,7 @@ export function createVideoBooking(React) {
   return function VideoBooking({ listing: l, slots, onBack, kind = 'video' }) {
     const sale = l.purpose === 'buy', zone = buyerTimeZone(), colombo = zone === 'Asia/Colombo', visit = kind === 'visit';
     const days = React.useMemo(() => groupSlots(slots, zone), [slots, zone]);
-    const [day, setDay] = React.useState(0);
+    const [picked, setDay] = React.useState(-1), day = picked < 0 ? visit ? 0 : firstGoodDay(days, zone) : picked;
     const [f, setF] = React.useState({ slot: '', name: '', email: '', country: 'LK', code: '+94', whatsapp: '', timeline: '', payment: '', occupants: '', budget: '', message: '', rules: false, consent: false });
     const [state, setState] = React.useState({ phase: 'idle', message: '' });
     const set = key => event => setF(old => ({ ...old, [key]: key === 'rules' || key === 'consent' ? event.target.checked : event.target.value }));
@@ -190,8 +196,8 @@ export function createVideoBooking(React) {
       h('p', { className: 'dh-vb-zone' }, colombo ? 'Times are Sri Lanka time.' : `Times are shown in your time zone (${zone}).`),
       h('div', { className: 'dh-vb-days', role: 'tablist', 'aria-label': 'Day' }, days.map((d, n) => h('button', { key: d.day, type: 'button', role: 'tab',
         'aria-selected': n === day ? 'true' : 'false', className: 'dh-vb-day', onClick: () => setDay(n) }, d.day))),
-      current && h('div', { className: 'dh-vb-times' }, current.slots.map(iso => h('button', { key: iso, type: 'button', className: 'dh-vb-time',
-        'aria-pressed': f.slot === iso ? 'true' : 'false', title: colombo ? '' : `${slotTime(iso, 'Asia/Colombo')} in Sri Lanka`, onClick: () => setF(old => ({ ...old, slot: iso })) }, slotTime(iso, zone)))),
+      current && slotButtons(h, current.slots, zone, !visit, iso => h('button', { key: iso, type: 'button', className: 'dh-vb-time',
+        'aria-pressed': f.slot === iso ? 'true' : 'false', title: colombo ? '' : `${slotTime(iso, 'Asia/Colombo')} in Sri Lanka`, onClick: () => setF(old => ({ ...old, slot: iso })) }, slotTime(iso, zone))),
       f.slot && h('p', { className: 'dh-vb-picked', role: 'status' }, '✓ ', when(f.slot)),
       h('div', { className: 'dh-ol-enquiry-row' },
         h('label', null, 'Your name', h('input', { value: f.name, onChange: set('name'), autoComplete: 'name', required: true })),
@@ -315,7 +321,7 @@ export function createOwnerFeed(React) {
       shared = !owner && times.slots.length + times.visitSlots.length > 0, agentVideo = !owner && (shared ? times.slots.length > 0 : !!person && person.videoViewings === true), agentVisit = !shared || times.visitSlots.length > 0;
     const [f, setF] = React.useState({ name: '', email: '', phoneCountry: 'LK', phoneCode: '+94', phone: '', date: '', slot: '', view: false, timeline: '', zone: buyerTimeZone(), viewing: video ? 'video' : 'in-person', consent: false, marketing: false,
       message: owner && l.purpose !== 'buy' ? `Hello, I'm interested in renting "${l.title}". Is it still available?` : `Hello, I'm interested in "${l.title}". Please send me more details.` });
-    const [state, setState] = React.useState({ phase: 'idle', message: '' }), [day, setDay] = React.useState(0), [zoneOpen, setZoneOpen] = React.useState(false);
+    const [state, setState] = React.useState({ phase: 'idle', message: '' }), [day, setDay] = React.useState(-1), [zoneOpen, setZoneOpen] = React.useState(false);
     const honeypot = React.useRef(null);
     // Split test "view-question", on agents' listings only: B asks a clear question where A (and everyone when no test runs) has the tick box.
     const [test] = React.useState(() => owner ? null : experiments.get('view-question')), viewQuestion = React.useRef(null);
@@ -331,7 +337,7 @@ export function createOwnerFeed(React) {
     const how = agentVideo && (f.viewing === 'video' || !agentVisit) ? 'video' : 'in-person', byVideo = agentVideo && f.view && how === 'video';
     // The agent's own free times, when shared. A buyer none of them suits may name a day instead.
     const free = shared ? (how === 'video' ? times.slots : times.visitSlots) : [], choosing = shared && f.view && mode === 'pick', slot = choosing && free.includes(f.slot) ? f.slot : '';
-    const zone = owner ? buyerTimeZone() : f.zone, colombo = sameTime(Date.now(), zone), freeByDay = groupSlots(free, zone), dayAt = Math.min(day, freeByDay.length - 1);
+    const zone = owner ? buyerTimeZone() : f.zone, colombo = sameTime(Date.now(), zone), freeByDay = groupSlots(free, zone), dayAt = Math.min(day < 0 ? how === 'video' ? firstGoodDay(freeByDay, zone) : 0 : day, freeByDay.length - 1);
     const time = (iso, tz) => fmt(iso, tz, { hour: 'numeric', minute: '2-digit', hour12: true }), when = iso => `${slotDay(iso, zone)}, ${time(iso, zone)}${colombo ? '' : ` your time (${time(iso, 'Asia/Colombo')} in Sri Lanka)`}`;
     const submit = async event => {
       event.preventDefault();
@@ -374,20 +380,20 @@ export function createOwnerFeed(React) {
         [[true, agentVideo ? 'Yes, in person or by video call' : 'Yes, I would like to view it'], [false, 'Not yet, I have a question']].map(([value, label]) => h('label', { key: label },
           h('input', { type: 'radio', name: 'dh-ol-view', checked: f.view === value && (value || !!f.viewAnswered), onChange: () => setF(old => ({ ...old, view: value, viewAnswered: true })) }), h('span', null, label)))),
       !owner && !(test && test.variant === 'B') && h('label', { ref: viewQuestion, className: 'dh-ol-enquiry-consent dh-ol-enquiry-view' }, h('input', { type: 'checkbox', checked: f.view, onChange: set('view') }), h('span', null, agentVideo && agentVisit ? 'I would like to view this home, in person or by video call' : 'I would like to view this home',
-        shared && !f.view && h('small', { className: 'dh-vb-next' }, `Next free time: ${when([...times.slots, ...times.visitSlots].sort()[0])}`))),
+        shared && !f.view && h('small', { className: 'dh-vb-next' }, `Next free time: ${when(nextGoodTime([...times.slots, ...times.visitSlots], zone))}`))),
       agentVideo && agentVisit && f.view && h('fieldset', { className: 'dh-ol-enquiry-viewing dh-ol-enquiry-how' }, h('legend', null, 'How would you like to view it?'),
         [['in-person', 'Visit in person'], ['video', 'Video call']].map(([value, label]) => h('label', { key: value },
           h('input', { type: 'radio', name: 'dh-ol-how', value, checked: f.viewing === value, onChange: set('viewing') }), h('span', null, label)))),
       // Found from the device, so there is nothing to fill in; it goes with the enquiry so the agent does not call at night.
       !owner && h('div', { className: 'dh-ol-zone' }, zoneOpen
-        ? h('label', null, 'Your time zone', h('select', { value: f.zone, autoFocus: true, onChange: e => { setF(old => ({ ...old, zone: e.target.value })); setDay(0); } },
+        ? h('label', null, 'Your time zone', h('select', { value: f.zone, autoFocus: true, onChange: e => { setF(old => ({ ...old, zone: e.target.value })); setDay(-1); } },
           zoneChoices(f.zone).map(([group, list]) => h('optgroup', { key: group, label: group }, list.map(([value, label]) => h('option', { key: value, value }, label))))))
         : h('p', null, 'Your time zone: ', h('strong', null, `${placeName(f.zone)}, ${(localTime(Date.now(), f.zone) || localTime(Date.now(), 'Asia/Colombo')).time} now`), ' ', h('button', { type: 'button', className: 'dh-text-button', 'aria-label': 'Change your time zone', onClick: () => setZoneOpen(true) }, 'Change'))),
       byVideo && h('p', { className: 'dh-ol-enquiry-note' }, `${first} will agree a time with you, then show you the home live, on WhatsApp or a meeting link.${f.phone.trim() ? '' : ' Adding your WhatsApp number above makes this easier.'}`),
       choosing && h('div', { className: 'dh-vb dh-vb-agent', role: 'group', 'aria-labelledby': 'dh-vb-agent' }, h('strong', { id: 'dh-vb-agent' }, `${first}’s free times for ${how === 'video' ? 'a video call' : 'a visit'}`),
         h('p', { className: 'dh-vb-zone' }, colombo ? 'Times are Sri Lanka time.' : `Times are shown in ${placeName(zone)} time.`),
         h('div', { className: 'dh-vb-days', role: 'group', 'aria-label': 'Day' }, freeByDay.map((d, n) => h('button', { key: d.day, type: 'button', 'aria-selected': n === dayAt ? 'true' : 'false', 'aria-pressed': n === dayAt, className: 'dh-vb-day', onClick: () => setDay(n) }, d.day))),
-        h('div', { className: 'dh-vb-times' }, freeByDay[dayAt].slots.map(iso => h('button', { key: iso, type: 'button', className: 'dh-vb-time', 'aria-pressed': f.slot === iso ? 'true' : 'false', onClick: () => setF(old => ({ ...old, slot: old.slot === iso ? '' : iso })) }, time(iso, zone)))),
+        slotButtons(h, freeByDay[dayAt].slots, zone, how === 'video', iso => h('button', { key: iso, type: 'button', className: 'dh-vb-time', 'aria-pressed': f.slot === iso ? 'true' : 'false', onClick: () => setF(old => ({ ...old, slot: old.slot === iso ? '' : iso })) }, time(iso, zone))),
         slot && h('p', { className: 'dh-vb-picked', role: 'status' }, '✓ ', when(slot)),
         h('p', { className: 'dh-ol-enquiry-note' }, `Not booked yet: ${first} confirms the time with you.`),
         h('button', { type: 'button', className: 'dh-text-button', onClick: () => setMode('other') }, 'None of these times work?')),

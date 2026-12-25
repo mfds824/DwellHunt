@@ -31,6 +31,15 @@ export function zoneChoices(current) {
   return [['Often chosen', usual.map(z => [z, placeName(z)])], ...(rest.length ? [['All places', rest]] : [])];
 }
 
+/** Before 7 am or after 9 pm on the buyer's clock. Never for a buyer on Sri Lanka time. */
+export function isNight(iso, zone) { const ms = Date.parse(iso), a = zone && localTime(ms, zone); return !!a && !sameTime(ms, zone) && (a.minutes < 420 || a.minutes > 1260); }
+/** One day's times split into the buyer's daytime and night: { day: [iso], night: [iso] }. */
+export const dayAndNight = (slots, zone) => ({ day: slots.filter(x => !isNight(x, zone)), night: slots.filter(x => isNight(x, zone)) });
+/** The day to open first: the first one with a daytime slot, or the first day when every time is at night. */
+export const firstGoodDay = (days, zone) => Math.max(0, days.findIndex(d => d.slots.some(x => !isNight(x, zone))));
+/** The next time to mention: the first in the buyer's daytime, or simply the first. */
+export const nextGoodTime = (slots, zone) => { const all = [...slots].sort(); return all.find(x => !isNight(x, zone)) || all[0]; };
+
 /* "Send 3 times": the same rules and words as Apps Script AgentTimes.gs (dhThreePick_, dhThreeTimes_ and dhThreeText_). */
 export function pickThree(slots, zone, now = Date.now()) {
   const days = [], ok = slots.filter(x => Date.parse(x) > now).sort().map(iso => ({ iso, at: localTime(Date.parse(iso), zone || HOME_ZONE) })).filter(x => x.at && x.at.minutes >= 420 && x.at.minutes <= 1260);
