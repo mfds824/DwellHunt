@@ -1,3 +1,4 @@
+import { safeVideoUrl } from './video-upload.js?v=20261226-tv1';
 // Phase A owner listing model: a private owner lists ONE property; DwellHunt verifies it and stays in the middle.
 // Owner drafts never enter the marketplace's public property store. Public data is built only by publicOwnerListing().
 export const OWNER_DRAFT_KEY = 'dwellhunt_owner_draft_v2';
@@ -42,7 +43,7 @@ export function createOwnerDraft(selection) {
     rentalType: 'long-term', billingPeriod: 'month', minimumDuration: '', advanceMonths: '', securityDeposit: '',
     tenantTypes: [], petsAllowed: '', separateMeters: '', maintenanceIncluded: false, noticePeriod: '',
     checkInTime: '', availableFrom: '', availabilityNote: '', utilities: [], charges: '', unusualConfirmed: false,
-    photos: [], floorPlan: null, description: '',
+    photos: [], floorPlan: null, tourVideo: null, description: '',
     publicName: '', locationPrecision: 'area', videoViewing: false,
     authorized: false, accurate: false, photoPermission: false, consent: false,
   };
@@ -253,6 +254,7 @@ export function publicOwnerListing(d) {
     features: d.features.map(value => publicText(value, d)),
     photos: d.photos.filter(p => p.status === 'ready' && safeUploadUrl(p.url)).map((p, index) => ({ url: p.url, alt: `Property photo ${index + 1}` })),
     floorPlan: d.floorPlan?.status === 'ready' && safeUploadUrl(d.floorPlan.url) ? d.floorPlan.url : null,
+    ...(d.tourVideo?.status === 'ready' && safeVideoUrl(d.tourVideo.url) ? { tourVideo: d.tourVideo.url } : {}),
     description: publicText(d.description, d),
     // Every private owner's listing is viewed by video first (the owner hosts the call); agents arrange their own viewings.
     ...(d.selection.listingRole !== 'agent' ? { videoViewing: true } : {}),
@@ -276,7 +278,8 @@ export function saveOwnerDraft(storage, draft) {
   // Photos that were only chosen (not uploaded) can't be stored; they are re-chosen after resuming.
   const record = { version: 2, savedAt: new Date().toISOString(), draft: { ...draft, status: 'draft',
     photos: draft.photos.filter(p => p.status === 'ready' && safeUploadUrl(p.url)).map(({ previewUrl, ...p }) => p),
-    floorPlan: draft.floorPlan?.status === 'ready' && safeUploadUrl(draft.floorPlan.url) ? (({ previewUrl, ...p }) => p)(draft.floorPlan) : null } };
+    floorPlan: draft.floorPlan?.status === 'ready' && safeUploadUrl(draft.floorPlan.url) ? (({ previewUrl, ...p }) => p)(draft.floorPlan) : null,
+    tourVideo: draft.tourVideo?.status === 'ready' && safeVideoUrl(draft.tourVideo.url) ? (({ previewUrl, ...p }) => p)(draft.tourVideo) : null } };
   const serialized = JSON.stringify(record);
   storage.setItem(OWNER_DRAFT_KEY, serialized);
   if (storage.getItem(OWNER_DRAFT_KEY) !== serialized) throw new Error('Draft storage could not be verified.');
@@ -297,6 +300,8 @@ export function loadOwnerDraft(storage) {
     .slice(0, MAX_PROPERTY_PHOTOS).map(p => ({ id: String(p.id), name: String(p.name), kind: 'photo', status: 'ready', url: p.url, error: '' }));
   clean.floorPlan = d.floorPlan && d.floorPlan.status === 'ready' && safeUploadUrl(d.floorPlan.url)
     ? { id: String(d.floorPlan.id), name: String(d.floorPlan.name), kind: 'floorPlan', status: 'ready', url: d.floorPlan.url, error: '' } : null;
+  clean.tourVideo = d.tourVideo && d.tourVideo.status === 'ready' && safeVideoUrl(d.tourVideo.url)
+    ? { id: String(d.tourVideo.id), name: String(d.tourVideo.name), kind: 'tourVideo', status: 'ready', url: d.tourVideo.url, error: '' } : null;
   clean.id = String(d.id); clean.step = Math.max(0, Math.min(6, Number.isInteger(d.step) ? d.step : 0));
   clean.selection = { listingRole: 'owner', listingPurpose: d.selection.listingPurpose, propertyCategory: d.selection.propertyCategory };
   clean.phone = combineOwnerPhone(clean.countryCode, clean.phoneNumber);

@@ -28,6 +28,17 @@
       .primary { background: var(--brand); border-color: var(--brand); color: #fff; }
       .btn:disabled { opacity: .55; cursor: default; }
       .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+      .day { margin: 14px 0 8px; font-size: 15px; font-weight: 800; color: var(--brand); }
+      .slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+      .slot { min-height: 48px; border: 1px solid var(--line); border-radius: 12px; padding: 6px 8px; background: var(--card); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
+      .slot small { display: block; color: var(--muted); font-weight: 400; font-size: 13px; line-height: 1.3; }
+      .slot[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
+      .slot[aria-pressed="true"] small { color: #dbe6f3; }
+      .slot:focus-visible, summary:focus-visible, .other:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+      details { margin: 16px 0 0; }
+      summary { min-height: 44px; padding: 10px 0; font-weight: 700; color: var(--brand); cursor: pointer; }
+      #ask { margin-top: 16px; }
+      .other { display: block; padding: 12px 0; text-align: center; color: var(--brand); font-weight: 700; }
       .note { margin: 18px 0 0; color: var(--muted); font-size: 14px; }
       .err { color: #b42318; font-weight: 600; }
       .center { text-align: center; color: var(--muted); padding: 40px 0; }
@@ -43,6 +54,11 @@
         <p class="listing" id="title"></p>
         <div class="when"><strong id="when"></strong><span id="more"></span></div>
         <p id="text"></p>
+        <div id="pick" class="hidden">
+          <div id="slots"></div>
+          <button class="btn primary" id="ask" type="button" disabled>Choose a time first</button>
+          <a class="other" id="other">None of these times work? Ask for another day</a>
+        </div>
         <p id="problem" class="err hidden" role="alert"></p>
         <div class="actions">
           <button class="btn primary hidden" id="yes" type="button">Yes, I’m coming</button>
@@ -62,36 +78,74 @@
         var $ = function (id) { return document.getElementById(id); };
         var q = {}; location.hash.slice(1).split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) { try { q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); } catch (e) {} } });
         var MESSAGES = { LINK_INVALID: 'This link is not valid. Please open it again from your DwellHunt email.', INVALID_REQUEST: 'This link is incomplete. Please open it again from your DwellHunt email.',
+          TIME_TAKEN: 'Sorry, that time has just gone. Please choose another one.',
           CANNOT_CHANGE: 'This viewing can no longer be changed here. Please contact the agent.' };
-        var zone = 'Asia/Colombo'; try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || zone; } catch (e) {}
+        var HOME = 'Asia/Colombo', mine = HOME, zone = HOME, place = '', chosen = ''; try { mine = Intl.DateTimeFormat().resolvedOptions().timeZone || HOME; } catch (e) {}
+        // The clock the buyer chose with the enquiry, so this page and the emails say the same time.
+        function setZone(z) { zone = mine; place = ''; if (!z) return; try { new Intl.DateTimeFormat('en-GB', { timeZone: z }); zone = z; place = z === HOME ? '' : z.split('/').pop().replace(/_/g, ' '); } catch (e) {} }
+        function part(iso, z, o) { o.timeZone = z; return new Intl.DateTimeFormat('en-GB', o).format(new Date(iso)); }
+        function day(iso, z) { return part(iso, z, { weekday: 'long', day: 'numeric', month: 'long' }); }
+        function clock(iso, z) { return part(iso, z, { hour: 'numeric', minute: '2-digit', hour12: true }); }
+        function abroadAt(iso) { return zone !== HOME && fmt(iso, zone) !== fmt(iso, HOME); }
+        function night(iso) { var p = part(iso, zone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).split(':'), m = p[0] * 60 + Number(p[1]); return m < 420 || m > 1260; }
+        function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+        // A visit happens in Sri Lanka, so its clock comes first there; a video call is on the buyer's clock.
+        function drawSlots(r) {
+          var visit = r.kind === 'visit', box = $('slots'), days = [], nights = [], buttons = [];
+          function list(all, into) {
+            var last = '', grid;
+            all.forEach(function (iso) {
+              var abroad = abroadAt(iso), main = visit ? HOME : zone, side = visit ? zone : HOME, d = day(iso, main);
+              if (d !== last) { last = d; into.appendChild(el('p', 'day', d)); grid = into.appendChild(el('div', 'slots')); }
+              var b = el('button', 'slot', clock(iso, main)); b.type = 'button'; b.setAttribute('aria-pressed', 'false');
+              if (abroad) b.appendChild(el('small', '', (day(iso, side) === d ? '' : part(iso, side, { weekday: 'short' }) + ' ') + clock(iso, side) + (visit ? ' ' + (place ? 'in ' + place : 'your time') : ' in Sri Lanka')));
+              b.addEventListener('click', function () { chosen = iso; buttons.forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); $('ask').disabled = false; $('ask').textContent = 'Ask for this time'; });
+              buttons.push(b); grid.appendChild(b);
+            });
+          }
+          box.textContent = ''; chosen = ''; $('ask').disabled = true; $('ask').textContent = 'Choose a time first';
+          r.slots.forEach(function (iso) { (!visit && abroadAt(iso) && night(iso) ? nights : days).push(iso); });
+          if (r.slots.some(abroadAt)) box.appendChild(el('p', '', visit ? 'Times are in Sri Lanka, where the visit happens.' : place ? 'Times are in ' + place + ' time.' : 'Times are on your clock.'));
+          list(days, box);
+          if (nights.length) { var more = box.appendChild(el('details')); more.open = !days.length; more.appendChild(el('summary', '', 'Night-time for you (' + nights.length + ')')); list(nights, more); }
+        }
         function fmt(iso, z) { return new Intl.DateTimeFormat('en-GB', { timeZone: z, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso)); }
         function toggle(id, on) { $(id).classList.toggle('hidden', !on); }
         function show(r, answered) {
           var what = r.kind === 'visit' ? 'visit' : 'video viewing', who = r.agent || 'The agent', on = r.status === 'confirmed';
-          var abroad = zone !== 'Asia/Colombo' && fmt(r.start, zone) !== fmt(r.start, 'Asia/Colombo');
+          setZone(r.zone);
+          var abroad = abroadAt(r.start), slots = r.slots || [], choose = (r.status === 'cancelled' || r.status === 'taken') && slots.length > 0, asked = r.status === 'asked', theirs = place ? ' in ' + place : ', your time', first = abroad && r.kind !== 'visit';
           toggle('loading', false); toggle('card', true); toggle('problem', false);
           $('title').textContent = r.title;
-          $('when').textContent = fmt(r.start, zone) + (abroad ? ', your time' : ', Sri Lanka time');
-          $('more').textContent = (abroad ? fmt(r.start, 'Asia/Colombo') + ' in Sri Lanka · ' : '') + (r.kind === 'visit' ? 'Visit, about 1 hour' : 'Video call, about 30 minutes') + (r.agent ? ' · with ' + r.agent : '');
-          $('heading').textContent = r.status === 'past' ? 'This viewing time has passed' : !on ? 'This viewing is cancelled' : r.answer === 'yes' ? 'Great, see you then' : 'Can you still make it?';
+          $('when').textContent = first ? fmt(r.start, zone) + theirs : fmt(r.start, HOME) + (abroad ? ' in Sri Lanka' : ', Sri Lanka time');
+          $('more').textContent = (!abroad ? '' : first ? fmt(r.start, HOME) + ' in Sri Lanka · ' : fmt(r.start, zone) + theirs + ' · ') + (r.kind === 'visit' ? 'Visit, about 1 hour' : 'Video call, about 30 minutes') + (r.agent ? ' · with ' + r.agent : '');
+          $('heading').textContent = r.status === 'past' ? 'This viewing time has passed' : asked ? 'We asked ' + who + ' for this time' : r.status === 'replaced' ? 'This link is from an older email' : r.status === 'taken' ? 'This time is no longer free' : !on ? 'This viewing is cancelled' : r.answer === 'yes' ? 'Great, see you then' : 'Can you still make it?';
           $('text').textContent = r.status === 'past' ? 'Thank you. If you would like another time, you can ask for one below.'
-            : !on ? (r.answer === 'change' ? 'We told ' + who + '. Choose another time that suits you.' : r.answer === 'no' ? 'Thank you for telling us. We told ' + who + '. If you want to see the home later, you can choose another time.' : 'You can choose another time on the listing.')
+            : asked ? 'It is not booked yet. We will email you when ' + who + ' confirms it.'
+            : r.status === 'replaced' ? 'Please open the newest email from DwellHunt about this home.'
+            : choose && r.answer !== 'change' && r.answer !== 'no' ? 'Choose another time below. You do not need to fill in the form again.'
+            : !on ? (r.answer === 'change' ? 'We told ' + who + '. Choose another time that suits you.' : r.answer === 'no' ? 'Thank you for telling us. We told ' + who + '. If you want to see the home later, you can choose another time.' : r.slots ? 'There are no other free times just now, but you can ask for another day.' : 'You can choose another time on the listing.')
             : r.answer === 'yes' ? 'We told ' + who + ' that you are coming. If your plans change, tell us here.' : 'Tell us so ' + who + ' knows about your ' + what + '.';
-          toggle('yes', on && r.answer !== 'yes'); toggle('change', on); toggle('no', on); toggle('times', !on && !!r.reference);
+          toggle('yes', on && r.answer !== 'yes'); toggle('change', on); toggle('no', on); toggle('times', !on && !choose && !asked && r.status !== 'replaced' && !!r.reference); toggle('pick', choose); if (choose) drawSlots(r);
+          document.querySelector('.when').classList.toggle('hidden', r.status === 'replaced');
           $('times').href = './#owner-listing=' + encodeURIComponent(r.reference || '');
+          $('times').textContent = r.slots && !on && r.status !== 'past' ? 'Ask for another day' : 'See the free times';
+          $('other').href = $('times').href;
           if (answered) $('heading').focus();
         }
-        function ask(op) {
-          var buttons = ['yes', 'change', 'no']; buttons.forEach(function (id) { $(id).disabled = true; });
-          return fetch(q.api === 'dev' ? API.dev : API.live, { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ id: q.id, key: q.k, op: op }) })
-            .then(function (r) { return r.json(); }).then(function (r) { if (r.ok !== true) throw { code: r.code }; show(r, op !== 'get'); })
+        function ask(op, note) {
+          var buttons = ['yes', 'change', 'no', 'ask'], body = { id: q.id, key: q.k, op: op }; if (op === 'pick') body.start = chosen; buttons.forEach(function (id) { $(id).disabled = true; });
+          return fetch(q.api === 'dev' ? API.dev : API.live, { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(body) })
+            .then(function (r) { return r.json(); }).then(function (r) { if (r.ok !== true) throw { code: r.code }; show(r, op !== 'get'); if (note) { $('problem').textContent = note; toggle('problem', true); } })
             .catch(function (e) {
               var text = MESSAGES[e && e.code] || 'We could not reach DwellHunt. Please check your connection and try again.';
-              if (op === 'get') $('loading').textContent = text; else { $('problem').textContent = text; toggle('problem', true); }
-            }).then(function () { buttons.forEach(function (id) { $(id).disabled = false; }); });
+              if (op === 'pick' && e && e.code === 'TIME_TAKEN') return ask('get', text); // show the times that are still free
+              if (op === 'get' && !note) $('loading').textContent = text; else { $('problem').textContent = text; toggle('problem', true); }
+            }).then(function () { buttons.forEach(function (id) { $(id).disabled = id === 'ask' && !chosen; }); });
         }
         // Opening the page only reads. An answer is sent only when the buyer taps a button.
         ['yes', 'change', 'no'].forEach(function (op) { $(op).addEventListener('click', function () { ask(op); }); });
+        $('ask').addEventListener('click', function () { if (chosen) ask('pick'); });
         ask('get');
       })();
     </script>

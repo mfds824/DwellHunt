@@ -119,9 +119,17 @@ export function whatsappText(lead, agent = {}) {
 /** Stages where a buyer may still need times to choose from (Apps Script AgentTimes.gs DH_THREE_STAGES). */
 const THREE_STAGES = ['new', 'follow-up', 'contacted', 'no answer', 'did not come'];
 export const canSendTimes = (lead, free) => !!free && !lead.erased && !!(lead.phone || lead.email) && THREE_STAGES.includes(lead.status) && !(lead.time && lead.time.confirmed);
+/** The free times without the one this buyer asked for, as in Apps Script dhThreeOthers_. */
+function otherTimes(lead, free) {
+  const type = leadType(lead), m = /^(\d{1,2}):(00|30) (am|pm)$/.exec(lead.preferredTime || '');
+  if (!m || type === 'question') return free;
+  const long = kind => (kind === 'visit' ? 60 : 30) * 60000, start = Date.parse(lead.preferredDate + 'T00:00:00+05:30') + ((m[1] % 12 + (m[3] === 'pm' ? 12 : 0)) * 60 + Number(m[2])) * 60000;
+  const keep = kind => x => !(Date.parse(x) < start + long(type) && start < Date.parse(x) + long(kind));
+  return { ...free, slots: free.slots.filter(keep('video')), visitSlots: free.visitSlots.filter(keep('visit')) };
+}
 /** Three of the agent's free times for this buyer, the message in the buyer's own time, and where it opens. */
 export function threeForLead(lead, agent, free, now = Date.now()) {
-  const home = String(lead.about || '').replace(/ · .*$/, '').trim(), pick = threeTimes(leadType(lead), lead.zone, free, now);
+  const home = String(lead.about || '').replace(/ · .*$/, '').trim(), pick = threeTimes(leadType(lead), lead.zone, otherTimes(lead, free), now);
   const text = pick.times.length ? threeText(agent || {}, lead.name, home === 'Your profile' ? '' : home, lead.zone, pick) : '';
   const wa = text && whatsappLink(lead.phone, text);
   return { ...pick, text, whatsapp: !!wa, link: wa || (text && lead.email ? `mailto:${lead.email}?subject=${encodeURIComponent('Times to choose from')}&body=${encodeURIComponent(text)}` : '') };

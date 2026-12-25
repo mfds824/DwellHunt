@@ -4,7 +4,7 @@ import { isChecked, VERIFIED_MEANING } from './verified-badge.js?v=20261126-sp3'
 import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261221-fb1';
 import { buyerTimeZone, placeName, sameTime, localTime, zoneChoices, dayAndNight, firstGoodDay, nextGoodTime } from './time-zones.js?v=20261223-tz1';
 import { placeLine } from './place-line.js?v=20261218-n1';
-import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261223-nl1";
+import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261226-tv1";
 import { experiments, whenSeen } from './experiments.js?v=20261221-ex1';
 import { loadDeedArt, deedFrame, deedSeal, sized, riseWhenSeen } from './deed-art.js?v=20261223-nl1';
 import { createPhoneField, phoneWithCode } from "./phone-field.js?v=20261218-p1";
@@ -186,8 +186,8 @@ export function createVideoBooking(React) {
     };
     if (state.phase === 'done') return h('div', { className: 'dh-ol-enquiry dh-ol-enquiry-done dh-confirm-done', role: 'status' },
       h('strong', null, visit ? 'Visit requested' : 'Video viewing requested'),
-      h('p', null, visit ? `You asked to visit on ${when(f.slot)}. The owner will answer within 12 hours. If they accept, we will email you the address and directions. We've emailed you a confirmation.`
-        : `You asked for ${when(f.slot)}. The owner will answer within 12 hours, and we will email you the video call link if they accept. We've emailed you a confirmation.`));
+      h('p', null, visit ? `You asked to visit on ${when(f.slot)}. The owner will answer within 12 hours. If they accept, we will email you the address and directions. We've emailed you a confirmation. Can't find it? Please check your Spam folder.`
+        : `You asked for ${when(f.slot)}. The owner will answer within 12 hours, and we will email you the video call link if they accept. We've emailed you a confirmation. Can't find it? Please check your Spam folder.`));
     const current = days[Math.min(day, days.length - 1)];
     return h('form', { className: 'dh-ol-enquiry dh-vb', onSubmit: submit, noValidate: true, 'aria-labelledby': 'dh-vb-title' },
       h('h3', { id: 'dh-vb-title' }, visit ? 'Book an in-person visit' : 'Book a video viewing'),
@@ -353,16 +353,19 @@ export function createOwnerFeed(React) {
       try {
         const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(agentEnquiryPayload(l, { ...(asking ? questionOnly(f) : f), ...(owner ? {} : { viewing: how, slot, date: choosing ? '' : f.date }), agentVideo, hiddenBox: !!(honeypot.current && honeypot.current.value), experiment: test, test: experiments.isTest() })) });
         if (!response.ok) throw new Error(response.status === 503 ? 'busy' : response.status === 403 ? 'human' : 'send');
-        setState({ phase: 'done', message: '' });
+        // A second message about the same home gets no second email.
+        const result = await response.json().catch(() => ({}));
+        setState({ phase: 'done', message: '', mailed: !(result.duplicate || result.status === 'follow-up') });
       } catch (error) { setState({ phase: 'error', message: securityCheckMessage(error, suggesting ? 'request' : 'enquiry') || (error.message === 'busy' ? `DwellHunt is busy for a moment, so your ${suggesting ? 'request' : 'enquiry'} was not sent. Please press ${suggesting ? 'Send my request' : 'Send enquiry'} again.` : `Your ${suggesting ? 'request' : 'enquiry'} could not be sent. Please try again, or use WhatsApp.`) }); }
     };
+    const mail = state.mailed ? 'We’ve emailed you a confirmation. Can’t find it? Please check your Spam folder.' : 'We have added this to your earlier enquiry.';
     if (state.phase === 'done') return h('div', { className: 'dh-ol-enquiry dh-ol-enquiry-done dh-confirm-done', role: 'status' },
       h('strong', null, suggesting ? 'Request sent' : 'Enquiry sent'), h('p', null, owner
-        ? suggesting ? 'DwellHunt will ask the owner about another time, then contact you. We’ve emailed you a confirmation.'
-          : 'DwellHunt will check your enquiry and ask the owner if it’s still available, then contact you. We’ve emailed you a confirmation.'
-        : slot ? `You asked for ${when(slot)}. It is not booked yet: ${personName} will contact you to confirm. We’ve emailed you a confirmation.`
-        : byVideo ? `${personName} will contact you to agree a time for the video call. We’ve emailed you a confirmation.`
-          : `${personName} will contact you soon. We’ve emailed you a confirmation.`));
+        ? suggesting ? 'DwellHunt will ask the owner about another time, then contact you. ' + mail
+          : 'DwellHunt will check your enquiry and ask the owner if it’s still available, then contact you. ' + mail
+        : slot ? `You asked for ${when(slot)}. It is not booked yet: ${personName} will contact you to confirm. ` + mail
+        : byVideo ? `${personName} will contact you to agree a time for the video call. ` + mail
+          : `${personName} will contact you soon. ` + mail));
     return h('form', { className: 'dh-ol-enquiry', onSubmit: submit, noValidate: true, 'aria-labelledby': 'dh-ol-enquiry-title' },
       hasTimes && h('button', { type: 'button', className: 'dh-text-button dh-vb-back', onClick: () => setMode('pick') }, suggesting ? '← Back to the free times' : '← Book a video viewing instead'),
       agentCard,

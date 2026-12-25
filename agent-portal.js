@@ -2,13 +2,14 @@
  * sign-in and the agent dashboard. Agents send listings through the owner form (owner-listing.js) with their session,
  * so every listing joins the same DwellHunt review. The backend is the Worker's /api/dwellhunt/agents/* routes. */
 import { passwordKey, passwordProblem, repeatProblem } from './password-strength.js?v=20261221-pw2';
-import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261225-vf1';
-import { createAgentCrm } from './agent-crm.js?v=20261225-vf1';
-import { createAgentAnalytics } from './agent-analytics.js?v=20261225-vf1';
+import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261226-tv1';
+import { createAgentCrm } from './agent-crm.js?v=20261226-tv1';
+import { createAgentAnalytics } from './agent-analytics.js?v=20261226-tv1';
 import { createAgentTimes } from './agent-times.js?v=20261223-nl1';
 import { hasAgency, agencyText } from './agent-profiles.js?v=20261221-fb1';
 import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
+import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261226-tv1';
 import { createPhoneField, phoneWithCode, splitPhone } from './phone-field.js?v=20261218-p1';
 
 const SESSION_KEY = 'dwellhunt_agent_session';
@@ -520,8 +521,56 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
   /** Words for the change history under a listing. */
   const historyLine = c => c.field === 'Renewed' ? `Renewed, now until ${c.now}`
     : c.field === 'Status' ? 'Marked rented / sold' : c.field === 'Under offer' ? (c.now === 'yes' ? 'Marked under offer' : 'Under offer removed')
-    : c.field === 'Price' ? `Price ${c.old ? Number(c.old).toLocaleString('en-US') + ' → ' : ''}${Number(c.now).toLocaleString('en-US')}` : 'Description changed';
+    : c.field === 'Price' ? `Price ${c.old ? Number(c.old).toLocaleString('en-US') + ' → ' : ''}${Number(c.now).toLocaleString('en-US')}`
+    : c.field === 'Floor plan' || c.field === 'Home tour video' ? `${c.field} ${c.now}` : 'Description changed';
   const RENEW_TICKS = [['available', 'It is still available'], ['price', 'The price is still right'], ['photos', 'The photos still show it as it is']];
+
+  const MEDIA = {
+    floorPlan: { title: 'Floor plan', add: 'Add a floor plan', swap: 'Change the floor plan', hint: 'JPG, PNG or WebP, up to 5 MB.', accept: 'image/jpeg,image/png,image/webp', check: validatePropertyFile, upload: uploadPropertyFile },
+    tourVideo: { title: 'Home tour video', add: 'Add a home tour video', swap: 'Change the video', hint: VIDEO_HINT, accept: VIDEO_ACCEPT, check: checkVideo, upload: uploadVideoFile },
+  };
+  // The same reasons as Apps Script ListingMedia.gs DH_LISTING_MEDIA_REASONS.
+  const WHY = { people: 'It shows a person or family photos.', home: 'It does not look like the same home as the photos.', copied: 'It seems to belong to someone else, or shows another company’s name.',
+    private: 'It shows a phone number, a house or vehicle number, or a document.', unsuitable: 'It is not suitable for DwellHunt.' };
+  /** One file on a live listing. A new file waits for DwellHunt's check; removing one works at once. */
+  function MediaPart({ kind, session, listing: l, onChanged }) {
+    const m = MEDIA[kind], picker = React.useRef(null), now = l[kind], status = (l.media || {})[kind];
+    const [agree, setAgree] = React.useState(false), [state, setState] = React.useState({ busy: '', message: '', ok: true });
+    const run = async work => {
+      try { setState({ busy: '', ok: true, message: await work() }); setAgree(false); onChanged(); }
+      catch (error) { setState({ busy: '', ok: false, message: error.message }); }
+    };
+    const pick = async event => {
+      const file = event.target.files[0]; event.target.value = '';
+      if (!file) return;
+      setState({ busy: 'Checking the file…', message: '', ok: true });
+      const problem = await m.check(file);
+      if (problem) { setState({ busy: '', message: problem, ok: false }); return; }
+      const progress = p => setState({ busy: kind === 'tourVideo' ? videoProgress(p) : `Uploading… ${p}%. Keep this page open.`, message: '', ok: true });
+      progress(0);
+      run(async () => {
+        const { url } = await m.upload(file, { onProgress: progress });
+        await agentCall('listings/edit', { session: session.session, reference: l.reference, op: 'media', kind, url, confirm: true });
+        return 'Sent. It shows on your listing after DwellHunt checks it.';
+      });
+    };
+    const remove = () => { setState({ busy: 'Removing…', message: '', ok: true });
+      run(async () => { await agentCall('listings/edit', { session: session.session, reference: l.reference, op: 'media_remove', kind }); return `${m.title} removed.`; }); };
+    return h('div', { className: 'dh-edit-media' },
+      h('strong', null, m.title),
+      now && (kind === 'floorPlan' ? h('img', { src: now, alt: 'Floor plan on this listing', loading: 'lazy' }) : safeVideoUrl(now) && h('video', { src: now, controls: true, playsInline: true, preload: 'none', 'aria-label': 'Home tour video on this listing' })),
+      status === 'waiting' && h('p', { className: 'dh-edit-wait' }, now ? 'Your new file is waiting for DwellHunt to check it. Buyers still see the old one.' : 'Waiting for DwellHunt to check it. Buyers cannot see it yet.'),
+      status === 'rejected' && h('p', { className: 'dh-agent-hint' }, `DwellHunt could not show your last file. ${WHY[(l.media || {})[kind + 'Why']] || ''} Please upload another one.`.replace('  ', ' ')),
+      h('p', { className: 'dh-agent-meta' }, m.hint),
+      h('label', { className: 'dh-agent-check' }, h('input', { type: 'checkbox', checked: agree, disabled: !!state.busy, onChange: e => setAgree(e.target.checked) }),
+        h('span', null, kind === 'floorPlan' ? 'It is of this home and I have the right to use it.' : `It is of this home and I have the right to use it. ${VIDEO_PRIVACY}`)),
+      h('div', { className: 'dh-edit-media-actions' },
+        h('button', { type: 'button', className: 'dh-agent-secondary', disabled: !agree || !!state.busy, onClick: () => picker.current?.click() }, now || status === 'waiting' ? m.swap : m.add),
+        (now || status === 'waiting') && h('button', { type: 'button', className: 'dh-agent-link', disabled: !!state.busy, onClick: remove }, 'Remove'),
+        h('input', { ref: picker, hidden: true, type: 'file', accept: m.accept, onChange: pick })),
+      state.busy && h('p', { role: 'status', className: 'dh-agent-meta' }, state.busy),
+      state.message && h('p', { role: state.ok ? 'status' : 'alert', className: state.ok ? 'dh-confirm is-ok' : 'dh-confirm is-error' }, state.message));
+  }
 
   /** Edit my listings: rented / sold, under offer, renew (after three ticks), price and description. Type, place, sizes and photos stay locked. */
   function ListingEditor({ session, listing: l, onChanged }) {
@@ -574,6 +623,8 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         h('p', { className: 'dh-agent-meta' }, `${text.length} / 4000. Your own phone number and email are removed from the text.`),
         h('button', { type: 'button', className: primary, disabled: state.busy || !Object.keys(changed).length || !priceOk || !textOk,
           onClick: () => send({ op: 'details', ...changed }, 'Saved. Buyers see the change now.') }, state.busy ? 'Saving…' : 'Save changes')),
+      l.media && h('section', { className: 'dh-edit-part' }, h('h4', null, 'Floor plan and video'),
+        Object.keys(MEDIA).map(kind => h(MediaPart, { key: kind, kind, session, listing: l, onChanged }))),
       h('p', { className: 'dh-edit-locked' }, 'Type, sale or rent, location, sizes and photos stay as they were checked. To change these, send a new listing or message DwellHunt.'),
       l.history && l.history.length > 0 && h('section', { className: 'dh-edit-part' }, h('h4', null, 'Recent changes'),
         h('ul', { className: 'dh-edit-history' }, l.history.map((c, n) => h('li', { key: n }, h('span', null, historyLine(c)), h('small', null, niceDate(c.at)))))),

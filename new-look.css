@@ -240,3 +240,5 @@ body.dh-lp-open #dwellhunt-chat { display: none !important; }
   .lx-others .lx-wrap > div { grid-template-columns: minmax(0, 1fr); } .dh-lp .dh-lp-mobilebar { padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); transform: none; visibility: visible; } .dh-lp-mobilebar.has-ways .dh-lp-mb-who { display: none; } .dh-lp-mobilebar.has-ways .dh-lp-mb-actions { flex: 1; } .dh-lp-mobilebar.has-ways .dh-lp-mb-actions .dh-button { flex: 1; padding: 0 8px; gap: 7px; font-size: 14px; } .dh-lp-mobilebar:not(.has-ways) .dh-lp-mb-who strong { font-size: 18px !important; }
 }
 @media (max-width: 560px) { .dh-more-filters .dh-more-filters-body { grid-template-columns: minmax(0, 1fr); } .dh-price-controls { grid-template-columns: 1fr 1fr; gap: 20px; } }
+/* Home tour video */
+.lx-tour-video { display: block; width: 100%; height: min(80vh, 56.25vw, 720px); margin-top: 34px; object-fit: contain; background: var(--lk-navy); }

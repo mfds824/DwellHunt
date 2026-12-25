@@ -1,15 +1,16 @@
 import { OWNER_STEPS, CATEGORY_LABELS, APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_TYPES, TENANT_TYPES, ANNEX_POSITIONS, KITCHEN_TYPES, VIEWS, SALE_SCOPES, rulesFor, createOwnerDraft, validateOwnerStep,
   validateOwnerDraft, publicOwnerListing, ownerSubmission, unusualFigures, floorAreaWarning, saveOwnerDraft, loadOwnerDraft, OWNER_DRAFT_KEY, combineOwnerPhone,
-  validatePhotoCount, safeUploadUrl, titleProblem } from './owner-listing-model.js?v=20261218-q1';
+  validatePhotoCount, safeUploadUrl, titleProblem } from './owner-listing-model.js?v=20261226-tv1';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
+import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261226-tv1';
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { spellingFixes, applySpellingFixes } from './spelling.js?v=20261218-s1';
 import { loadAgent } from './agent-profiles.js?v=20261221-fb1';
 import { COLOMBO_AREAS } from './homepage-search.js?v=20261126-q1';
 import { createPhoneField } from './phone-field.js?v=20261218-p1';
 import { createPriceInput } from './price-input.js?v=20261126-pw2';
-import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261127-vv1';
-import { draftOwnerDescription, descriptionFactsKey, descriptionBlocks, listingKeyFacts } from './description-draft.js?v=20261127-vv1';
+import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261226-tv1';
+import { draftOwnerDescription, descriptionFactsKey, descriptionBlocks, listingKeyFacts } from './description-draft.js?v=20261226-tv1';
 
 const primary = 'px-6 py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-xs disabled:opacity-40';
 const secondary = 'px-5 py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-700 hover:bg-stone-50';
@@ -110,7 +111,8 @@ export function createOwnerListing(React) {
     const [token, setToken] = React.useState('');
     const files = React.useRef(new Map());
     const heading = React.useRef(null), captcha = React.useRef(null), widget = React.useRef(null);
-    const photoPicker = React.useRef(null), floorPlanPicker = React.useRef(null);
+    const photoPicker = React.useRef(null), floorPlanPicker = React.useRef(null), videoPicker = React.useRef(null);
+    const [videoState, setVideoState] = React.useState({ checking: false, error: '', percent: 0 });
     const latest = React.useRef(d); latest.current = d;
     const patch = changes => onDraftChange(value => ({ ...value, ...changes }));
     const change = (key, value) => {
@@ -128,7 +130,7 @@ export function createOwnerListing(React) {
       }, 400);
       return () => clearTimeout(timer);
     }, [d, saveEnabled]);
-    React.useEffect(() => () => { for (const p of [...latest.current.photos, latest.current.floorPlan].filter(Boolean)) if (p.previewUrl) URL.revokeObjectURL(p.previewUrl); }, []);
+    React.useEffect(() => () => { for (const p of [...latest.current.photos, latest.current.floorPlan, latest.current.tourVideo].filter(Boolean)) if (p.previewUrl) URL.revokeObjectURL(p.previewUrl); }, []);
     // Cloudflare human check on the review step (action "owner_listing").
     React.useEffect(() => {
       if (d.step !== 6 || send.phase === 'done' || !captcha.current) return;
@@ -210,9 +212,20 @@ export function createOwnerListing(React) {
       onDraftChange(old => ({ ...old, photos: kind === 'photo' ? [...old.photos, ...items] : old.photos, floorPlan: kind === 'floorPlan' && items.length ? items[0] : old.floorPlan }));
       setErrors(old => { const next = { ...old }; delete next.photos; return next; });
     };
+    const pickVideo = async event => {
+      const file = event.target.files[0]; event.target.value = '';
+      if (!file) return;
+      setVideoState({ checking: true, error: '', percent: 0 });
+      const error = await checkVideo(file);
+      setVideoState({ checking: false, error, percent: 0 });
+      if (error) return;
+      const item = { id: crypto.randomUUID(), name: file.name, kind: 'tourVideo', status: 'selected', url: '', previewUrl: URL.createObjectURL(file), error: '' };
+      files.current.set(item.id, file); patch({ tourVideo: item });
+    };
     const removeFile = item => {
       if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); files.current.delete(item.id);
-      onDraftChange(old => ({ ...old, photos: old.photos.filter(p => p.id !== item.id), floorPlan: old.floorPlan?.id === item.id ? null : old.floorPlan }));
+      onDraftChange(old => ({ ...old, photos: old.photos.filter(p => p.id !== item.id), floorPlan: old.floorPlan?.id === item.id ? null : old.floorPlan,
+        tourVideo: old.tourVideo?.id === item.id ? null : old.tourVideo }));
     };
     const reorder = (id, move) => onDraftChange(old => {
       const photos = [...old.photos], index = photos.findIndex(p => p.id === id), target = move === 'cover' ? 0 : index + move;
@@ -220,7 +233,8 @@ export function createOwnerListing(React) {
       photos.splice(target, 0, photos.splice(index, 1)[0]); return { ...old, photos };
     });
     const tile = (item, index) => h('li', { key: item.id, className: 'dh-owner-photo' },
-      item.previewUrl || item.url ? h('img', { src: item.previewUrl || item.url, alt: item.kind === 'photo' ? `Property photo ${index + 1}` : 'Floor plan' }) : h('div', { className: 'dh-owner-photo-placeholder' }, 'Add this photo again'),
+      item.kind === 'tourVideo' ? h('video', { src: item.previewUrl || item.url, controls: true, playsInline: true, preload: 'metadata', 'aria-label': 'Home tour video' })
+      : item.previewUrl || item.url ? h('img', { src: item.previewUrl || item.url, alt: item.kind === 'photo' ? `Property photo ${index + 1}` : 'Floor plan' }) : h('div', { className: 'dh-owner-photo-placeholder' }, 'Add this photo again'),
       h('strong', null, item.name), item.kind === 'photo' && h('span', { className: 'dh-owner-hint' }, index === 0 ? 'Cover photo' : `Photo ${index + 1}`),
       item.status === 'uploading' && h('p', { role: 'status', className: 'dh-owner-hint' }, 'Uploading…'),
       item.status === 'failed' && h('p', { className: 'dh-owner-error', role: 'alert' }, item.error || 'This photo needs attention. Remove it and add it again.'),
@@ -353,7 +367,12 @@ export function createOwnerListing(React) {
           h('ol', { className: 'dh-owner-photos' }, d.photos.map(tile)),
           h('div', { className: 'flex flex-wrap items-center gap-3' }, button('Add a floor plan (optional)', () => floorPlanPicker.current?.click(), secondary, { disabled: !!d.floorPlan }),
             h('input', { ref: floorPlanPicker, hidden: true, type: 'file', accept: 'image/jpeg,image/png,image/webp', onChange: e => pickFiles(e, 'floorPlan') })),
-          d.floorPlan && h('ul', { className: 'dh-owner-photos' }, tile(d.floorPlan, 0))),
+          d.floorPlan && h('ul', { className: 'dh-owner-photos' }, tile(d.floorPlan, 0)),
+          h('div', { className: 'flex flex-wrap items-center gap-3' }, button(videoState.checking ? 'Checking the video…' : 'Add a home tour video (optional)', () => videoPicker.current?.click(), secondary, { disabled: !!d.tourVideo || videoState.checking }),
+            h('input', { ref: videoPicker, hidden: true, type: 'file', accept: VIDEO_ACCEPT, onChange: pickVideo })),
+          h('p', { className: 'dh-owner-hint' }, `${VIDEO_HINT} ${VIDEO_PRIVACY}`),
+          videoState.error && h('p', { className: 'dh-owner-error', role: 'alert' }, videoState.error),
+          d.tourVideo && h('ul', { className: 'dh-owner-photos' }, tile(d.tourVideo, 0))),
         field('description', 'Description', { type: 'textarea', hint: 'Describe what a tenant or buyer should know. Avoid personal details — we remove them from the public listing.',
           action: button('✨ Draft from my details', () => setDescriptionDraft({ text: draftOwnerDescription(d), facts: descriptionFactsKey(d) })) }),
         descriptionDraft && h('section', { className: 'dh-owner-description-assistant' },
@@ -390,7 +409,7 @@ export function createOwnerListing(React) {
             h('li', null, 'Once verified, your listing goes live for 1 month. We’ll remind you before it ends so you can renew it.'))),
         h('fieldset', { className: 'dh-listing-group space-y-4' }, h('legend', { className: 'font-bold text-stone-900 mb-2' }, 'Please confirm'),
           check('authorized', 'I own this property, or I have the owner’s permission to list it.'), check('accurate', 'The details are accurate to the best of my knowledge.'),
-          check('photoPermission', 'The photos are of this property and I have the right to use them.'),
+          check('photoPermission', 'The photos and any video are of this property and I have the right to use them.'),
           check('consent', 'DwellHunt may use my details to verify this listing and contact me about enquiries, as described in the privacy policy.')),
         h('div', { ref: captcha, className: 'dh-captcha', 'aria-label': 'Security check' }),
         send.message && h('p', { role: send.phase === 'error' ? 'alert' : 'status', className: send.phase === 'error' ? 'dh-owner-error-summary dh-confirm is-error' : 'dh-owner-note dh-confirm is-busy' }, send.message)),
@@ -420,6 +439,19 @@ export function createOwnerListing(React) {
           current = { ...current, photos: current.photos.map(done), floorPlan: current.floorPlan && done(current.floorPlan) };
           onDraftChange(old => ({ ...old, photos: old.photos.map(done), floorPlan: old.floorPlan && done(old.floorPlan) }));
         }
+        const tour = current.tourVideo;
+        if (tour && !(tour.status === 'ready' && safeVideoUrl(tour.url))) {
+          const file = files.current.get(tour.id), mark = changes => onDraftChange(old => ({ ...old, tourVideo: old.tourVideo?.id === tour.id ? { ...old.tourVideo, ...changes } : old.tourVideo }));
+          if (!file) throw Object.assign(new Error('Please remove the home tour video and add it again.'), { code: 'PHOTO' });
+          mark({ status: 'uploading', error: '' });
+          const uploading = percent => setSend({ phase: 'uploading', message: videoProgress(percent), reference: '' });
+          uploading(0);
+          let url;
+          try { url = (await uploadVideoFile(file, { onProgress: uploading })).url; }
+          catch (error) { mark({ status: 'failed', error: error.message }); throw Object.assign(new Error(`${error.message} You can also remove the video and send the listing without it.`), { code: 'PHOTO' }); }
+          mark({ status: 'ready', url });
+          current = { ...current, tourVideo: { ...tour, status: 'ready', url, error: '' } };
+        }
         setSend({ phase: 'sending', message: 'Sending your listing to DwellHunt…', reference: '' });
         const result = await sendOwnerListing(sendUrl, agent ? { ...ownerSubmission(current), session: agent.session, publishNow } : ownerSubmission(current), token);
         try { localStorage.removeItem(OWNER_DRAFT_KEY); } catch { /* nothing saved */ }
@@ -448,6 +480,7 @@ export function createOwnerListing(React) {
         h('div', { className: 'dh-owner-note text-left space-y-1' }, h('strong', null, 'What happens next'),
           send.live ? h('ol', { className: 'list-decimal pl-5 space-y-1' }, h('li', null, `It’s live on DwellHunt for 1 month. We’ve emailed the details to ${d.email}.`),
             h('li', null, 'It shows your DwellHunt Verified badge.'),
+            d.tourVideo && h('li', null, 'Your home tour video shows after DwellHunt checks it.'),
             h('li', null, 'To make it a “Verified property”, press “Request verification” next to it on your dashboard.'))
           : h('ol', { className: 'list-decimal pl-5 space-y-1' }, h('li', null, `We’ve emailed the details to ${d.email}.`),
             agent ? h('li', null, 'DwellHunt will review it, usually within 1 working day, and may contact you to confirm you are authorised to advertise it.')

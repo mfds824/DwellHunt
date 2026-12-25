@@ -2,6 +2,7 @@
 // Layout: the home's name over a photo slider, about and key facts, facts & features beside the terms as a gold deed, cost
 // estimate, photo wall, map, the lister beside the enquiry form, questions, and a contact bar that stays on screen. All contact still goes through DwellHunt (the agent enquiry form or DwellHunt's WhatsApp).
 import { verifiedBadge, checkMark, isChecked } from './verified-badge.js?v=20261126-sp3';
+import { videoSources } from './video-upload.js?v=20261226-tv1';
 import { factIcon, rowIconName, itemIconName } from './fact-icons.js?v=20261219-i1';
 const LABEL = {
   furnishing: { unfurnished: 'Unfurnished', 'semi-furnished': 'Partly furnished', 'fully-furnished': 'Fully furnished' },
@@ -138,7 +139,7 @@ export function chipGroups(l) {
 }
 
 export const REPORT_REASONS = [['unavailable', 'Already rented or sold'], ['price', 'Wrong price'], ['photos', 'Photos are not of this property'],
-  ['fake', 'Looks fake or a scam'], ['details', 'Wrong details or location'], ['other', 'Something else']];
+  ['fake', 'Looks fake or a scam'], ['details', 'Wrong details or location'], ['private', 'Shows private or copied content'], ['other', 'Something else']];
 /** Checks a report before it is sent. Returns an error message, or '' when it is ready. */
 export function reportProblem(f) {
   if (!REPORT_REASONS.some(([id]) => id === f.reason)) return 'Choose what is wrong with this listing.';
@@ -326,13 +327,23 @@ export function createListingPage(React, d) {
       words.length > 1 && h('button', { type: 'button', className: 'dh-line', 'aria-expanded': more, onClick: () => setMore(v => !v) }, more ? 'Show less' : 'Read more'));
   }
 
+  /** The home tour. Nothing is downloaded until the visitor presses play. */
+  function Tour({ sources, poster, title }) {
+    const [failed, setFailed] = React.useState(false);
+    return h('section', { className: 'lx-plan lx-tour' }, h('div', { className: 'lx-wrap' },
+      h('h2', { 'data-rise': '' }, 'Home tour'),
+      failed ? h('p', { role: 'alert' }, 'This video could not be played here. Please try again later.')
+        : h('video', { className: 'lx-tour-video', controls: true, playsInline: true, preload: 'none', poster, 'aria-label': `Home tour video of ${title}` },
+            sources.map((src, n) => h('source', { key: src, src, onError: n === sources.length - 1 ? () => setFailed(true) : undefined })))));
+  }
+
   return function ListingPage({ listing: l, others = [], onClose, onOpen, agentInfo = null, toContact = false, saved = false, onSave = null }) {
     const page = React.useRef(null), intro = React.useRef(null);
     const [lightbox, setLightbox] = React.useState(-1);
     const [shared, setShared] = React.useState('');
     const [docked, setDocked] = React.useState(false);
     const photos = l.photos.map((p, n) => ({ url: d.safeImage(p && p.url), label: (p && p.caption) || `photo ${n + 1}` })).filter(p => p.url);
-    const plan = d.safeImage(l.floorPlan);
+    const plan = d.safeImage(l.floorPlan), tour = videoSources(l.tourVideo);
     const gallery = plan ? [...photos, { url: plan, label: 'floor plan' }] : photos;
     const agent = d.isAgentListing(l), buy = l.purpose === 'buy';
     const lister = (l.contact && l.contact.displayName) || (agent ? 'A DwellHunt agent' : 'Private owner');
@@ -428,6 +439,8 @@ export function createListingPage(React, d) {
           photos.length > 2 && h('div', { className: 'lx-pair' }, shot(2, 1100), photos[3] && shot(3, 800)),
           h('div', { className: 'lx-panel', 'data-rise': '' }, perks.map(([title, items]) => h('div', { key: title }, h('h2', null, title),
             h('ul', null, items.map(f => h('li', { key: f }, itemIconName(f) ? factIcon(h, itemIconName(f)) : line('M5 12.5l4.5 4.5L19 7.5'), f)))))))),
+
+        tour.length > 0 && h(Tour, { key: 'tour-' + l.reference, sources: tour, poster: photos[0] ? d.sized(photos[0].url, 1400) : undefined, title: l.title }),
 
         plan && h('section', { className: 'lx-plan' }, h('div', { className: 'lx-wrap' },
           h('h2', { 'data-rise': '' }, 'Floor plan'),
