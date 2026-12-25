@@ -1,16 +1,17 @@
 import { OWNER_STEPS, CATEGORY_LABELS, APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_TYPES, TENANT_TYPES, ANNEX_POSITIONS, KITCHEN_TYPES, VIEWS, SALE_SCOPES, rulesFor, createOwnerDraft, validateOwnerStep,
   validateOwnerDraft, publicOwnerListing, ownerSubmission, unusualFigures, floorAreaWarning, saveOwnerDraft, loadOwnerDraft, OWNER_DRAFT_KEY, combineOwnerPhone,
-  validatePhotoCount, safeUploadUrl, titleProblem } from './owner-listing-model.js?v=20261226-cb1';
+  validatePhotoCount, safeUploadUrl, titleProblem } from './owner-listing-model.js?v=20261227-de1';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
-import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261226-cb1';
+import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261227-de1';
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { spellingFixes, applySpellingFixes } from './spelling.js?v=20261218-s1';
 import { loadAgent } from './agent-profiles.js?v=20261221-fb1';
 import { COLOMBO_AREAS } from './homepage-search.js?v=20261126-q1';
 import { createPhoneField } from './phone-field.js?v=20261218-p1';
 import { createPriceInput } from './price-input.js?v=20261126-pw2';
-import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261226-cb1';
-import { draftOwnerDescription, descriptionFactsKey, descriptionBlocks, listingKeyFacts } from './description-draft.js?v=20261226-cb1';
+import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261227-de1';
+import { descriptionBlocks, listingKeyFacts } from './description-draft.js?v=20261227-de1';
+import { createDescriptionWriter, draftListing } from './description-editor.js?v=20261227-de1';
 
 const primary = 'px-6 py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-xs disabled:opacity-40';
 const secondary = 'px-5 py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-700 hover:bg-stone-50';
@@ -82,7 +83,7 @@ export function createOwnerStart(React) {
 export function createOwnerListing(React) {
   const h = React.createElement;
   const PhoneField = createPhoneField(React);
-  const PriceInput = createPriceInput(React);
+  const PriceInput = createPriceInput(React), DescriptionWriter = createDescriptionWriter(React);
   const button = (label, onClick, className = secondary, rest = {}) => h('button', { type: 'button', className, onClick, ...rest }, label);
   /** agent (optional): { session, agent } of a signed-in agent; the listing is then sent to the agent route. */
   return function OwnerListing({ draft, onDraftChange, onStart, agent }) {
@@ -95,7 +96,6 @@ export function createOwnerListing(React) {
     const [notice, setNotice] = React.useState('');
     const [fileError, setFileError] = React.useState('');
     const [titleSuggestions, setTitleSuggestions] = React.useState(null);
-    const [descriptionDraft, setDescriptionDraft] = React.useState(null);
     const [send, setSend] = React.useState({ phase: 'idle', message: '', reference: '' });
     // Verified agents choose: publish straight away (a plain listing) or send it to DwellHunt to verify first.
     const [publishNow, setPublishNow] = React.useState(true);
@@ -152,16 +152,14 @@ export function createOwnerListing(React) {
     // Spelling help on the words buyers read: the browser underlines mistakes, and common property words get a
     // "Did you mean…?" the lister can accept or dismiss. Nothing changes without a tap.
     const [keepSpelling, setKeepSpelling] = React.useState([]);
-    const SPELL_KEYS = ['title', 'building', 'description'];
+    const SPELL_KEYS = ['title', 'building'];
     const spelling = key => {
       if (!SPELL_KEYS.includes(key)) return null;
       const fixes = spellingFixes(d[key]).filter(f => !keepSpelling.includes(f.from));
       if (!fixes.length) return null;
-      const whole = key !== 'description';
       return h('div', { className: 'dh-spell', role: 'status' },
-        h('span', null, 'Did you mean ', whole ? h('strong', null, `“${applySpellingFixes(d[key], fixes)}”`)
-          : fixes.map((f, i) => h(React.Fragment, { key: f.from }, i ? ', ' : '', h('s', null, f.from), ' → ', h('strong', null, f.to))), '?'),
-        h('button', { type: 'button', className: 'dh-spell-use', onClick: () => change(key, applySpellingFixes(d[key], fixes)) }, whole ? 'Use this' : 'Fix spelling'),
+        h('span', null, 'Did you mean ', h('strong', null, `“${applySpellingFixes(d[key], fixes)}”`), '?'),
+        h('button', { type: 'button', className: 'dh-spell-use', onClick: () => change(key, applySpellingFixes(d[key], fixes)) }, 'Use this'),
         h('button', { type: 'button', className: 'dh-spell-keep', onClick: () => setKeepSpelling(old => [...old, ...fixes.map(f => f.from)]) }, 'Keep as typed'));
     };
     const field = (key, label, { type = 'text', optional = false, options, hint, action, ...extra } = {}) => {
@@ -373,13 +371,10 @@ export function createOwnerListing(React) {
           h('p', { className: 'dh-owner-hint' }, `${VIDEO_HINT} ${VIDEO_PRIVACY}`),
           videoState.error && h('p', { className: 'dh-owner-error', role: 'alert' }, videoState.error),
           d.tourVideo && h('ul', { className: 'dh-owner-photos' }, tile(d.tourVideo, 0))),
-        field('description', 'Description', { type: 'textarea', hint: 'Describe what a tenant or buyer should know. Avoid personal details — we remove them from the public listing.',
-          action: button('✨ Draft from my details', () => setDescriptionDraft({ text: draftOwnerDescription(d), facts: descriptionFactsKey(d) })) }),
-        descriptionDraft && h('section', { className: 'dh-owner-description-assistant' },
-          h('p', { className: 'dh-owner-hint' }, 'Built from the details you entered. Edit it, then use it.'),
-          h('textarea', { rows: 9, className: control, value: descriptionDraft.text, onChange: e => { const text = e.target.value; setDescriptionDraft(old => ({ ...old, text })); } }),
-          h('div', { className: 'dh-owner-edit-links' }, button('Use this description', () => { change('description', descriptionDraft.text.trim()); setDescriptionDraft(null); }, primary, { disabled: !descriptionDraft.text.trim() }),
-            button('Cancel', () => setDescriptionDraft(null))))),
+        h('section', { className: 'dh-desc is-open', 'aria-labelledby': 'dh-owner-description-title' },
+          h('h3', { id: 'dh-owner-description-title', className: 'block text-xs font-bold text-stone-700' }, 'Description'),
+          h(DescriptionWriter, { listing: draftListing(preview), text: d.description, onText: value => change('description', value), id: 'dh-owner-description', error: errors.description }),
+          h('p', { className: 'dh-desc-hint' }, 'Avoid personal details. We remove them from the public listing.'))),
       () => h(React.Fragment, null,
         !agent && note('Enquiries and viewing requests come to DwellHunt first. We check them, then pass genuine ones to you. Your phone number and email are never shown.'),
         locationChoice(),

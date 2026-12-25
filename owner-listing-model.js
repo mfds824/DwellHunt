@@ -1,4 +1,4 @@
-import { safeVideoUrl } from './video-upload.js?v=20261226-cb1';
+import { safeVideoUrl } from './video-upload.js?v=20261227-de1';
 // Phase A owner listing model: a private owner lists ONE property; DwellHunt verifies it and stays in the middle.
 // Owner drafts never enter the marketplace's public property store. Public data is built only by publicOwnerListing().
 export const OWNER_DRAFT_KEY = 'dwellhunt_owner_draft_v2';
@@ -174,6 +174,7 @@ export function validateOwnerStep(d, step) {
     if (d.photos.some(p => p.status === 'failed')) errors.photos = 'Remove or re-add the photos marked “needs attention”.';
     if (validatePhotoCount(d.photos.length)) errors.photos = PHOTO_LIMIT_MESSAGE;
     required('description', 'Property description');
+    if (has(d.description) && String(d.description).trim().length < 20) errors.description = 'Write at least one full sentence.';
   }
   if (step === 5) {
     if (!['district', 'area', 'exact'].includes(d.locationPrecision)) errors.locationPrecision = 'Choose how much of the location to show.';

@@ -1,4 +1,4 @@
-import { APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_TYPES, VIEWS, rulesFor, publicText, hasContactDetails } from './owner-listing-model.js?v=20261226-cb1';
+import { APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_TYPES, VIEWS, rulesFor, publicText, hasContactDetails } from './owner-listing-model.js?v=20261227-de1';
 
 // Factual title suggestions built on the owner's device from entered facts only. No AI service is used.
 const text = value => String(value ?? '').trim().replace(/\s+/g, ' ');

@@ -2,14 +2,16 @@
  * sign-in and the agent dashboard. Agents send listings through the owner form (owner-listing.js) with their session,
  * so every listing joins the same DwellHunt review. The backend is the Worker's /api/dwellhunt/agents/* routes. */
 import { passwordKey, passwordProblem, repeatProblem } from './password-strength.js?v=20261221-pw2';
-import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261226-cb1';
-import { createAgentCrm } from './agent-crm.js?v=20261226-cb1';
-import { createAgentAnalytics } from './agent-analytics.js?v=20261226-cb1';
+import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261227-de1';
+import { createAgentCrm } from './agent-crm.js?v=20261227-de1';
+import { createAgentAnalytics } from './agent-analytics.js?v=20261227-de1';
 import { createAgentTimes } from './agent-times.js?v=20261223-nl1';
 import { hasAgency, agencyText } from './agent-profiles.js?v=20261221-fb1';
 import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
-import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261226-cb1';
+import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261227-de1';
+import { createDescriptionEditor } from './description-editor.js?v=20261227-de1';
+import { formatPriceInput, priceInWords } from './price-input.js?v=20261126-pw2';
 import { createPhoneField, phoneWithCode, splitPhone } from './phone-field.js?v=20261218-p1';
 
 const SESSION_KEY = 'dwellhunt_agent_session';
@@ -130,7 +132,7 @@ export function firstTab(hash = '', storage = globalThis.sessionStorage) {
 const niceDate = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
 
 export function createListPropertyPage(React, { OwnerStart, OwnerListing, createOwnerDraft }) {
-  const h = React.createElement;
+  const h = React.createElement, DescriptionEditor = createDescriptionEditor(React);
   const PhoneField = createPhoneField(React);
   const primary = 'dh-agent-primary', secondary = 'dh-agent-secondary';
 
@@ -580,21 +582,19 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
   /** Edit my listings: rented / sold, under offer, renew (after three ticks), price and description. Type, place, sizes and photos stay locked. */
   function ListingEditor({ session, listing: l, onChanged }) {
     const [open, setOpen] = React.useState(false), [sure, setSure] = React.useState(false);
-    const [price, setPrice] = React.useState(String(l.price || '')), [text, setText] = React.useState(l.description || '');
+    const [price, setPrice] = React.useState(formatPriceInput(String(l.price || '')));
     const [ticks, setTicks] = React.useState({}), [state, setState] = React.useState({ busy: false, message: '', ok: true });
     const live = l.status === 'published';
     const send = async (body, done) => {
       setState({ busy: true, message: '', ok: true });
-      try { await agentCall('listings/edit', { session: session.session, reference: l.reference, ...body }); setState({ busy: false, message: done, ok: true }); setSure(false); setTicks({}); onChanged(); }
-      catch (error) { setState({ busy: false, message: error.message, ok: false }); }
+      try { await agentCall('listings/edit', { session: session.session, reference: l.reference, ...body }); setState({ busy: false, message: done, ok: true }); setSure(false); setTicks({}); onChanged(); return true; }
+      catch (error) { setState({ busy: false, message: error.message, ok: false }); return false; }
     };
     const priceNumber = Number(String(price).replace(/[,\s]/g, ''));
     const changed = {};
-    if (price !== String(l.price || '')) changed.price = priceNumber;
-    if (text.trim() !== (l.description || '')) changed.description = text.trim();
+    if (priceNumber !== Number(l.price || 0)) changed.price = priceNumber;
     const bigRise = l.verified && changed.price && Number(l.price) > 0 && changed.price > Number(l.price) * 1.3;
     const priceOk = !changed.price || (Number.isFinite(priceNumber) && priceNumber > 0);
-    const textOk = changed.description === undefined || changed.description.length >= 20;
     if (!open) return h('div', { className: 'dh-edit-bar' },
       h('button', { type: 'button', className: 'dh-agent-secondary', onClick: () => setOpen(true), 'aria-expanded': false }, 'Edit'),
       l.underOffer && h('span', { className: 'dh-edit-offer' }, 'Under offer'),
@@ -620,14 +620,15 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         h('button', { type: 'button', className: primary, disabled: state.busy || RENEW_TICKS.some(([k]) => ticks[k] !== true),
           onClick: () => send({ op: 'renew', confirm: { available: true, price: true, photos: true } }, 'Renewed for 1 more month.') }, 'Renew 1 month')),
       h('section', { className: 'dh-edit-part' },
-        h('h4', null, 'Price and description'),
+        h('h4', null, 'Price'),
         h('label', null, `Price (${l.currency || 'LKR'}${l.pricePeriod ? ' per ' + l.pricePeriod : ''})`,
-          h('input', { inputMode: 'numeric', value: price, onChange: e => setPrice(e.target.value), 'aria-invalid': !priceOk || undefined })),
+          h('input', { inputMode: 'numeric', value: price, onChange: e => setPrice(formatPriceInput(e.target.value)), 'aria-invalid': !priceOk || undefined })),
+        priceNumber >= 100000 && priceInWords(String(priceNumber), l.currency || 'LKR') && h('p', { className: 'dh-agent-meta' }, priceInWords(String(priceNumber), l.currency || 'LKR')),
         bigRise && h('p', { className: 'dh-agent-hint' }, 'This is a rise of more than 30%. The listing stays live, and DwellHunt will check it again.'),
-        h('label', null, 'Description', h('textarea', { rows: 6, maxLength: 4000, value: text, onChange: e => setText(e.target.value), 'aria-invalid': !textOk || undefined })),
-        h('p', { className: 'dh-agent-meta' }, `${text.length} / 4000. Your own phone number and email are removed from the text.`),
-        h('button', { type: 'button', className: primary, disabled: state.busy || !Object.keys(changed).length || !priceOk || !textOk,
-          onClick: () => send({ op: 'details', ...changed }, 'Saved. Buyers see the change now.') }, state.busy ? 'Saving…' : 'Save changes')),
+        h('button', { type: 'button', className: primary, disabled: state.busy || !changed.price || !priceOk,
+          onClick: () => send({ op: 'details', ...changed }, 'Saved. Buyers see the change now.') }, state.busy ? 'Saving…' : 'Save price')),
+      h('section', { className: 'dh-edit-part' }, h('h4', null, 'Description'),
+        h(DescriptionEditor, { listing: l, busy: state.busy, onSave: description => send({ op: 'details', description }, 'Saved. Buyers see the new description now.') })),
       l.media && h('section', { className: 'dh-edit-part' }, h('h4', null, 'Floor plan and video'),
         Object.keys(MEDIA).map(kind => h(MediaPart, { key: kind, kind, session, listing: l, onChanged }))),
       h('p', { className: 'dh-edit-locked' }, 'Type, sale or rent, location, sizes and photos stay as they were checked. To change these, send a new listing or message DwellHunt.'),
