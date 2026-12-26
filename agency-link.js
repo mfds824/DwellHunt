@@ -11,7 +11,7 @@ export const isSamplePhoto = url => /^https:\/\/images\.unsplash\.com\/photo-[\w
 const base = () => String((window.DWELLHUNT_VIEWING || {}).agentApiUrl || '').replace(/\/agents\/?$/, '/agencies');
 /** One registered agency, null when there is no such page, or undefined when DwellHunt could not be reached. */
 export async function loadAgency(id, fetchImpl = fetch, pause = ms => new Promise(r => setTimeout(r, ms))) {
-  if (id === 'sample') { try { const m = await import('./agency-sample.js?v=20261228-ag4'); return { ...m.sampleAgency(), note: m.sampleNote }; } catch { return undefined; } }
+  if (id === 'sample') { try { const m = await import('./agency-sample.js?v=20261228-ag5'); return { ...m.sampleAgency(), note: m.sampleNote }; } catch { return undefined; } }
   if (!isAgencyId(id) || !/\/agencies$/.test(base())) return null;
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await pause(1000 * attempt);

@@ -310,3 +310,8 @@ body.ag-open #dwellhunt-chat { display: none !important; }
 .ag-page .ag-join .ag-btn { justify-self: start; } .ag-page .ag-join .ag-btn:disabled { opacity: .6; cursor: wait; } .ag-page .ag-joined { padding: 8vh 0; } .ag-page .ag-joined h1:focus { outline: 0; }
 .ag-page .ag-join-ask { display: grid; gap: 14px; justify-items: center; padding: 76px 0; text-align: center; }
 .ag-page .ag-join-help { padding: 14px 18px; border-left: 4px solid var(--gold); border-radius: 0 12px 12px 0; background: var(--ivory); font-weight: 600; }
+.ag-page .ag-question { font-weight: 600; } .ag-page .ag-choices { display: flex; flex-wrap: wrap; gap: 10px; }
+.ag-page .ag-choice { position: relative; display: inline-flex; align-items: center; min-height: 50px; padding: 0 22px; border: 1px solid #8b98a6; border-radius: 12px; background: #fff; font-weight: 600; cursor: pointer; }
+.ag-page .ag-choice input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; } .ag-page .ag-choice.is-on { border-color: var(--navy); background: var(--navy); color: #fff; } .ag-page .ag-choice:focus-within { outline: 3px solid var(--gold); outline-offset: 3px; }
+.ag-page .ag-people { display: grid; gap: 16px; } .ag-page .ag-person { display: flex; gap: 14px; align-items: center; } .ag-page .ag-person input { flex: 1; min-width: 0; }
+.ag-page .ag-add { justify-self: start; min-height: 48px; padding: 0 20px; border: 1px dashed var(--navy); border-radius: 12px; background: none; font-weight: 600; }

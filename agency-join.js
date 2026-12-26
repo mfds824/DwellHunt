@@ -7,22 +7,30 @@ export function joinPhone(value) {
   if (/^0?[1-9]\d{8}$/.test(n) && !text.startsWith('+')) return '+94' + n.slice(-9);
   return /^[1-9]\d{9,14}$/.test(n) ? '+' + n : '';
 }
+const isEmail = x => /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(x.trim());
+/** Which agent boxes are wrong: a box with something that is not an email, or "Yes" with every box empty. */
+export function agentProblems(f) {
+  if (f.hasAgents !== 'yes') return [];
+  const bad = f.agents.map((x, i) => x.trim() && !isEmail(x) ? i : -1).filter(i => i >= 0);
+  return bad.length || f.agents.some(x => x.trim()) ? bad : [0];
+}
 /** The fields that still need an answer, in the order they are on the page. */
 export function joinProblems(f) {
   const bad = [];
   if (f.name.trim().length < 2) bad.push('name');
   if (f.phone.trim() ? !joinPhone(f.phone) : !f.whatsapp.trim()) bad.push('phone');
   if (f.whatsapp.trim() && !joinPhone(f.whatsapp)) bad.push('whatsapp');
+  if (agentProblems(f).length) bad.push('agents');
   if (f.contactName.trim().length < 2) bad.push('contactName');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.contactEmail.trim())) bad.push('contactEmail');
+  if (!isEmail(f.contactEmail)) bad.push('contactEmail');
   if (!joinPhone(f.contactPhone)) bad.push('contactPhone');
   if (!f.consent) bad.push('consent');
   return bad;
 }
-const HELP = { name: 'Write your agency’s name.', phone: 'Write a full number for calls, or fill in WhatsApp below.', whatsapp: 'Write the full WhatsApp number.', contactName: 'Write your name.',
+const HELP = { name: 'Write your agency’s name.', phone: 'Write a full number for calls, or fill in WhatsApp below.', whatsapp: 'Write the full WhatsApp number.', agents: 'Write the full email, like name@example.com.', contactName: 'Write your name.',
   contactEmail: 'Write your email, like name@example.com.', contactPhone: 'Write your full phone number.', consent: 'Please tick this box to continue.' };
 export const joinBody = (f, token) => ({ name: f.name.trim(), registrationNo: f.registrationNo.trim(), about: f.about.trim(), logo: f.logo ? f.logo.url : '', covers: f.covers.map(c => c.url),
-  offices: [f.office1, f.office2].map(x => x.trim()).filter(Boolean), phone: joinPhone(f.phone), whatsapp: joinPhone(f.whatsapp), agents: f.agents.split(/[\n,]+/).map(x => x.trim()).filter(Boolean),
+  offices: [f.office1, f.office2].map(x => x.trim()).filter(Boolean), phone: joinPhone(f.phone), whatsapp: joinPhone(f.whatsapp), agents: f.hasAgents === 'yes' ? [...new Set(f.agents.map(x => x.trim().toLowerCase()).filter(Boolean))] : [],
   contactName: f.contactName.trim(), contactEmail: f.contactEmail.trim(), contactPhone: joinPhone(f.contactPhone), consent: f.consent === true, website: f.website, turnstile_token: token });
 const MESSAGES = { HUMAN_VERIFICATION_REQUIRED: 'The security check expired. Please complete it again.', INVALID_REQUEST: 'Please check the marked answers.',
   RATE_LIMITED: 'We have many requests today. Please try again tomorrow, or message us on WhatsApp.', BUSY_RETRY: 'DwellHunt is busy for a moment. Please complete the security check and send again.' };
@@ -56,10 +64,14 @@ export function createAgencyJoin(React) {
     return [token, () => { setToken(''); try { if (widget.current !== null) window.turnstile?.reset(widget.current); } catch { /* shows again on the next try */ } }];
   }
   return function AgencyJoin({ onClose }) {
-    const [f, setF] = React.useState({ name: '', registrationNo: '', about: '', logo: null, covers: [], office1: '', office2: '', phone: '', whatsapp: '', agents: '', contactName: '', contactEmail: '', contactPhone: '', consent: false, website: '' });
+    const [f, setF] = React.useState({ name: '', registrationNo: '', about: '', logo: null, covers: [], office1: '', office2: '', phone: '', whatsapp: '', hasAgents: '', agents: [''], contactName: '', contactEmail: '', contactPhone: '', consent: false, website: '' });
     const [state, setState] = React.useState({ busy: '', message: '', bad: [], done: false }), form = React.useRef(null), box = React.useRef(null), [token, reset] = useCheck(box, !state.done);
     const set = key => e => { const value = e.target.type === 'checkbox' ? e.target.checked : e.target.value; setF(o => ({ ...o, [key]: value })); setState(s => s.bad.includes(key) ? { ...s, bad: s.bad.filter(x => x !== key), message: '' } : s); };
-    const show = bad => requestAnimationFrame(() => form.current?.querySelector(`[name="${bad[0]}"]`)?.focus());
+    const show = bad => requestAnimationFrame(() => form.current?.querySelector(bad[0] === 'agents' ? '[name="agents"][aria-invalid]' : `[name="${bad[0]}"]`)?.focus());
+    const clear = key => setState(s => s.bad.includes(key) ? { ...s, bad: s.bad.filter(x => x !== key), message: '' } : s);
+    const setAgents = change => { setF(o => ({ ...o, agents: change(o.agents) })); clear('agents'); };
+    const addAgent = () => { setAgents(list => [...list, '']); requestAnimationFrame(() => requestAnimationFrame(() => [...form.current.querySelectorAll('[name="agents"]')].pop()?.focus())); };
+    const wrongAgents = state.bad.includes('agents') ? agentProblems(f) : [];
     const pick = kind => async e => {
       const file = e.target.files && e.target.files[0]; e.target.value = ''; if (!file) return;
       const problem = validatePropertyFile(file) || (samePhoto(file, [f.logo, ...f.covers]) && 'You already added this photo. Please choose a different one.');
@@ -102,7 +114,18 @@ export function createAgencyJoin(React) {
         field('phone', 'Number for calls', { type: 'tel', inputMode: 'tel', maxLength: 20, placeholder: '011 234 5678' }), field('whatsapp', 'WhatsApp number', { type: 'tel', inputMode: 'tel', maxLength: 20, placeholder: '077 123 4567' }),
         field('office1', 'Office address', { maxLength: 160 }), field('office2', 'Second office (if you have one)', { maxLength: 160 })),
       h('fieldset', null, h('legend', null, 'Your agents'),
-        field('agents', 'Agents who are on DwellHunt', { area: true, rows: 3, maxLength: 1200, hint: 'Write the email each agent uses on DwellHunt, one on each line. We tell each agent when we add them. No agents yet? Leave this empty.' })),
+        h('p', { id: 'ag-agents-q', className: 'ag-question' }, 'Do any of your agents already use DwellHunt?'),
+        h('div', { className: 'ag-choices', role: 'radiogroup', 'aria-labelledby': 'ag-agents-q' }, [['yes', 'Yes'], ['no', 'No, or not sure']].map(([key, label]) =>
+          h('label', { key, className: 'ag-choice' + (f.hasAgents === key ? ' is-on' : '') }, h('input', { type: 'radio', name: 'hasAgents', checked: f.hasAgents === key, onChange: () => { setF(o => ({ ...o, hasAgents: key })); clear('agents'); } }), label))),
+        f.hasAgents === 'yes' && h('div', { className: 'ag-people' }, h('p', { className: 'ag-public' }, 'Write the email each agent uses to sign in to DwellHunt.'),
+          f.agents.map((email, i) => h('div', { key: i, className: 'ag-field' }, h('label', { htmlFor: 'ag-agent-' + i }, f.agents.length > 1 ? `Agent ${i + 1} email` : 'Agent’s email'),
+            h('div', { className: 'ag-person' }, h('input', { id: 'ag-agent-' + i, name: 'agents', type: 'email', inputMode: 'email', autoComplete: 'off', maxLength: 254, placeholder: 'name@example.com', value: email, 'aria-invalid': wrongAgents.includes(i) || undefined,
+              onChange: e => { const value = e.target.value; setAgents(list => list.map((x, n) => n === i ? value : x)); } }),
+              f.agents.length > 1 && h('button', { type: 'button', className: 'ag-text-link', 'aria-label': `Remove agent ${i + 1}`, onClick: () => setAgents(list => list.filter((_, n) => n !== i)) }, 'Remove')),
+            wrongAgents.includes(i) && h('small', { className: 'ag-wrong' }, HELP.agents))),
+          f.agents.length < 20 && h('button', { type: 'button', className: 'ag-add', onClick: addAgent }, '+ Add another agent'),
+          h('p', { className: 'ag-public' }, 'We check each agent, add them to your page and let them know.')),
+        f.hasAgents === 'no' && h('p', { className: 'ag-public', role: 'status' }, 'That’s fine. Each agent makes a free account once. We will send you the link.')),
       h('fieldset', null, h('legend', null, 'Who should we talk to?'), h('p', { className: 'ag-public' }, 'Only DwellHunt sees these.'),
         field('contactName', 'Your name', { maxLength: 120, autoComplete: 'name' }), field('contactEmail', 'Your email', { type: 'email', maxLength: 254, autoComplete: 'email' }), field('contactPhone', 'Your phone number', { type: 'tel', inputMode: 'tel', maxLength: 20, autoComplete: 'tel' })),
       h('input', { className: 'ag-trap', name: 'website', value: f.website, onChange: set('website'), tabIndex: -1, autoComplete: 'off', 'aria-hidden': 'true' }),
