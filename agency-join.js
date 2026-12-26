@@ -1,6 +1,6 @@
 /* "#agency=join": an agency sends its details to DwellHunt. The page goes live only after the DwellHunt team checks them. */
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
-import { createAboutHelper, tidyText } from './agency-about.js?v=20261228-ag6';
+import { createAboutHelper, tidyText } from './agency-about.js?v=20261228-ag7';
 
 /** A Sri Lankan number typed as 077 123 4567, or any number typed with + and its country code. '' when it is not a phone number. */
 export function joinPhone(value) {
@@ -106,8 +106,8 @@ export function createAgencyJoin(React) {
       h('p', null, h('a', { className: 'ag-text-link', href: './#agency=sample', target: '_blank', rel: 'noopener' }, 'See a sample page')),
       h('fieldset', null, h('legend', null, 'Your agency'),
         field('name', 'Agency name', { maxLength: 120, autoComplete: 'organization' }), field('registrationNo', 'Business registration number (if you have one)', { maxLength: 40, hint: 'Only DwellHunt sees this.' }),
-        field('about', 'About your agency', { area: true, rows: 4, maxLength: 600, hint: 'Buyers read this first. Example: “We help families buy and rent homes in Colombo 05 and Nugegoda. We started in 2010, and we speak Sinhala, Tamil and English.”' }),
-        h(AboutHelper, { name: f.name, hasText: !!f.about.trim(), onUse: text => { setF(o => ({ ...o, about: text })); requestAnimationFrame(() => form.current?.querySelector('[name="about"]')?.focus()); } })),
+        h(AboutHelper, { name: f.name, about: f.about.trim(), onUse: text => { setF(o => ({ ...o, about: text })); requestAnimationFrame(() => form.current?.querySelector('[name="about"]')?.focus()); } }),
+        field('about', 'About your agency', { area: true, rows: 6, maxLength: 600, hint: 'Buyers read this first. Choose a text above, or write your own.', placeholder: 'We are a real estate agency in Colombo 05 and Nugegoda, established in 2010. We advise our clients on buying and renting homes.' })),
       h('fieldset', null, h('legend', null, 'Photos'),
         h('div', { className: 'ag-field' }, h('span', null, 'Logo'), f.logo ? photo(f.logo, () => setF(o => ({ ...o, logo: null })), 'Your logo') : choose('logo', 'Add your logo')),
         h('div', { className: 'ag-field' }, h('span', null, 'Large photos for the top of the page'), h('small', null, 'Up to 3 of your own photos. Wide photos look best.'),

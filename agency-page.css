@@ -317,3 +317,7 @@ body.ag-open #dwellhunt-chat { display: none !important; }
 .ag-page .ag-add { justify-self: start; min-height: 48px; padding: 0 20px; border: 1px dashed var(--navy); border-radius: 12px; background: none; font-weight: 600; }
 .ag-page .ag-about-help { display: grid; gap: 18px; padding: 18px; border: 1px solid #d9cdb2; border-radius: 14px; }
 .ag-page .ag-texts { display: grid; gap: 12px; } .ag-page .ag-text { display: grid; gap: 4px; padding: 14px 16px 6px; border-radius: 12px; background: var(--cream); } .ag-page .ag-text .ag-text-link { justify-self: start; }
+/* Serif figures line up with the capitals: 2010, not old-style figures that rise and fall. */
+.ag-page { font-variant-numeric: lining-nums; }
+.ag-page .ag-text small { font-size: 14px; font-weight: 600; color: #6b5a2e; } .ag-page .ag-text p { font: 400 20px/1.45 var(--serif); }
+.ag-page .ag-text.is-on { outline: 2px solid var(--navy); } .ag-page .ag-text p.ag-used { margin: 6px 0 10px; font-family: inherit; font-size: 16px; font-weight: 600; }

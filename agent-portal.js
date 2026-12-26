@@ -2,15 +2,15 @@
  * sign-in and the agent dashboard. Agents send listings through the owner form (owner-listing.js) with their session,
  * so every listing joins the same DwellHunt review. The backend is the Worker's /api/dwellhunt/agents/* routes. */
 import { passwordKey, passwordProblem, repeatProblem } from './password-strength.js?v=20261221-pw2';
-import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261228-ag6';
-import { createAgentCrm } from './agent-crm.js?v=20261228-ag6';
-import { createAgentAnalytics } from './agent-analytics.js?v=20261228-ag6';
+import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261228-ag7';
+import { createAgentCrm } from './agent-crm.js?v=20261228-ag7';
+import { createAgentAnalytics } from './agent-analytics.js?v=20261228-ag7';
 import { createAgentTimes } from './agent-times.js?v=20261223-nl1';
-import { hasAgency, agencyText } from './agent-profiles.js?v=20261228-ag6';
+import { hasAgency, agencyText } from './agent-profiles.js?v=20261228-ag7';
 import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
 import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261227-nb1';
-import { createDescriptionEditor } from './description-editor.js?v=20261228-ag6';
+import { createDescriptionEditor } from './description-editor.js?v=20261228-ag7';
 import { createNearbyEditor } from './nearby.js?v=20261227-nb1';
 import { formatPriceInput, priceInWords } from './price-input.js?v=20261126-pw2';
 import { createPhoneField, phoneWithCode, splitPhone } from './phone-field.js?v=20261218-p1';
