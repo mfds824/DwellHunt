@@ -20,8 +20,10 @@ export const isDue = (lead, today = todayColombo()) => !!lead.followUp && lead.f
 export const needsReply = lead => lead.status === 'new' || lead.status === 'follow-up';
 
 const booked = l => l.status === 'viewing booked' && l.time && l.time.confirmed ? l.time : null;
+/** 'agent' or 'buyer' cancelled the viewing and no new time is chosen yet; the lead still holds the old time. */
+const cancelled = l => !l.erased && !CLOSED.includes(l.status) && !VIEWED.includes(l.status) && l.cancelled || '';
 /** A confirmed viewing today, or an unanswered wish to view today. */
-const viewToday = (l, today) => { const b = booked(l); return b ? b.ahead && dayColombo(b.start) === today : !CLOSED.includes(l.status) && l.preferredDate === today && !VIEWED.includes(l.status); };
+const viewToday = (l, today) => { const b = booked(l); return b ? b.ahead && dayColombo(b.start) === today : !CLOSED.includes(l.status) && !cancelled(l) && l.preferredDate === today && !VIEWED.includes(l.status); };
 /** A confirmed viewing that has taken place, with no result recorded. */
 const needsResult = l => { const b = booked(l); return !!b && !b.ahead; };
 const isStale = (l, today) => { const day = dayColombo(l.date); return !!day && day < daysBefore(today, 14); };
@@ -37,6 +39,7 @@ export const scoreEdge = (l, today = todayColombo()) => isOld(l, today) ? 'OLD' 
 export function leadBadge(l, today = todayColombo()) {
   if (viewToday(l, today)) return newHot(l, today) ? ['HOT', 'HOT'] : ['TODAY', booked(l) ? 'Viewing today' : 'Asked to view today'];
   if (needsResult(l)) return ['DUE', 'How did it go?'];
+  if (cancelled(l) && !needsReply(l)) return [isDue(l, today) ? 'DUE' : 'OLD', 'Viewing cancelled'];
   if (isDue(l, today)) return ['DUE', l.followUp === today ? 'Follow up today' : 'Follow-up overdue'];
   if (isOld(l, today)) return ['OLD', 'Over 2 weeks old'];
   const score = needsReply(l) && scoreNow(l, today);
@@ -112,7 +115,8 @@ export function whatsappText(lead, agent = {}) {
   return [`Hello${first ? ' ' + first : ''}${me ? ', ' + me : ''}.`,
     home && home !== 'Your profile' ? `Thank you for asking about "${home}" on DwellHunt.` : 'Thank you for contacting me on DwellHunt.',
     video ? 'I can show it to you on a video call.' : '',
-    when ? `You asked for ${when}. Does that still suit you?` : home && home !== 'Your profile' ? 'When would you like to see it?' : 'How can I help you?',
+    when && cancelled(lead) ? `Your viewing on ${when} was cancelled. Which other time would suit you?`
+      : when ? `You asked for ${when}. Does that still suit you?` : home && home !== 'Your profile' ? 'When would you like to see it?' : 'How can I help you?',
     'You can reply here or call me.'].filter(Boolean).join(' ');
 }
 
@@ -190,6 +194,15 @@ export function createLeadInbox(React, agentCall) {
       sure ? h('div', { className: 'dh-lead-actions' }, tap(busy ? 'Saving…' : 'Yes, confirm', () => onSend('by'), true), tap('Back', () => setSure(false))) : tap('Confirm this time', () => setSure(true), true));
   }
 
+  /** The viewing was cancelled and the buyer has not chosen a new time yet. */
+  function CancelledTime({ lead }) {
+    const who = lead.name || 'The buyer';
+    return h('div', { className: 'dh-lead-time' },
+      h('strong', null, 'Cancelled: ' + dayWords(lead.preferredDate) + (lead.preferredTime ? ', ' + lead.preferredTime : '')),
+      h('span', null, (cancelled(lead) === 'agent' ? 'You cancelled this viewing. ' : `${who} cancelled this viewing. `) + 'Nothing is booked now.'),
+      h('span', null, lead.email ? `${who} can choose a new time from our email. You can also send your free times.` : 'Please offer another time.'));
+  }
+
   /** Three free times to look at first; the agent then opens WhatsApp (or email) with the message ready, and sends it. */
   function SendTimes({ lead, agent, free }) {
     const [open, setOpen] = React.useState(false), t = open ? threeForLead(lead, agent, free) : null, what = t && (t.kind === 'video' ? 'video call' : 'visit');
@@ -248,9 +261,10 @@ export function createLeadInbox(React, agentCall) {
         badge && h('span', { className: 'dh-lead-priority', 'data-priority': badge[0] }, badge[1]),
         h('span', { className: 'dh-lead-stage' }, LEAD_STAGES[lead.status] || lead.status),
         h('span', { className: 'dh-agent-meta' }, niceDate(lead.date))),
-      h('p', { className: 'dh-agent-meta' }, [lead.about, lead.budget && 'Budget: ' + lead.budget, lead.preferredDate && 'Wants: ' + lead.preferredDate + (lead.preferredTime ? ', ' + lead.preferredTime : ''),
+      h('p', { className: 'dh-agent-meta' }, [lead.about, lead.budget && 'Budget: ' + lead.budget, lead.preferredDate && !cancelled(lead) && 'Wants: ' + lead.preferredDate + (lead.preferredTime ? ', ' + lead.preferredTime : ''),
         !lead.erased && lead.zone && !sameTime(Date.now(), lead.zone) && `${placeName(lead.zone)} time, ${localTime(Date.now(), lead.zone).time} there now`].filter(Boolean).join(' · ')),
       !lead.erased && lead.time && h(ViewingTime, { key: lead.time.confirmed + lead.time.when, time: lead.time, name: lead.name, busy: state.busy, onSend: sendTime }),
+      !lead.time && cancelled(lead) && lead.preferredDate && h(CancelledTime, { lead }),
       lead.message && h('p', { className: 'dh-lead-message' }, lead.message),
       !lead.erased && h('div', { className: 'dh-lead-actions' },
         lead.phone && h('a', { className: 'dh-agent-secondary', href: 'tel:' + lead.phone }, 'Call'),
@@ -273,6 +287,7 @@ export function createLeadInbox(React, agentCall) {
   // The lead's type, shown after the listing name (Apps Script AgentLeads.gs DH_AGENT_LEAD_VIEWING). One score, one order; this only narrows the list.
   const LEAD_TYPES = { any: 'All types', visit: 'Visits', video: 'Video calls', question: 'Questions' };
   const STEP_WORDS = { today: 'Viewing today', reply: 'New buyer', result: 'Say how the viewing went', due: 'Follow-up due', offer: 'Ask about an offer' };
+  const stepWords = q => q.step === 'due' && cancelled(q.lead) ? 'Viewing cancelled' : STEP_WORDS[q.step];
   const NavArrow = ({ back }) => h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
     h('path', { d: back ? 'M19 12H5' : 'M5 12h14' }), h('path', { d: back ? 'm12 19-7-7 7-7' : 'm12 5 7 7-7 7' }));
   /** The one lead to deal with now, full size, with the next few names under it. */
@@ -301,13 +316,13 @@ export function createLeadInbox(React, agentCall) {
           h('button', { type: 'button', className: 'dh-next-arrow is-back', disabled: at === 0, onClick: () => goTo(at - 1), 'aria-label': 'Previous buyer' }, h(NavArrow, { back: true })),
           h('p', { className: 'dh-next-count', 'aria-live': 'polite' }, `${at + 1} of ${order.length}`),
           h('button', { type: 'button', className: 'dh-next-arrow', disabled: at >= order.length - 1, onClick: () => goTo(at + 1), 'aria-label': 'Next buyer' }, h(NavArrow, {})))),
-      h('p', { className: 'dh-next-why' }, STEP_WORDS[top.step],
+      h('p', { className: 'dh-next-why' }, stepWords(top),
         wait && h('span', { className: late ? 'dh-next-wait is-late' : 'dh-next-wait' }, ' · waiting ' + wait)),
       h('ul', { className: 'dh-lead-list', 'data-dir': dir }, h(LeadCard, { key: top.lead.id, session, lead: top.lead, free: data.free, focused: false, onChanged: () => reload(false) })),
       at < order.length - 1 && h('div', { className: 'dh-next-then' }, h('p', null, 'Then'),
         h('ol', null, order.slice(at + 1, at + 4).map((q, i) => h('li', { key: q.lead.id, 'data-score': scoreEdge(q.lead) },
           h('button', { type: 'button', onClick: () => goTo(at + 1 + i) },
-            h('b', null, q.lead.name || 'No name'), h('span', null, STEP_WORDS[q.step]))))),
+            h('b', null, q.lead.name || 'No name'), h('span', null, stepWords(q)))))),
         order.length - at > 4 && h('p', { className: 'dh-next-more' }, `and ${order.length - at - 4} more`)));
   }
 
