@@ -1,5 +1,6 @@
 /* "#agency=join": an agency sends its details to DwellHunt. The page goes live only after the DwellHunt team checks them. */
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
+import { createAboutHelper, tidyText } from './agency-about.js?v=20261228-ag6';
 
 /** A Sri Lankan number typed as 077 123 4567, or any number typed with + and its country code. '' when it is not a phone number. */
 export function joinPhone(value) {
@@ -29,8 +30,8 @@ export function joinProblems(f) {
 }
 const HELP = { name: 'Write your agency’s name.', phone: 'Write a full number for calls, or fill in WhatsApp below.', whatsapp: 'Write the full WhatsApp number.', agents: 'Write the full email, like name@example.com.', contactName: 'Write your name.',
   contactEmail: 'Write your email, like name@example.com.', contactPhone: 'Write your full phone number.', consent: 'Please tick this box to continue.' };
-export const joinBody = (f, token) => ({ name: f.name.trim(), registrationNo: f.registrationNo.trim(), about: f.about.trim(), logo: f.logo ? f.logo.url : '', covers: f.covers.map(c => c.url),
-  offices: [f.office1, f.office2].map(x => x.trim()).filter(Boolean), phone: joinPhone(f.phone), whatsapp: joinPhone(f.whatsapp), agents: f.hasAgents === 'yes' ? [...new Set(f.agents.map(x => x.trim().toLowerCase()).filter(Boolean))] : [],
+export const joinBody = (f, token) => ({ name: f.name.trim(), registrationNo: f.registrationNo.trim(), about: tidyText(f.about), logo: f.logo ? f.logo.url : '', covers: f.covers.map(c => c.url),
+  offices: [f.office1, f.office2].map(tidyText).filter(Boolean), phone: joinPhone(f.phone), whatsapp: joinPhone(f.whatsapp), agents: f.hasAgents === 'yes' ? [...new Set(f.agents.map(x => x.trim().toLowerCase()).filter(Boolean))] : [],
   contactName: f.contactName.trim(), contactEmail: f.contactEmail.trim(), contactPhone: joinPhone(f.contactPhone), consent: f.consent === true, website: f.website, turnstile_token: token });
 const MESSAGES = { HUMAN_VERIFICATION_REQUIRED: 'The security check expired. Please complete it again.', INVALID_REQUEST: 'Please check the marked answers.',
   RATE_LIMITED: 'We have many requests today. Please try again tomorrow, or message us on WhatsApp.', BUSY_RETRY: 'DwellHunt is busy for a moment. Please complete the security check and send again.' };
@@ -48,7 +49,7 @@ export async function sendJoin(body, fetchImpl = fetch) {
 export const samePhoto = (file, list) => list.some(x => x && x.mark === file.name + '|' + file.size);
 
 export function createAgencyJoin(React) {
-  const h = React.createElement;
+  const h = React.createElement, AboutHelper = createAboutHelper(React);
   function useCheck(box, on) {
     const [token, setToken] = React.useState(''), widget = React.useRef(null);
     React.useEffect(() => {
@@ -105,7 +106,8 @@ export function createAgencyJoin(React) {
       h('p', null, h('a', { className: 'ag-text-link', href: './#agency=sample', target: '_blank', rel: 'noopener' }, 'See a sample page')),
       h('fieldset', null, h('legend', null, 'Your agency'),
         field('name', 'Agency name', { maxLength: 120, autoComplete: 'organization' }), field('registrationNo', 'Business registration number (if you have one)', { maxLength: 40, hint: 'Only DwellHunt sees this.' }),
-        field('about', 'About your agency', { area: true, rows: 4, maxLength: 600, hint: 'Two or three sentences: who you help and where you work.' })),
+        field('about', 'About your agency', { area: true, rows: 4, maxLength: 600, hint: 'Buyers read this first. Example: “We help families buy and rent homes in Colombo 05 and Nugegoda. We started in 2010, and we speak Sinhala, Tamil and English.”' }),
+        h(AboutHelper, { name: f.name, hasText: !!f.about.trim(), onUse: text => { setF(o => ({ ...o, about: text })); requestAnimationFrame(() => form.current?.querySelector('[name="about"]')?.focus()); } })),
       h('fieldset', null, h('legend', null, 'Photos'),
         h('div', { className: 'ag-field' }, h('span', null, 'Logo'), f.logo ? photo(f.logo, () => setF(o => ({ ...o, logo: null })), 'Your logo') : choose('logo', 'Add your logo')),
         h('div', { className: 'ag-field' }, h('span', null, 'Large photos for the top of the page'), h('small', null, 'Up to 3 of your own photos. Wide photos look best.'),

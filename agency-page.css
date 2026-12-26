@@ -315,3 +315,5 @@ body.ag-open #dwellhunt-chat { display: none !important; }
 .ag-page .ag-choice input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; } .ag-page .ag-choice.is-on { border-color: var(--navy); background: var(--navy); color: #fff; } .ag-page .ag-choice:focus-within { outline: 3px solid var(--gold); outline-offset: 3px; }
 .ag-page .ag-people { display: grid; gap: 16px; } .ag-page .ag-person { display: flex; gap: 14px; align-items: center; } .ag-page .ag-person input { flex: 1; min-width: 0; }
 .ag-page .ag-add { justify-self: start; min-height: 48px; padding: 0 20px; border: 1px dashed var(--navy); border-radius: 12px; background: none; font-weight: 600; }
+.ag-page .ag-about-help { display: grid; gap: 18px; padding: 18px; border: 1px solid #d9cdb2; border-radius: 14px; }
+.ag-page .ag-texts { display: grid; gap: 12px; } .ag-page .ag-text { display: grid; gap: 4px; padding: 14px 16px 6px; border-radius: 12px; background: var(--cream); } .ag-page .ag-text .ag-text-link { justify-self: start; }
