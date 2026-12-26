@@ -1,10 +1,11 @@
 // Verified owner and agent listings on the homepage. Data comes from the Worker's read-only feed; contact always goes through DwellHunt.
 // Agent listings (listedBy "agent") get an enquiry form: the lead is saved and scored by DwellHunt and emailed to the agent.
 import { isChecked, VERIFIED_MEANING } from './verified-badge.js?v=20261126-sp3';
-import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261221-fb1';
+import { backToAgency, takeQuestion } from './agency-link.js?v=20261228-ag2';
+import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261228-ag2';
 import { buyerTimeZone, placeName, sameTime, localTime, zoneChoices, dayAndNight, firstGoodDay, nextGoodTime } from './time-zones.js?v=20261223-tz1';
 import { placeLine } from './place-line.js?v=20261218-n1';
-import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261227-nb1";
+import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261228-ag2";
 import { experiments, whenSeen } from './experiments.js?v=20261221-ex1';
 import { loadDeedArt, deedFrame, deedSeal, sized, riseWhenSeen } from './deed-art.js?v=20261223-nl1';
 import { createPhoneField, phoneWithCode } from "./phone-field.js?v=20261218-p1";
@@ -467,7 +468,7 @@ export function createOwnerFeed(React) {
     React.useEffect(() => { let live = true; loadFeed().then(list => { if (live) setListings(list); }); return () => { live = false; }; }, []);
     React.useEffect(() => { let live = true; loadAgents().then(list => { if (live) setAgents(Object.fromEntries(list.map(a => [a.id, a]))); }); return () => { live = false; }; }, []);
     React.useEffect(() => {
-      const sync = () => setOpen(referenceFromHash(location.hash));
+      const sync = () => { setToContact(takeQuestion()); setOpen(referenceFromHash(location.hash)); };
       window.addEventListener('hashchange', sync); return () => window.removeEventListener('hashchange', sync);
     }, []);
     // One home in front at a time, the next ones waiting at the sides: arrows, arrow keys or a swipe.
@@ -553,6 +554,6 @@ export function createOwnerFeed(React) {
       open && !current && h('p', { className: 'dh-results-note', role: 'status' }, 'That listing is no longer available. Browse the other homes above.')),
       // Outside the section, so nothing in the section can hold the full-screen page back.
       current && h(ListingPage, { listing: current, agentInfo: agentOf(current), toContact, saved: saved.includes(current.reference), onSave: () => setSaved(list => toggleSavedListing(list, current.reference)),
-        others: listings.filter(o => o.reference !== current.reference), onClose: () => show(''), onOpen: show }));
+        others: listings.filter(o => o.reference !== current.reference), onClose: () => { if (!backToAgency()) show(''); }, onOpen: show }));
   };
 }

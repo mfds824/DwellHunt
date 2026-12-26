@@ -1,7 +1,8 @@
 import { SORT_OPTIONS, budgetPresets, budgetValue, budgetError, selectedBudgetPreset, budgetSummary, rentalPeriod, filterHomeListings, sortHomeListings, locationSuggestions, locationQuery, budgetKind, priceForMonthly, monthlyForPrice, comparisonPriceLKR } from "./homepage-search.js?v=20261126-q1";
-import { createOwnerFeed, createSavedButton, showListings, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261227-nb1";
-import { createAgentProfiles } from "./agent-profiles.js?v=20261221-fb1";
-import { AgentChip } from "./agent-chip.js?v=20261226-cv2";
+import { createOwnerFeed, createSavedButton, showListings, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261228-ag2";
+import { createAgencyPage } from "./agency-page.js?v=20261228-ag2";
+import { createAgentProfiles } from "./agent-profiles.js?v=20261228-ag2";
+import { AgentChip } from "./agent-chip.js?v=20261228-ag2";
 import { riseWhenSeen } from "./deed-art.js?v=20261223-nl1";
 // Homepage presentation only. Marketplace state, routes and integrations remain in app.js.
 /** Whether an agent sign-in is saved in this browser (agent-portal.js owns the value). */
@@ -19,6 +20,7 @@ export function createHomepage(
   const OwnerFeed = createOwnerFeed(React);
   const SavedButton = createSavedButton(React);
   const { AgentStrip, AgentProfileOverlay } = createAgentProfiles(React);
+  const AgencyPage = createAgencyPage(React);
   const labels = {
     apartment: "Apartments & Condominiums",
     villa: "Villas",
@@ -453,6 +455,7 @@ export function createHomepage(
           button("List a property", () => go(store, "list-property"), "dh-line"))),
       h(AgentStrip),
       h(AgentProfileOverlay),
+      h(AgencyPage),
       h("section", { className: "dh-vision", "aria-label": "Our vision and mission" },
         h("div", { "data-rise": "" }, h("h2", null, "Our vision"),
           h("p", null, "To become Sri Lanka’s No.\u00a01 property marketplace.")),

@@ -5,6 +5,7 @@ import { verifiedBadge, checkMark, isChecked } from './verified-badge.js?v=20261
 import { videoSources } from './video-upload.js?v=20261227-nb1';
 import { factIcon, rowIconName, itemIconName } from './fact-icons.js?v=20261227-nb1';
 import { cleanNearby, nearbyBoxes } from './nearby.js?v=20261227-nb1';
+import { openAgency, isAgencyId } from './agency-link.js?v=20261228-ag2';
 const LABEL = {
   furnishing: { unfurnished: 'Unfurnished', 'semi-furnished': 'Partly furnished', 'fully-furnished': 'Fully furnished' },
   parkingType: { covered: 'covered', open: 'open', garage: 'garage', street: 'street' },
@@ -407,7 +408,7 @@ export function createListingPage(React, d) {
 
     return h('div', { className: 'dh-lp', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dh-lp-title', tabIndex: -1, ref: page },
       h('div', { className: 'dh-lp-bar' },
-        h('button', { type: 'button', className: 'dh-lp-back', onClick: onClose }, line('M19 12H5M11 6l-6 6 6 6'), h('span', null, 'Back to listings')),
+        h('button', { type: 'button', className: 'dh-lp-back', 'aria-label': 'Back', onClick: onClose }, line('M19 12H5M11 6l-6 6 6 6'), h('span', null, 'Back to listings')),
         h('span', { className: 'lx-logo', 'aria-hidden': 'true' }, 'DwellHunt'),
         h('div', { className: 'dh-lp-bar-actions' },
           shared && h('span', { role: 'status', className: 'dh-lp-shared' }, shared),
@@ -469,7 +470,8 @@ export function createListingPage(React, d) {
             (ways.chat || ways.call) && h('div', { className: 'dh-lp-ways' },
               ways.call && h('a', { className: 'dh-button dh-call-button', href: ways.call }, icon('call'), `Call ${ways.name}`),
               ways.chat && h('a', { className: 'dh-button dh-wa-button', href: ways.chat, target: '_blank', rel: 'noopener noreferrer' }, icon('wa'), `WhatsApp ${ways.name}`)),
-            agent && l.agentId && h('button', { type: 'button', className: 'dh-line', onClick: () => { location.hash = 'agent=' + l.agentId; } }, `View ${whoName}’s profile`)),
+            agent && l.agentId && h('button', { type: 'button', className: 'dh-line', onClick: () => { location.hash = 'agent=' + l.agentId; } }, `View ${whoName}’s profile`),
+            agent && isAgencyId(who && who.agencyId) && h('button', { type: 'button', className: 'dh-line', onClick: () => openAgency(who.agencyId) }, 'See the agency page')),
           h(ContactCard, { listing: l }))),
 
         h('section', { className: 'lx-ask' }, h('div', { className: 'lx-wrap' }, h('h2', { 'data-rise': '' }, 'Good to know'),

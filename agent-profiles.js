@@ -3,6 +3,7 @@
  * Buyers enquire from each listing (through DwellHunt); the profile itself has no contact form. */
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { verifiedBadge, checkMark } from './verified-badge.js?v=20261126-sp3';
+import { openAgency, isAgencyId, backToAgency } from './agency-link.js?v=20261228-ag2';
 const isAgentId = id => /^AG-\d{4}-\d{4}$/.test(String(id || ''));
 /** The dashboard of the signed-in agent; "profile" scrolls to the profile form. A full load, so it works from any page. */
 export function openAgentDashboard(section) {
@@ -58,9 +59,9 @@ export function loadAgent(id, fetchImpl = fetch, pause = ms => new Promise(r => 
   loading.set(id, reply);
   return reply;
 }
-const POST_TOPIC_LABELS = { listed: 'Just listed', price: 'Price reduced', viewing: 'Viewing slots open', closed: 'Rented / sold', tip: 'Market tip' };
+export const POST_TOPIC_LABELS = { listed: 'Just listed', price: 'Price reduced', viewing: 'Viewing slots open', closed: 'Rented / sold', tip: 'Market tip' };
 const PERIOD = { night: ' / night', quarter: ' / quarter', year: ' / year' };
-const price = l => Number(l.price) > 0 ? `${l.currency || 'LKR'} ${Number(l.price).toLocaleString('en-US')}${l.purpose === 'buy' ? '' : PERIOD[l.billingPeriod] || ' / month'}` : 'Price on request';
+export const price = l => Number(l.price) > 0 ? `${l.currency || 'LKR'} ${Number(l.price).toLocaleString('en-US')}${l.purpose === 'buy' ? '' : PERIOD[l.billingPeriod] || ' / month'}` : 'Price on request';
 const TYPE_LABELS = { house: 'House', annex: 'Annex', room: 'Room', apartment: 'Apartment', villa: 'Villa', commercial: 'Commercial', land: 'Land' };
 /** Filter and sort a profile's listings: purpose (all / rent / buy), type, and order (newest, price up, price down). */
 export function profileListings(list, { purpose = 'all', type = 'all', sort = 'newest' } = {}) {
@@ -211,7 +212,7 @@ export function createAgentProfiles(React) {
     if (!id) return null;
     const openListing = ref => { location.hash = 'owner-listing=' + ref; };
     // Opened from a listing: closing goes back to that listing instead of dropping the visitor on the homepage.
-    const close = () => { if (from) { setFrom(''); openListing(from); return; } history.replaceState(null, '', location.pathname + location.search); setId(''); };
+    const close = () => { if (backToAgency()) return; if (from) { setFrom(''); openListing(from); return; } history.replaceState(null, '', location.pathname + location.search); setId(''); };
     const listings = agent ? agent.listings || [] : [], areas = agent ? (agent.areas || []).filter(Boolean) : [];
     const rent = listings.filter(l => l.purpose !== 'buy').length, sale = listings.length - rent;
     // A full page over the site: cover band, the agent's details, then About, listings and posts.
@@ -228,7 +229,7 @@ export function createAgentProfiles(React) {
           avatar(agent, 'xl'),
           h('div', { className: 'dh-ap-hero-text' },
             h('h2', { id: 'dh-ap-name' }, agent.name || agent.agency),
-            agent.name && h('p', { className: 'dh-ap-agency' }, agencyText(agent)),
+            agent.name && h('p', { className: 'dh-ap-agency' }, isAgencyId(agent.agencyId) ? h('button', { type: 'button', className: 'dh-ap-agency-link', onClick: () => openAgency(agent.agencyId) }, agencyText(agent)) : agencyText(agent)),
             h('p', { className: 'dh-ap-stats' }, h('b', null, listings.length), ` active ${listings.length === 1 ? 'property' : 'properties'}`,
               [rent ? ` · ${rent} for rent` : '', sale ? ` · ${sale} for sale` : ''].join('')),
             h('div', { className: 'dh-ap-badges' }, profileBadges(h, agent)))),
