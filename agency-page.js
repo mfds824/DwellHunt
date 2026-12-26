@@ -1,9 +1,11 @@
 /* A registered agency's own page, opened at "#agency=AC-0001". Everything on it comes from the Worker's read-only agency route:
  * the agency's details (kept by DwellHunt) and its linked agents' live homes, posts and 24-hour stories.
- * A part with nothing to show is left out. No sample photos, names or numbers are ever used here. */
-import { agencyFromHash, loadAgency, agencyOpenedFrom, leaveAgency, keepPlace, placeOn } from './agency-link.js?v=20261228-ag3';
-import { initials, timeAgo, listingPlace, price, languageLine, POST_TOPIC_LABELS } from './agent-profiles.js?v=20261228-ag3';
-import { sized } from './deed-art.js?v=20261223-nl1';
+ * A part with nothing to show is left out. No sample photos, names or numbers are ever used here.
+ * The one exception is "#agency=sample" (agency-sample.js): made up from start to end, and it says so at the top all the time. */
+import { agencyFromHash, loadAgency, agencyOpenedFrom, leaveAgency, keepPlace, placeOn, isSamplePhoto } from './agency-link.js?v=20261228-ag4';
+import { initials, timeAgo, listingPlace, price, languageLine, POST_TOPIC_LABELS } from './agent-profiles.js?v=20261228-ag4';
+import { createAgencyJoin } from './agency-join.js?v=20261228-ag4';
+import { sized as cloudSized } from './deed-art.js?v=20261223-nl1';
 
 const ICONS = {
   home: 'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10', bed: 'M3 19V6M3 16h18v3M21 16v-3a3 3 0 0 0-3-3h-7v6M7 12.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z',
@@ -13,7 +15,8 @@ const ICONS = {
   call: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z', chat: 'M4 20l1.3-4A8 8 0 1 1 8.5 19zM9 10h6M9 13h4',
   close: 'M6 6l12 12M18 6L6 18', pause: 'M9 6v12M15 6v12', play: 'M8 5l11 7-11 7z',
 };
-const safe = url => typeof url === 'string' && /^https:\/\/res\.cloudinary\.com\//.test(url) ? url : '';
+const safe = url => typeof url === 'string' && (/^https:\/\/res\.cloudinary\.com\//.test(url) || isSamplePhoto(url)) ? url : '';
+const sized = (url, width) => isSamplePhoto(url) ? `${url}?auto=format&fit=crop&q=75&w=${width}` : cloudSized(url, width);
 const askText = agency => `Hi ${agency.name}, I found you on DwellHunt. I have a question.`;
 const digits = n => /^\d{9,15}$/.test(String(n || '')) ? String(n) : '';
 export const whatsappLink = (number, text) => digits(number) ? `https://wa.me/${number}?text=${encodeURIComponent(text)}` : '';
@@ -79,7 +82,7 @@ export function createAgencyPage(React) {
   const jump = id => e => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: still() ? 'auto' : 'smooth' }); };
 
   function Intro({ agency }) {
-    const slides = [agency.about && { key: 'agency', words: agency.about, name: agency.name, note: 'About us', img: safe(agency.covers[0]) || safe(agency.logo) },
+    const slides = [agency.about && { key: 'agency', words: agency.about, name: agency.name, note: 'About us', img: safe(agency.aboutPhoto) || safe(agency.logo) },
       ...agency.agents.filter(a => a.bio).map(a => ({ key: a.id, words: a.bio, name: a.name, note: languageLine(a.languages), img: safe(a.logo) }))].filter(Boolean);
     const [at, setAt] = React.useState(0);
     if (!slides.length) return null;
@@ -227,14 +230,19 @@ export function createAgencyPage(React) {
       })));
   }
 
+  const AgencyJoin = createAgencyJoin(React);
   return function AgencyPage() {
     const [id, setId] = React.useState(() => agencyFromHash(location.hash)), [agency, setAgency] = React.useState(undefined), [state, setState] = React.useState('loading'), [shared, setShared] = React.useState(''), [tries, setTries] = React.useState(0);
-    const shell = React.useRef(null);
+    const shell = React.useRef(null), [note, setNote] = React.useState(null), noteBox = React.useRef(null), sample = !!(agency && agency.sample);
+    // A popover, so the note also shows above an open story.
+    React.useEffect(() => { const box = noteBox.current; if (!note || !box) return undefined; try { box.showPopover(); } catch { /* older phones show it on the page */ } const t = setTimeout(() => setNote(null), 3600); return () => clearTimeout(t); }, [note]);
+    /** On the sample page nothing leads away: a tap says what it would do on the agency's real page. */
+    const stay = e => { const a = e.target.closest('a[href]'), to = a ? a.getAttribute('href') : ''; if (!a || /^#ag-/.test(to)) return; e.preventDefault(); e.stopPropagation(); setNote({ text: agency.note(to), at: Date.now() }); };
     React.useEffect(() => { const sync = () => setId(agencyFromHash(location.hash)); window.addEventListener('hashchange', sync); return () => window.removeEventListener('hashchange', sync); }, []);
     React.useEffect(() => {
       if (!id) { setAgency(undefined); return undefined; }
-      let live = true; const title = document.title; setState('loading'); setAgency(undefined);
-      loadAgency(id).then(a => { if (!live) return; setState(a ? 'ready' : a === null ? 'missing' : 'offline'); if (a) { setAgency({ covers: [], offices: [], agents: [], listings: [], posts: [], ...a }); document.title = `${a.name} | DwellHunt`; } });
+      let live = true; const title = document.title; shell.current?.scrollTo(0, 0); setState(id === 'join' ? 'join' : 'loading'); setAgency(undefined);
+      if (id === 'join') document.title = 'Register your agency | DwellHunt'; else loadAgency(id).then(a => { if (!live) return; setState(a ? 'ready' : a === null ? 'missing' : 'offline'); if (a) { setAgency({ covers: [], offices: [], agents: [], listings: [], posts: [], ...a }); document.title = `${a.sample ? 'Sample agency page' : a.name} | DwellHunt`; } });
       document.body.style.overflow = 'hidden'; document.body.classList.add('ag-open');
       return () => { live = false; document.title = title; document.body.style.overflow = ''; document.body.classList.remove('ag-open'); };
     }, [id, tries]);
@@ -244,20 +252,24 @@ export function createAgencyPage(React) {
     const close = () => { keepPlace(id, null); if (from) { location.hash = from; return; } history.replaceState(null, '', location.pathname + location.search); setId(''); };
     const share = async () => {
       const link = location.origin + location.pathname + '#agency=' + id;
-      try { if (navigator.share) { await navigator.share({ title: agency ? agency.name : 'DwellHunt', url: link }); return; } await navigator.clipboard.writeText(link); setShared('Link copied'); }
+      try { if (navigator.share) { await navigator.share({ title: sample ? 'DwellHunt sample agency page' : agency ? agency.name : 'DwellHunt', url: link }); return; } await navigator.clipboard.writeText(link); setShared('Link copied'); }
       catch (e) { if (e && e.name === 'AbortError') return; setShared('Copy failed'); }
       setTimeout(() => setShared(''), 1800);
     };
     const back = /^#owner-listing=/.test(from) ? 'Back to the home' : /^#agent=/.test(from) ? 'Back to the agent' : 'Back to DwellHunt';
-    return h('div', { ref: shell, className: 'ag-page', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': agency ? 'ag-name' : undefined, 'aria-label': agency ? undefined : 'Agency', tabIndex: -1,
+    return h('div', { ref: shell, className: 'ag-page', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': agency ? 'ag-name' : undefined, 'aria-label': agency ? undefined : 'Agency', tabIndex: -1, onClickCapture: sample ? stay : undefined,
       onKeyDown: e => { if (e.key === 'Escape' && !e.defaultPrevented && !shell.current.querySelector('dialog[open]')) close(); } },
     h('header', { className: cx('bar') }, h('button', { type: 'button', className: cx('back'), onClick: close, 'aria-label': back }, h(Icon, { n: 'left' }), h('span', null, back)),
-      h('span', { className: cx('logo') }, h(Icon, { n: 'home' }), 'DwellHunt'), h('button', { type: 'button', className: cx('share'), onClick: share, 'aria-live': 'polite' }, shared || 'Share')),
+      h('span', { className: cx('logo') }, h(Icon, { n: 'home' }), 'DwellHunt'), state === 'join' ? h('span') : h('button', { type: 'button', className: cx('share'), onClick: share, 'aria-live': 'polite' }, shared || 'Share')),
+    sample && h('p', { className: cx('sample') }, h('b', null, 'Sample page'), h('span', null, 'The homes and agents are made up.'), h('span', { className: cx('sample-more') }, 'Yours could look like this.')),
+    note && h('p', { ref: noteBox, key: note.at, className: cx('sample-note'), role: 'status', popover: 'manual' }, note.text),
+    id === 'join' && h(AgencyJoin, { onClose: close }),
     state === 'loading' && h('p', { role: 'status', className: cx('status') }, 'Opening the agency’s page…'),
     state === 'missing' && h('div', { role: 'status', className: cx('status') }, h('h2', null, 'This agency page is not available'), h('p', null, 'The link may be old. You can still find homes on DwellHunt.'), h('button', { type: 'button', className: cx('btn'), onClick: close }, 'Find a home')),
     state === 'offline' && h('div', { role: 'status', className: cx('status') }, h('h2', null, 'We could not open this page'), h('p', null, 'Please check your internet and try again.'), h('button', { type: 'button', className: cx('btn'), onClick: () => setTries(tries + 1) }, 'Try again')),
-    agency && h(Page, { key: agency.id, agency, open: (hash, question) => leaveAgency(id, hash, question) }),
-    agency && h('footer', { className: cx('foot') }, h('div', { className: cx('foot-in') }, h('span', { className: cx('logo') }, h(Icon, { n: 'home' }), 'DwellHunt'), h('p', null, 'DwellHunt never collects deposits or payments. Visit the home and check the papers before you pay anyone.'))),
+    agency && h(Page, { key: agency.id, agency, open: (hash, question) => sample ? setNote({ text: agency.note(hash), at: Date.now() }) : leaveAgency(id, hash, question) }),
+    sample && h('section', { className: cx('in', 'join-ask') }, h('h2', null, 'Want a page like this?'), h('p', null, 'Free for now, with no commission on your deals.'), h('button', { type: 'button', className: cx('btn'), onClick: () => { location.hash = 'agency=join'; } }, 'Register your agency')),
+    agency && h('footer', { className: cx('foot') }, h('div', { className: cx('foot-in') }, h('span', { className: cx('logo') }, h(Icon, { n: 'home' }), 'DwellHunt'), h('p', null, 'DwellHunt never collects deposits or payments. Visit the home and check the papers before you pay anyone.'), sample && h('p', null, agency.credit))),
     agency && h(PhoneBar, { agency }));
   };
 }

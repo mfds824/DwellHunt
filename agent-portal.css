@@ -577,3 +577,8 @@
 .dh-desc-facts summary { cursor: pointer; font-size: 13px; font-weight: 700; color: #0b2a4a; }
 .dh-desc-facts ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .dh-desc .dh-desc-facts li { display: block; margin: 0; border: 0; padding: 4px 10px; border-radius: 999px; background: #eef1f4; font-size: 12.5px; }
+
+/* Add a story or post */
+.dh-post-photo { display: flex; align-items: center; gap: 14px; } .dh-post-photo img { width: 96px; height: 120px; object-fit: cover; border-radius: 14px; }
+.dh-post-send { display: flex; flex-wrap: wrap; gap: 10px; } .dh-post-new .dh-agent-primary, .dh-post-new .dh-agent-secondary { min-height: 48px; font-size: 16px; }
+.dh-post-new .dh-agent-field label, .dh-post-new legend { font-size: 15px; } .dh-post-new .dh-agent-chip { min-height: 44px; font-size: 15px; padding: 8px 16px; }

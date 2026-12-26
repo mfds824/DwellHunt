@@ -283,3 +283,30 @@ body.ag-open #dwellhunt-chat { display: none !important; }
   .ag-page .ag-phone-bar .ag-btn { padding: 0 12px; } .ag-page .ag-hero-ways .ag-ghost { display: none; }
   .ag-page .ag-kinds { flex-wrap: nowrap; gap: 8px; } .ag-page .ag-kinds button { padding: 0 11px; font-size: 15px; white-space: nowrap; }
 }
+
+/* The sample page (#agency=sample): its label stays in sight all the way down. */
+.ag-page .ag-sample { position: sticky; top: 68px; z-index: 19; display: flex; flex-wrap: wrap; gap: 0 10px; justify-content: center; padding: 8px 16px; background: var(--gold); color: var(--deep); font-size: 15px; line-height: 1.45; text-align: center; }
+.ag-page .ag-sample b { font-weight: 700; }
+.ag-page .ag-sample-note { position: fixed; inset: auto 0 96px; z-index: 40; width: min(420px, 100% - 32px); margin: 0 auto; padding: 14px 20px; border: 1px solid var(--gold); border-radius: 14px; background: var(--deep); color: #fff; font-size: 16px; line-height: 1.45; text-align: center; box-shadow: 0 14px 40px rgba(7,28,51,.35); }
+@media (max-width: 760px) { .ag-page .ag-sample { flex-wrap: nowrap; gap: 8px; padding: 6px 10px; font-size: 13.5px; white-space: nowrap; } .ag-page .ag-sample-more { display: none; } }
+
+/* An agency sends its details (#agency=join) */
+.ag-page .ag-join { display: grid; gap: 26px; width: min(680px, 100% - 32px); margin: clamp(28px, 5vw, 64px) auto 80px; }
+.ag-page .ag-join h1 { font: 400 clamp(34px, 5vw, 52px)/1.12 var(--serif); letter-spacing: -.01em; text-wrap: balance; }
+.ag-page .ag-join-lead { font-size: 18px; }
+.ag-page .ag-join fieldset { display: grid; gap: 18px; min-width: 0; margin: 0; padding: clamp(20px, 3vw, 32px); border: 0; border-radius: var(--r); background: var(--ivory); }
+.ag-page .ag-join legend { float: left; width: 100%; padding: 0; font: 400 26px/1.2 var(--serif); }
+.ag-page .ag-field { display: grid; gap: 6px; font-weight: 600; } .ag-page .ag-field small, .ag-page .ag-public { font-size: 15px; font-weight: 400; line-height: 1.5; color: #44576c; }
+.ag-page .ag-field input:not([type=file]), .ag-page .ag-field textarea { width: 100%; min-height: 52px; padding: 13px 15px; border: 1px solid #8b98a6; border-radius: 12px; background: #fff; color: var(--navy); font-family: inherit; font-size: 17px; font-weight: 400; line-height: 1.45; }
+.ag-page .ag-join .ag-wrong { display: block; color: #a3201a; font-weight: 600; }
+.ag-page .ag-field textarea { resize: vertical; } .ag-page .ag-join [aria-invalid] { border-color: #b3261e !important; outline: 2px solid #b3261e; }
+.ag-page .ag-thumbs { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; }
+.ag-page .ag-thumb { display: grid; gap: 4px; width: 150px; } .ag-page .ag-thumb img { height: 100px; border-radius: 12px; } .ag-page .ag-thumb button { min-height: 44px; border: 0; background: none; text-decoration: underline; }
+.ag-page .ag-choose { position: relative; display: inline-flex; align-items: center; justify-content: center; justify-self: start; min-height: 52px; padding: 0 24px; border: 1px dashed var(--navy); border-radius: 12px; font-weight: 600; cursor: pointer; }
+.ag-page .ag-choose input { position: absolute; inset: 0; opacity: 0; cursor: pointer; } .ag-page .ag-choose:focus-within { outline: 3px solid var(--gold); outline-offset: 3px; }
+.ag-page .ag-consent { display: grid; grid-template-columns: 24px 1fr; gap: 12px; } .ag-page .ag-consent input { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--navy); } .ag-page .ag-consent a { text-decoration: underline; }
+.ag-page .ag-problem { padding: 12px 16px; border-radius: 12px; background: #fbe9e7; color: #8c1d18; font-weight: 600; }
+.ag-page .ag-trap { position: absolute; left: -9999px; } .ag-page .ag-text-link { min-height: 44px; padding: 0; border: 0; background: none; font-weight: 600; text-decoration: underline; }
+.ag-page .ag-join .ag-btn { justify-self: start; } .ag-page .ag-join .ag-btn:disabled { opacity: .6; cursor: wait; } .ag-page .ag-joined { padding: 8vh 0; } .ag-page .ag-joined h1:focus { outline: 0; }
+.ag-page .ag-join-ask { display: grid; gap: 14px; justify-items: center; padding: 76px 0; text-align: center; }
+.ag-page .ag-join-help { padding: 14px 18px; border-left: 4px solid var(--gold); border-radius: 0 12px 12px 0; background: var(--ivory); font-weight: 600; }
