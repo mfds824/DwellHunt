@@ -3,7 +3,7 @@
  * Buyers enquire from each listing (through DwellHunt); the profile itself has no contact form. */
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { verifiedBadge, checkMark } from './verified-badge.js?v=20261126-sp3';
-import { openAgency, isAgencyId, backToAgency } from './agency-link.js?v=20261228-ag7';
+import { openAgency, isAgencyId, backToAgency } from './agency-link.js?v=20261228-ag8';
 const isAgentId = id => /^AG-\d{4}-\d{4}$/.test(String(id || ''));
 /** The dashboard of the signed-in agent; "profile" scrolls to the profile form. A full load, so it works from any page. */
 export function openAgentDashboard(section) {

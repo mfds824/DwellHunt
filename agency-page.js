@@ -2,9 +2,9 @@
  * the agency's details (kept by DwellHunt) and its linked agents' live homes, posts and 24-hour stories.
  * A part with nothing to show is left out. No sample photos, names or numbers are ever used here.
  * The one exception is "#agency=sample" (agency-sample.js): made up from start to end, and it says so at the top all the time. */
-import { agencyFromHash, loadAgency, agencyOpenedFrom, leaveAgency, keepPlace, placeOn, isSamplePhoto } from './agency-link.js?v=20261228-ag7';
-import { initials, timeAgo, listingPlace, price, languageLine, POST_TOPIC_LABELS } from './agent-profiles.js?v=20261228-ag7';
-import { createAgencyJoin } from './agency-join.js?v=20261228-ag7';
+import { agencyFromHash, loadAgency, agencyOpenedFrom, leaveAgency, keepPlace, placeOn, isSamplePhoto } from './agency-link.js?v=20261228-ag8';
+import { initials, timeAgo, listingPlace, price, languageLine, POST_TOPIC_LABELS } from './agent-profiles.js?v=20261228-ag8';
+import { createAgencyJoin } from './agency-join.js?v=20261228-ag8';
 import { sized as cloudSized } from './deed-art.js?v=20261223-nl1';
 
 const ICONS = {

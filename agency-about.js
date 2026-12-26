@@ -5,7 +5,7 @@ const list = items => items.length > 1 ? items.slice(0, -1).join(', ') + ' and '
 export const tidyText = value => String(value || '').replace(/[ \t]+/g, ' ').replace(/ +([,.])/g, '$1').replace(/,(?=\p{L})/gu, ', ').replace(/[\s,;]+$/, '').trim();
 /** The way established agencies write: who they are, where they work and what they do. No "best" or "number one". */
 export function aboutTexts({ name = '', year = '', areas = '', work = [] }, now = new Date()) {
-  const who = tidyText(name) || 'Our agency', places = list(String(areas).split(/[,\n]+/).map(x => x.trim()).filter(Boolean).slice(0, 5)), has = key => work.includes(key);
+  const named = tidyText(name), who = named || 'Our agency', places = list(String(areas).split(/[,\n]+/).map(x => x.trim()).filter(Boolean).slice(0, 5)), has = key => work.includes(key);
   const homes = ['buy', 'rent', 'sell'].filter(has);
   if (!places || !ABOUT_WORK.some(([key]) => has(key))) return [];
   const y = /^\d{4}$/.test(String(year).trim()) && Number(year) >= 1900 && Number(year) <= now.getFullYear() ? String(year).trim() : '';
@@ -14,7 +14,7 @@ export function aboutTexts({ name = '', year = '', areas = '', work = [] }, now 
   const offer = list([has('buy') && 'homes for sale', has('rent') && 'homes for rent', has('land') && 'land', has('shop') && 'commercial property'].filter(Boolean)), sellOnly = !offer;
   const kind = homes.length && !has('land') && !has('shop') ? 'home' : 'property', kinds = kind === 'home' ? 'homes' : 'properties';
   return [
-    { style: 'Classic', text: `${who} is a real estate agency in ${places}${y ? `, established in ${y}` : ''}. We advise our clients on ${advice}, with clear guidance from the first call to the final agreement.` },
+    { style: 'Classic', text: `${named ? `${named} is` : 'We are'} a real estate agency in ${places}${y ? `, established in ${y}` : ''}. We advise our clients on ${advice}, with clear guidance from the first call to the final agreement.` },
     { style: 'Personal', text: `${sellOnly ? 'A good sale starts with the right price.' : `Finding the right ${kind} starts with local knowledge.`} ${y ? `Since ${y}, ${who} has helped` : `${who} helps`} people ${help.length > 1 ? help.slice(0, -1).join(', ') + ', and ' + help.at(-1) : help[0]} in ${places}. We listen first, then ${sellOnly ? 'agree a clear plan for your sale' : `show you ${kinds} that fit your needs`}.` },
     { style: 'Short', text: `${who} ${sellOnly ? `helps home owners in ${places} sell their homes` : `offers ${offer} in ${places}${has('sell') ? ', and helps home owners sell' : ''}`}. ${y ? `Established in ${y}, we` : 'We'} combine local knowledge with personal service.` }];
 }

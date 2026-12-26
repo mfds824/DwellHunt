@@ -2,15 +2,15 @@
  * sign-in and the agent dashboard. Agents send listings through the owner form (owner-listing.js) with their session,
  * so every listing joins the same DwellHunt review. The backend is the Worker's /api/dwellhunt/agents/* routes. */
 import { passwordKey, passwordProblem, repeatProblem } from './password-strength.js?v=20261221-pw2';
-import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261228-ag7';
-import { createAgentCrm } from './agent-crm.js?v=20261228-ag7';
-import { createAgentAnalytics } from './agent-analytics.js?v=20261228-ag7';
+import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261228-ag8';
+import { createAgentCrm } from './agent-crm.js?v=20261228-ag8';
+import { createAgentAnalytics } from './agent-analytics.js?v=20261228-ag8';
 import { createAgentTimes } from './agent-times.js?v=20261223-nl1';
-import { hasAgency, agencyText } from './agent-profiles.js?v=20261228-ag7';
+import { hasAgency, agencyText } from './agent-profiles.js?v=20261228-ag8';
 import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
 import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261227-nb1';
-import { createDescriptionEditor } from './description-editor.js?v=20261228-ag7';
+import { createDescriptionEditor } from './description-editor.js?v=20261228-ag8';
 import { createNearbyEditor } from './nearby.js?v=20261227-nb1';
 import { formatPriceInput, priceInWords } from './price-input.js?v=20261126-pw2';
 import { createPhoneField, phoneWithCode, splitPhone } from './phone-field.js?v=20261218-p1';
@@ -647,9 +647,16 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
   }
 
   /** Write a story (24 hours, on the agency's page) or a post. The home's name and price always come from the listing. */
-  function PostForm({ session, listings, agencyPage, onChanged }) {
+  function PostForm({ session, listings, agencyPage, onChanged, asked, onAsked }) {
     const empty = { kind: agencyPage ? 'story' : 'post', topic: 'listed', listingRef: '', photo: '', caption: '' };
     const [open, setOpen] = React.useState(false), [f, setF] = React.useState(empty), [state, setState] = React.useState({ busy: '', message: '', ok: false });
+    const panel = React.useRef(null);
+    // The button at the top of the dashboard opens the form here, whichever tab the agent was on.
+    React.useEffect(() => {
+      if (!asked) return;
+      setOpen(true); onAsked();
+      requestAnimationFrame(() => panel.current?.scrollIntoView({ block: 'start' }));
+    }, [asked]);
     const homes = postHomes(listings, f.topic), ref = homes.some(l => l.reference === f.listingRef) ? f.listingRef : (homes[0] || {}).reference || '', max = f.kind === 'story' ? 150 : 300;
     const say = (message, ok = false) => setState({ busy: '', message, ok });
     const chips = (name, legend, items) => h('fieldset', { className: 'dh-agent-field dh-agent-choices' }, h('legend', null, legend), h('div', { className: 'dh-agent-chips' }, items.map(([key, label]) =>
@@ -669,11 +676,12 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
       catch (error) { say((error.fields || []).includes('price') ? '“Price reduced” works after you lower the price in Edit listing.' : error.message); }
     };
     const note = state.message && h('p', { role: state.ok ? 'status' : 'alert', className: state.ok ? 'dh-confirm is-ok' : 'dh-confirm is-error' }, state.message);
-    if (!postHomes(listings, 'listed').length && !postHomes(listings, 'closed').length) return null;
-    return h('div', { className: 'dh-agent-panel dh-post-new' }, h('h2', { className: 'dh-agent-h2' }, agencyPage ? 'Stories and posts' : 'Posts'),
+    const noHome = !postHomes(listings, 'listed').length && !postHomes(listings, 'closed').length;
+    return h('div', { ref: panel, className: 'dh-agent-panel dh-post-new' }, h('h2', { className: 'dh-agent-h2' }, agencyPage ? 'Stories and posts' : 'Posts'),
       h('p', { className: 'dh-agent-meta' }, agencyPage ? 'Tell buyers what is new. Stories and posts show on ' : 'Tell buyers what is new. Posts show on your public profile.', agencyPage && h('a', { className: 'dh-agent-link', href: './#agency=' + agencyPage.id, target: '_blank', rel: 'noopener' }, agencyPage.name + '’s page')),
       !open && note,
-      !open ? h('div', null, h('button', { type: 'button', className: primary, onClick: () => { say(''); setOpen(true); } }, agencyPage ? 'Add a story or post' : 'Add a post'))
+      noHome ? h('p', { className: 'dh-agent-hint' }, `You need a live home first. When one of your homes is live, you can share a ${agencyPage ? 'story or post' : 'post'} about it here.`)
+      : !open ? h('div', null, h('button', { type: 'button', className: primary, onClick: () => { say(''); setOpen(true); } }, agencyPage ? 'Add a story or post' : 'Add a post'))
       : h('form', { className: 'dh-agent-form', onSubmit: send },
         agencyPage && chips('kind', 'What do you want to share?', [['story', 'Story, for 24 hours'], ['post', 'Post, until you remove it']]),
         chips('topic', 'What is it about?', Object.entries(POST_TOPICS).filter(([key]) => key !== 'tip')),
@@ -732,7 +740,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
     const [tick, setTick] = React.useState(0);
     const refresh = () => setTick(t => t + 1);
     const [tab, setTabNow] = React.useState(() => firstTab(location.hash));
-    const [focus, setFocus] = React.useState('');
+    const [focus, setFocus] = React.useState(''), [share, setShare] = React.useState(false);
     const tabsRef = React.useRef(null);
     const setTab = (key, lead = '') => {
       setTabNow(key); setFocus(lead);
@@ -767,6 +775,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
             h('h1', null, a.name || 'Your dashboard'), h('p', { className: 'dh-agent-lead' }, `${agencyText(a)}${a.id ? ' · ' + a.id : ''}`)),
           h('div', { className: 'dh-agent-dash-actions' },
             h('button', { type: 'button', className: primary, onClick: onCreate, disabled: pending }, pending ? 'New listing (after approval)' : '+ New listing'),
+            !pending && !data.loading && !data.message && h('button', { type: 'button', className: secondary, onClick: () => { setTab('listings'); setShare(true); } }, data.agencyPage ? 'Add a story' : 'Add a post'),
             // Approved agents find these under Account.
             pending && !data.loading && h('button', { type: 'button', className: secondary, onClick: changePassword }, data.passwordSet ? 'Change password' : 'Create password'),
             pending && h('button', { type: 'button', className: secondary, onClick: signOut }, 'Sign out'))),
@@ -806,7 +815,7 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
                 l.status === 'published' && h(CheckState, { session, listing: l, onChanged: refresh })),
               l.editable && h(ListingEditor, { key: l.reference, session, listing: l, onChanged: refresh }))))),
       !data.loading && data.profile && (pending || tab === 'listings' || tab === 'account') && h('div', { className: 'dh-agent-panels' },
-        !pending && tab === 'listings' && h(PostForm, { session, listings: data.listings, agencyPage: data.agencyPage, onChanged: refresh }),
+        !pending && tab === 'listings' && h(PostForm, { session, listings: data.listings, agencyPage: data.agencyPage, onChanged: refresh, asked: share, onAsked: () => setShare(false) }),
         !pending && tab === 'listings' && h(MyPosts, { session, posts: data.posts, onChanged: refresh }),
         // Turning the number on above reloads this form, so its next save does not switch it off again.
         (pending || tab === 'account') && h(ProfileEditor, { key: 'profile' + (data.profile.showWhatsApp === true), session, profile: data.profile, pending, onSaved: refresh })));

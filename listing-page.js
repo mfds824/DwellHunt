@@ -5,7 +5,7 @@ import { verifiedBadge, checkMark, isChecked } from './verified-badge.js?v=20261
 import { videoSources } from './video-upload.js?v=20261227-nb1';
 import { factIcon, rowIconName, itemIconName } from './fact-icons.js?v=20261227-nb1';
 import { cleanNearby, nearbyBoxes } from './nearby.js?v=20261227-nb1';
-import { openAgency, isAgencyId } from './agency-link.js?v=20261228-ag7';
+import { openAgency, isAgencyId } from './agency-link.js?v=20261228-ag8';
 const LABEL = {
   furnishing: { unfurnished: 'Unfurnished', 'semi-furnished': 'Partly furnished', 'fully-furnished': 'Fully furnished' },
   parkingType: { covered: 'covered', open: 'open', garage: 'garage', street: 'street' },

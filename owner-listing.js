@@ -5,13 +5,13 @@ import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
 import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261227-nb1';
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { spellingFixes, applySpellingFixes } from './spelling.js?v=20261218-s1';
-import { loadAgent } from './agent-profiles.js?v=20261228-ag7';
+import { loadAgent } from './agent-profiles.js?v=20261228-ag8';
 import { COLOMBO_AREAS } from './homepage-search.js?v=20261126-q1';
 import { createPhoneField } from './phone-field.js?v=20261218-p1';
 import { createPriceInput } from './price-input.js?v=20261126-pw2';
-import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261228-ag7';
-import { descriptionBlocks, listingKeyFacts } from './description-draft.js?v=20261228-ag7';
-import { createDescriptionWriter, draftListing } from './description-editor.js?v=20261228-ag7';
+import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261228-ag8';
+import { descriptionBlocks, listingKeyFacts } from './description-draft.js?v=20261228-ag8';
+import { createDescriptionWriter, draftListing } from './description-editor.js?v=20261228-ag8';
 import { createNearbyPicker, nearbyBoxes, publicArea } from './nearby.js?v=20261227-nb1';
 
 const primary = 'px-6 py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-xs disabled:opacity-40';
