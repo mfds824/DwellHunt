@@ -1,8 +1,8 @@
 /* A registered agency's own page, opened at "#agency=AC-0001". Everything on it comes from the Worker's read-only agency route:
  * the agency's details (kept by DwellHunt) and its linked agents' live homes, posts and 24-hour stories.
  * A part with nothing to show is left out. No sample photos, names or numbers are ever used here. */
-import { agencyFromHash, loadAgency, agencyOpenedFrom, leaveAgency, keepPlace, placeOn } from './agency-link.js?v=20261228-ag2';
-import { initials, timeAgo, listingPlace, price, languageLine, POST_TOPIC_LABELS } from './agent-profiles.js?v=20261228-ag2';
+import { agencyFromHash, loadAgency, agencyOpenedFrom, leaveAgency, keepPlace, placeOn } from './agency-link.js?v=20261228-ag3';
+import { initials, timeAgo, listingPlace, price, languageLine, POST_TOPIC_LABELS } from './agent-profiles.js?v=20261228-ag3';
 import { sized } from './deed-art.js?v=20261223-nl1';
 
 const ICONS = {
@@ -31,10 +31,10 @@ export function homesLine(listings) {
   const kinds = [listings.some(l => l.purpose === 'buy') && 'sale', listings.some(l => l.purpose !== 'buy') && 'rent'].filter(Boolean).join(' and ');
   return `${many(listings.length, 'A home', 'Homes')} for ${kinds}` + (places.length ? ' in ' + (places.length > 2 ? places.slice(0, 2).join(', ') + ' and more' : places.join(' and ')) : '');
 }
-/** Areas the agents chose for themselves, then the towns of their live homes. */
+/** Areas the agents chose for themselves, then the towns of their live homes. "Colombo 5" and "Colombo 05" are one place. */
 export function agencyAreas(agency) {
   const all = [...(agency.agents || []).flatMap(a => a.areas || []), ...(agency.listings || []).map(l => (l.location && l.location.city) || '')], seen = new Set();
-  return all.map(a => String(a).trim()).filter(a => { const k = a.toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
+  return all.map(a => String(a).trim().replace(/^colombo[\s-]*0?(\d)$/i, 'Colombo 0$1')).filter(a => { const k = a.toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
 }
 /** Agents with a story from the last 24 hours, oldest story first for each agent. Checked again here because a page can stay open. */
 export function liveStories(agents, now = Date.now()) {
@@ -192,7 +192,7 @@ export function createAgencyPage(React) {
         h('div', { className: cx('homes', listings.length === 1 && 'one') }, homes.map(l => h(Home, { key: l.reference, l, open, big: listings.length === 1, still: all || kind !== null }))),
         chosen.length > homes.length && h('p', { className: cx('mid') }, h('button', { type: 'button', className: cx('btn', 'light'), onClick: () => setAll(true) }, `View all ${chosen.length} homes`)))),
       agents.length > 0 && h('section', { className: cx('in', 'team') }, h('div', { className: cx('head'), 'data-ag-rise': '' }, h('h2', null, many(agents.length, 'Your agent', 'Our agents')), h('p', null, 'Verified by DwellHunt.' + (listings.length ? ' Tap to see their homes.' : ''))),
-        h('div', { className: cx('three', agents.length === 1 && 'solo') }, agents.map(a => h('a', { key: a.id, className: cx('agent'), href: '#agent=' + a.id, onClick: e => { e.preventDefault(); open('agent=' + a.id); }, 'data-ag-rise': '' },
+        h('div', { className: cx('three', agents.length === 1 && 'solo', agents.length === 2 && 'two') }, agents.map(a => h('a', { key: a.id, className: cx('agent'), href: '#agent=' + a.id, onClick: e => { e.preventDefault(); open('agent=' + a.id); }, 'data-ag-rise': '' },
           h('span', { className: cx('face') }, h(Face, { agent: a, width: 700 })), h('span', { className: cx('who') }, h('strong', null, a.name), h('span', null, (a.areas || []).slice(0, 2).join(', ') || 'Property agent')), h('span', { className: cx('ok'), title: 'DwellHunt Verified agent' }, h(Icon, { n: 'check' })))))),
       listings.length >= 3 && h('section', { className: cx('band', 'numbers') }, h('div', { className: cx('in') }, h('div', { className: cx('head'), 'data-ag-rise': '' }, h('h2', null, 'At a glance'), h('p', null, 'Counted live from DwellHunt.')),
         h('div', { className: cx('three', numbers.length < 3 && 'two') }, numbers.map(([n, t]) => h('div', { key: t, className: cx('num'), 'data-ag-rise': '' }, h('b', null, n), h('span', null, t)))))),

@@ -6,7 +6,7 @@
  * The numbers are worked out first (clean, join, group, grade) in plain functions with no screen or network, so they can be
  * tested alone. Nothing here is stored or sent anywhere: leads come from the dashboard's shared store, listings from
  * agents/me, similar homes from the public feed. */
-import { LEAD_STAGES, priorityLabel, todayColombo, nextSteps, isOld, leadType, waitText } from './agent-leads.js?v=20261228-ag2';
+import { LEAD_STAGES, priorityLabel, todayColombo, nextSteps, isOld, leadType, waitText } from './agent-leads.js?v=20261228-ag3';
 
 const DAY = 864e5, SQFT_PER_SQM = 10.764;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

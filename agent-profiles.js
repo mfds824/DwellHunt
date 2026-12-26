@@ -3,7 +3,7 @@
  * Buyers enquire from each listing (through DwellHunt); the profile itself has no contact form. */
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { verifiedBadge, checkMark } from './verified-badge.js?v=20261126-sp3';
-import { openAgency, isAgencyId, backToAgency } from './agency-link.js?v=20261228-ag2';
+import { openAgency, isAgencyId, backToAgency } from './agency-link.js?v=20261228-ag3';
 const isAgentId = id => /^AG-\d{4}-\d{4}$/.test(String(id || ''));
 /** The dashboard of the signed-in agent; "profile" scrolls to the profile form. A full load, so it works from any page. */
 export function openAgentDashboard(section) {
@@ -204,8 +204,10 @@ export function createAgentProfiles(React) {
     }, []);
     React.useEffect(() => {
       if (!id) { setAgent(null); return; }
-      let live = true; setState('loading');
-      loadAgent(id).then(a => { if (!live) return; setAgent(a); setState(a ? 'ready' : 'missing'); });
+      let live = true, whole = false; setState('loading'); setAgent(null);
+      // The list of agents answers at once, so the name, photo and details show while the homes and posts are still on their way.
+      loadAgents().then(list => { const a = list.find(x => x.id === id); if (live && !whole && a) { setAgent({ ...a, listings: undefined, posts: undefined, part: true }); setState('ready'); } });
+      loadAgent(id).then(a => { if (!live) return; whole = true; setAgent(a); setState(a ? 'ready' : 'missing'); });
       document.body.style.overflow = 'hidden';
       return () => { live = false; document.body.style.overflow = ''; };
     }, [id]);
@@ -214,6 +216,7 @@ export function createAgentProfiles(React) {
     // Opened from a listing: closing goes back to that listing instead of dropping the visitor on the homepage.
     const close = () => { if (backToAgency()) return; if (from) { setFrom(''); openListing(from); return; } history.replaceState(null, '', location.pathname + location.search); setId(''); };
     const listings = agent ? agent.listings || [] : [], areas = agent ? (agent.areas || []).filter(Boolean) : [];
+    const homes = agent && agent.part ? Number(agent.listingCount) || 0 : listings.length;
     const rent = listings.filter(l => l.purpose !== 'buy').length, sale = listings.length - rent;
     // A full page over the site: cover band, the agent's details, then About, listings and posts.
     return h('div', { className: 'dh-ap-full', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dh-ap-name' },
@@ -230,7 +233,7 @@ export function createAgentProfiles(React) {
           h('div', { className: 'dh-ap-hero-text' },
             h('h2', { id: 'dh-ap-name' }, agent.name || agent.agency),
             agent.name && h('p', { className: 'dh-ap-agency' }, isAgencyId(agent.agencyId) ? h('button', { type: 'button', className: 'dh-ap-agency-link', onClick: () => openAgency(agent.agencyId) }, agencyText(agent)) : agencyText(agent)),
-            h('p', { className: 'dh-ap-stats' }, h('b', null, listings.length), ` active ${listings.length === 1 ? 'property' : 'properties'}`,
+            h('p', { className: 'dh-ap-stats' }, h('b', null, homes), ` active ${homes === 1 ? 'property' : 'properties'}`,
               [rent ? ` · ${rent} for rent` : '', sale ? ` · ${sale} for sale` : ''].join('')),
             h('div', { className: 'dh-ap-badges' }, profileBadges(h, agent)))),
         h('div', { className: 'dh-ap-layout' },
@@ -242,7 +245,7 @@ export function createAgentProfiles(React) {
                 [['Agency', hasAgency(agent) ? agent.agency : 'Works independently'], ['Specialises in', areas.join(', ')],
                  ['Video viewings', agent.videoViewings ? 'Available on a live video call' : ''], ['Verification', 'DwellHunt Verified agent']]
                   .filter(([, v]) => v).flatMap(([k, v]) => [h('dt', { key: k + 't' }, k), h('dd', { key: k + 'd' }, v)]))),
-            h('section', { className: 'dh-ap-box' }, h('h3', null, 'Active properties'), h(ProfileListings, { listings, onOpen: openListing })),
+            h('section', { className: 'dh-ap-box' }, h('h3', null, 'Active properties'), agent.part ? h('p', { role: 'status', className: 'dh-ap-muted' }, 'Loading the homes…') : h(ProfileListings, { listings, onOpen: openListing })),
             agent.posts && agent.posts.length > 0 && h('section', { className: 'dh-ap-box' }, h('h3', null, 'Posts'),
               h('div', { className: 'dh-ap-posts' }, agent.posts.map(p => h(PostCard, { key: p.id, post: p, agency: agent.agency, onOpen: openListing }))))))));
   }
