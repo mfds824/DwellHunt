@@ -112,10 +112,12 @@ export function whatsappText(lead, agent = {}) {
   const theirs = lead.time && lead.time.start ? theirTime(lead.time.start, lead.zone) : '';
   const when = lead.time && lead.time.when ? lead.time.when + (theirs ? ' in Sri Lanka, which is ' + theirs : '')
     : lead.preferredDate ? dayWords(lead.preferredDate) + (lead.preferredTime ? ', ' + lead.preferredTime : '') : '';
+  const set = lead.time && lead.time.confirmed ? lead.time : null; // a confirmed time is not asked about again
   return [`Hello${first ? ' ' + first : ''}${me ? ', ' + me : ''}.`,
     home && home !== 'Your profile' ? `Thank you for asking about "${home}" on DwellHunt.` : 'Thank you for contacting me on DwellHunt.',
-    video ? 'I can show it to you on a video call.' : '',
-    when && cancelled(lead) ? `Your viewing on ${when} was cancelled. Which other time would suit you?`
+    video && !set ? 'I can show it to you on a video call.' : '',
+    set ? (set.ahead ? `Your ${video ? 'video call' : 'visit'} is confirmed for ${when}.` : `Your ${video ? 'video call' : 'visit'} was on ${when}. Would you like to talk about it?`)
+      : when && cancelled(lead) ? `Your viewing on ${when} was cancelled. Which other time would suit you?`
       : when ? `You asked for ${when}. Does that still suit you?` : home && home !== 'Your profile' ? 'When would you like to see it?' : 'How can I help you?',
     'You can reply here or call me.'].filter(Boolean).join(' ');
 }
@@ -177,13 +179,13 @@ export function createLeadInbox(React, agentCall) {
   const niceDate = v => { const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Colombo' }) : ''; };
 
   /** The time this buyer chose: who else wants it, and one button to confirm it. Emails go out only after a second tap. */
-  function ViewingTime({ time: t, name, busy, onSend }) {
+  function ViewingTime({ time: t, name, video, busy, onSend }) {
     const [sure, setSure] = React.useState(false), who = name || 'the buyer', others = t.people - 1;
     const theirs = t.theirs && h('span', { className: 'dh-lead-theirs' }, `For the buyer: ${t.theirs}`);
     const tap = (text, onClick, main) => h('button', { type: 'button', className: main ? 'dh-agent-primary' : 'dh-agent-secondary', disabled: busy, onClick }, text);
     if (t.confirmed) return h('div', { className: 'dh-lead-time is-set' },
       h('strong', null, (t.ahead ? 'Confirmed: ' : 'Viewing was ') + t.when), theirs,
-      h('span', null, !t.ahead ? 'How did it go? Choose below.' : t.answer === 'yes' ? `${who} said they are coming.` : `We ask ${who} by email the day before if they can still come.`),
+      h('span', null, !t.ahead ? 'How did it go? Choose below.' : t.answer === 'yes' ? `${who} said they ${video ? 'will join' : 'are coming'}.` : `We ask ${who} by email the day before if they can still ${video ? 'join' : 'come'}.`),
       t.ahead && (sure ? h('div', { className: 'dh-lead-actions' }, h('span', null, 'The buyer will be told and offered your other free times.'),
         tap('Yes, cancel it', () => onSend('zy')), tap('Keep it', () => setSure(false), true)) : tap('I can’t make it', () => setSure(true))));
     if (t.taken) return h('div', { className: 'dh-lead-time' }, h('strong', null, t.when + ' is taken'), h('span', null, 'You confirmed someone else. ' + (t.told ? 'We emailed this buyer your other free times.' : 'Please offer this buyer another time.')));
@@ -261,9 +263,9 @@ export function createLeadInbox(React, agentCall) {
         badge && h('span', { className: 'dh-lead-priority', 'data-priority': badge[0] }, badge[1]),
         h('span', { className: 'dh-lead-stage' }, LEAD_STAGES[lead.status] || lead.status),
         h('span', { className: 'dh-agent-meta' }, niceDate(lead.date))),
-      h('p', { className: 'dh-agent-meta' }, [lead.about, lead.budget && 'Budget: ' + lead.budget, lead.preferredDate && !cancelled(lead) && 'Wants: ' + lead.preferredDate + (lead.preferredTime ? ', ' + lead.preferredTime : ''),
+      h('p', { className: 'dh-agent-meta' }, [lead.about, lead.budget && 'Budget: ' + lead.budget, lead.preferredDate && !lead.time && !cancelled(lead) && 'Wants: ' + lead.preferredDate + (lead.preferredTime ? ', ' + lead.preferredTime : ''),
         !lead.erased && lead.zone && !sameTime(Date.now(), lead.zone) && `${placeName(lead.zone)} time, ${localTime(Date.now(), lead.zone).time} there now`].filter(Boolean).join(' · ')),
-      !lead.erased && lead.time && h(ViewingTime, { key: lead.time.confirmed + lead.time.when, time: lead.time, name: lead.name, busy: state.busy, onSend: sendTime }),
+      !lead.erased && lead.time && h(ViewingTime, { key: lead.time.confirmed + lead.time.when, time: lead.time, name: lead.name, video: leadType(lead) === 'video', busy: state.busy, onSend: sendTime }),
       !lead.time && cancelled(lead) && lead.preferredDate && h(CancelledTime, { lead }),
       lead.message && h('p', { className: 'dh-lead-message' }, lead.message),
       !lead.erased && h('div', { className: 'dh-lead-actions' },
