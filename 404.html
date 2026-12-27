@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Page not found | DwellHunt</title>
+    <style>
+      body { display: grid; min-height: 100vh; margin: 0; padding: 32px 20px; box-sizing: border-box; place-content: center; justify-items: center; background: #071c33; color: #fff; font: 18px/1.6 "Plus Jakarta Sans", Arial, sans-serif; text-align: center; }
+      svg { width: 120px; fill: none; stroke: #d9b566; stroke-width: 1.5; } .lit { fill: #ffc77d; stroke: none; } h1 { margin: 20px 0 8px; font: 400 clamp(32px, 6vw, 54px)/1.15 "Playfair Display", Georgia, serif; } p { max-width: 30em; margin: 0 0 26px; }
+      a { display: inline-flex; align-items: center; min-height: 52px; padding: 0 26px; background: #d9b566; color: #071c33; font-weight: 600; text-decoration: none; } a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+    </style>
+  </head>
+  <body>
+    <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 23 24 8l18 15M11 20v21h26V20"/><path class="lit" d="M20 27h8v7h-8z"/></svg>
+    <h1>This page is not here</h1>
+    <p>The link may be old, or the home may be sold or rented.</p>
+    <a id="home" href="/">See the homes</a>
+    <script>if (location.pathname.indexOf('/DwellHunt/') === 0) document.getElementById('home').href = '/DwellHunt/';</script>
+  </body>
+</html>

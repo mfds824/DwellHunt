@@ -1,14 +1,19 @@
-import { SORT_OPTIONS, budgetPresets, budgetValue, budgetError, selectedBudgetPreset, budgetSummary, rentalPeriod, filterHomeListings, sortHomeListings, locationSuggestions, locationQuery, budgetKind, priceForMonthly, monthlyForPrice, comparisonPriceLKR } from "./homepage-search.js?v=20261126-q1";
-import { createOwnerFeed, createSavedButton, showListings, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261228-ag8";
-import { createAgencyPage } from "./agency-page.js?v=20261228-ag8";
-import { createAgentProfiles } from "./agent-profiles.js?v=20261228-ag8";
-import { AgentChip } from "./agent-chip.js?v=20261228-ag8";
-import { riseWhenSeen } from "./deed-art.js?v=20261223-nl1";
+import { budgetPresets, budgetError, selectedBudgetPreset, budgetSummary, locationSuggestions, locationQuery, budgetKind } from "./homepage-search.js?v=20261126-q1";
+import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261228-ag9";
+import { createAgencyPage } from "./agency-page.js?v=20261228-ag9";
+import { createAgentProfiles } from "./agent-profiles.js?v=20261228-ag9";
+import { AgentChip } from "./agent-chip.js?v=20261228-ag9";
+import { riseWhenSeen, sized } from "./deed-art.js?v=20261223-nl1";
+import { isSampleHomePhoto, samplePhoto } from "./sample-homes.js?v=20261228-ag9";
+const homePhoto = (url, width) => isSampleHomePhoto(url) ? samplePhoto(url, width) : sized(url, width);
 // Homepage presentation only. Marketplace state, routes and integrations remain in app.js.
 /** Whether an agent sign-in is saved in this browser (agent-portal.js owns the value). */
 function agentSignedIn() {
   try { return !!(localStorage.getItem("dwellhunt_agent_session") || sessionStorage.getItem("dwellhunt_agent_session")); } catch { return false; }
 }
+const DEVELOPER_CHAT = "https://wa.me/94770153678?text=Hi%20DwellHunt%2C%20I%27m%20a%20property%20developer.%20I%27d%20like%20to%20talk%20about%20my%20project.";
+/** Opens the agent page: the application for a new agent, the sign-in for one this browser knows. */
+const joinAsAgent = (open) => { if (location.hash.startsWith("#agents=")) history.replaceState(null, "", location.pathname + location.search); open(); };
 export function createHomepage(
   React,
   useMarketplace,
@@ -22,14 +27,8 @@ export function createHomepage(
   const { AgentStrip, AgentProfileOverlay } = createAgentProfiles(React);
   const AgencyPage = createAgencyPage(React);
   const labels = {
-    apartment: "Apartments & Condominiums",
-    villa: "Villas",
-    mansion: "Mansions",
+    apartment: "Apartments", house: "Houses", villa: "Villas", annex: "Annexes", room: "Rooms", land: "Land", commercial: "Commercial spaces",
   };
-  const residential = (p) =>
-    p.country === "Sri Lanka" &&
-    ["buy", "rent"].includes(p.purpose) &&
-    Object.hasOwn(labels, p.category);
   const go = (store, view) => {
     store.setCurrentView(view);
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -120,115 +119,6 @@ export function createHomepage(
       ),
     );
   }
-  function PropertyCard({ property: p }) {
-    const store = useMarketplace();
-    const [photo, setPhoto] = React.useState(0);
-    const photos = p.images || [];
-    const saved = store.isPropertySaved(p.id);
-    const compared = store.comparePropertyIds.includes(p.id);
-    const changePhoto = (direction) =>
-      setPhoto((index) => (index + direction + photos.length) % photos.length);
-    return h(
-      "article",
-      { className: "dh-property" },
-      h(
-        "div",
-        { className: "dh-property-photo" },
-        h("img", {
-          src: photos[photo],
-          alt: `${p.title} — photo ${photo + 1} of ${photos.length}`,
-          loading: "lazy",
-          width: 600,
-          height: 450,
-        }),
-        h(
-          "span",
-          { className: "dh-purpose-badge" },
-          p.purpose === "rent" ? "For rent" : "For sale",
-        ),
-        h(
-          "div",
-          { className: "dh-photo-actions" },
-          button(
-            "⇄",
-            () => store.toggleCompareProperty(p.id),
-            "dh-icon-button",
-            { "aria-label": `Compare ${p.title}`, "aria-pressed": compared },
-          ),
-          button(
-            saved ? "♥" : "♡",
-            () => store.toggleSaveProperty(p.id),
-            "dh-icon-button",
-            { "aria-label": `Save ${p.title}`, "aria-pressed": saved },
-          ),
-        ),
-        photos.length > 1 &&
-          h(
-            React.Fragment,
-            null,
-            button("‹", () => changePhoto(-1), "dh-photo-arrow dh-photo-prev", {
-              "aria-label": `Previous photo of ${p.title}`,
-            }),
-            button("›", () => changePhoto(1), "dh-photo-arrow dh-photo-next", {
-              "aria-label": `Next photo of ${p.title}`,
-            }),
-            h(
-              "div",
-              {
-                className: "dh-photo-dots",
-                role: "group",
-                "aria-label": `Photos of ${p.title}`,
-              },
-              photos.map((_, index) =>
-                button("", () => setPhoto(index), "dh-photo-dot", {
-                  key: index,
-                  "aria-label": `Photo ${index + 1} of ${p.title}`,
-                  "aria-pressed": photo === index,
-                }),
-              ),
-            ),
-          ),
-      ),
-      h(
-        "div",
-        { className: "dh-property-body" },
-        h(
-          "div",
-          { className: "dh-price-line" },
-          h(
-            "p",
-            { className: "dh-price" },
-            p.purpose === "rent" && !["month", "monthly"].includes(rentalPeriod(p))
-              ? `${formatPrice(p.price, store.currency, "buy")} / ${{ weekly: "week", yearly: "year", quarterly: "quarter", nightly: "night", daily: "day" }[rentalPeriod(p)] || rentalPeriod(p)}`
-              : formatPrice(p.price, store.currency, p.purpose),
-          ),
-          p.isNegotiable &&
-            h("span", { className: "dh-negotiable" }, "Negotiable"),
-        ),
-        h(
-          "h3",
-          null,
-          button(
-            p.title,
-            () => store.navigateToProperty(p.id),
-            "dh-title-link",
-          ),
-        ),
-        h(
-          "p",
-          { className: "dh-address" },
-          [p.address, p.city].filter(Boolean).join(", "),
-        ),
-        // One quiet line of facts; agency, update date and loan estimate stay on the details page.
-        h(
-          "p",
-          { className: "dh-property-facts", "aria-label": "Property details" },
-          [p.bedrooms ? `${p.bedrooms} bed${p.bedrooms === 1 ? "" : "s"}` : "", p.bathrooms ? `${p.bathrooms} bath${p.bathrooms === 1 ? "" : "s"}` : "",
-            p.floorAreaSqFt ? `${p.floorAreaSqFt.toLocaleString("en-US")} sq ft` : ""].filter(Boolean).join(" · "),
-        ),
-      ),
-    );
-  }
   const icon = (paths) => h("svg", { viewBox: "0 0 24 24", width: 26, height: 26, fill: "none", stroke: "currentColor", strokeWidth: 1.7,
     strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, paths.map((d, i) => h("path", { key: i, d })));
   // The sample video call and the safety line in "How it works" (decorative).
@@ -286,26 +176,68 @@ export function createHomepage(
   /** A few areas with real homes, as photo tiles: one tap narrows the listings to that area. */
   function AreaTiles({ inventory, onPick }) {
     const areas = [];
-    for (const p of inventory) {
-      if (!p.city || !(p.images || [])[0]) continue;
-      const known = areas.find(a => a.city === p.city);
-      if (known) known.count++; else areas.push({ city: p.city, photo: p.images[0], count: 1 });
+    for (const l of inventory) {
+      const city = (l.location || {}).city, photo = ((l.photos || [])[0] || {}).url;
+      if (!city || !photo) continue;
+      const known = areas.find(a => a.city === city);
+      if (known) known.count++; else areas.push({ city, photo, count: 1 });
     }
     const shown = areas.sort((a, b) => b.count - a.count).slice(0, 4);
     if (shown.length < 2) return null;
     return h("section", { className: "dh-section dh-areas", "aria-labelledby": "dh-areas-title" },
       h("h2", { id: "dh-areas-title", "data-rise": "" }, "Explore ", h("em", null, "by area")),
       h("div", { className: "dh-area-grid" }, shown.map(a => h("button", { key: a.city, type: "button", className: "dh-area-tile", onClick: () => onPick(a.city) },
-        h("span", { className: "dh-drift" }, h("img", { src: a.photo, alt: "", loading: "lazy" })),
+        h("span", { className: "dh-drift" }, h("img", { src: homePhoto(a.photo, 700), alt: "", loading: "lazy" })),
         h("span", { className: "dh-area-name" }, h("strong", null, a.city), h("small", null, `${a.count} home${a.count === 1 ? "" : "s"}`))))));
   }
-  function ResultsBar({ id, count, sortBy, onSort, featured = false, purpose, shown = count, invalid = false }) {
-    return h("div", { className: "dh-results-bar" },
-      h("p", { role: "status", className: "dh-results-note", "aria-live": "polite" }, invalid ? "Correct the budget to see matching listings." :
-        `${count} ${featured ? "featured" : "matching"} ${purpose === "rent" ? "rental" : "sale"} listing${count === 1 ? "" : "s"}${shown < count ? ` · showing ${shown}` : ""}${purpose === "rent" ? " · LKR/month comparison" : ""}`),
-      h("label", { htmlFor: id, className: "dh-sort-control" }, "Sort by",
-        h("select", { id, value: sortBy, onChange: event => onSort(event.target.value), "aria-label": featured ? "Sort featured properties by" : "Sort matching listings by" },
-          SORT_OPTIONS.map(([value, label]) => h("option", { key: value, value }, label)))));
+  /** How DwellHunt works for the people who list homes: pick who you are, see the steps in order and what you get. */
+  const CLIENTS = [
+    { id: "agents", name: "Agents", lead: "Know which buyer to call first.",
+      steps: [["Apply once", "Send your details. DwellHunt checks them."], ["Add your homes", "Photos, a video and help with the description."], ["Get the enquiry", "It comes to you on Telegram and by email."],
+        ["Reply on WhatsApp", "A message is ready. You only press send."], ["Agree a viewing", "The buyer picks one of your free times."]],
+      gets: [["star", "Serious buyers shown first"], ["bell", "Reminders, so no buyer is forgotten"], ["video", "Video calls and visits"], ["globe", "Times shown in the buyer’s own time zone"], ["page", "Your own profile page"]] },
+    { id: "agencies", name: "Agencies", lead: "One page for all your homes and agents.",
+      steps: [["Fill in one form", "It takes about 5 minutes."], ["We check it", "DwellHunt looks at your details."], ["Your page goes live", "With your homes, agents and offices."], ["Buyers call you", "By phone or WhatsApp, directly."]],
+      gets: [["home", "All your homes in one place"], ["people", "Each agent with their own homes"], ["phone", "Your own number, no one in between"], ["photo", "Photo stories from your agents"]] },
+    { id: "developers", name: "Developers", soon: true, lead: "A page for your whole apartment project.",
+      steps: [["Tell us about the project", "Floors, home types and prices."], ["We make the page", "With your plans and pictures."], ["Buyers choose a floor", "They see the plan and look around in 3D."], ["You get the enquiry", "It goes straight to your sales team."]],
+      gets: [["tower", "Every floor and home type on one page"], ["plan", "Floor plans in 3D"], ["star", "The home each buyer asked about"], ["photo", "Your logo, pictures and video"]] },
+    { id: "owners", name: "Owners", lead: "List your own home and keep your number private.",
+      steps: [["Fill in 7 short steps", "Add your photos and price."], ["We call you", "DwellHunt checks you are the owner."], ["Your home goes live", "Buyers can ask about it."], ["Meet on video first", "Then invite the buyers you like."]],
+      gets: [["lock", "Your phone number stays private"], ["star", "Enquiries checked by DwellHunt"], ["calendar", "You choose the times that suit you"], ["free", "Free for owners"]] },
+  ];
+  const CLIENT_ICONS = {
+    star: ["M12 4l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"], bell: ["M6 16V11a6 6 0 0 1 12 0v5l2 2H4z", "M10 21h4"], video: CALL_ICONS.camera, calendar: CALL_ICONS.calendar,
+    globe: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "M3 12h18", "M12 3c3 3 3 15 0 18", "M12 3c-3 3-3 15 0 18"], page: ["M5 4h14v16H5z", "M9 9h6", "M9 13h6"], home: ["M4 11l8-7 8 7", "M6 10v10h12V10"],
+    people: ["M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z", "M3 20c0-4 2.500-6 6-6s6 2 6 6", "M16 5a3 3 0 0 1 0 6", "M17 14c2.500.5 4 2.500 4 6"], phone: ["M6 3h4l1.500 5-2.500 1.500a12 12 0 0 0 5.500 5.500L16 12.500l5 1.500v4c0 1.500-1 3-3 3C10 21 3 14 3 6c0-2 1.500-3 3-3z"],
+    photo: ["M4 5h16v14H4z", "M4 16l5-5 4 4 3-2 4 4"], tower: ["M7 21V4h10v17", "M4 21h16", "M10.500 8h3", "M10.500 12h3", "M10.500 16h3"], plan: ["M4 4h16v16H4z", "M4 12h7", "M11 4v5", "M11 15v5", "M15 12h5"], lock: ["M6 11h12v9H6z", "M8.500 11V8a3.500 3.500 0 0 1 7 0v3"], free: CALL_ICONS.done,
+  };
+  function ClientWays({ store }) {
+    const [at, setAt] = React.useState(0), tabs = React.useRef(null), c = CLIENTS[at];
+    const keys = (e) => {
+      const way = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!way) return;
+      e.preventDefault(); const next = (at + way + CLIENTS.length) % CLIENTS.length; setAt(next); tabs.current.children[next].focus();
+    };
+    const link = (text, href, out = false) => h("a", { key: text, href, className: "dh-line", ...(out ? { target: "_blank", rel: "noopener noreferrer" } : {}) }, text);
+    const actions = {
+      agents: [button("Join as an agent", () => joinAsAgent(() => go(store, "dashboard")), "dh-pros-go", { key: "join" })],
+      agencies: [h("a", { key: "join", href: "#agency=join", className: "dh-pros-go" }, "Register your agency"), link("See a sample page", "#agency=sample")],
+      developers: [h("a", { key: "talk", href: DEVELOPER_CHAT, target: "_blank", rel: "noopener noreferrer", className: "dh-pros-go" }, "Talk to us on WhatsApp")],
+      owners: [button("List your home", () => go(store, "list-property"), "dh-pros-go", { key: "list" })],
+    };
+    return h("section", { className: "dh-pros", id: "dh-pros", "aria-labelledby": "dh-pros-title" },
+      h("div", { className: "dh-pros-head", "data-rise": "" },
+        h("h2", { id: "dh-pros-title" }, "What DwellHunt does for you"),
+        h("p", null, "Free for owners, agents and agencies now, with no commission on your deals.")),
+      h("div", { className: "dh-pros-tabs", role: "tablist", "aria-label": "Who are you?", ref: tabs, onKeyDown: keys }, CLIENTS.map((x, i) =>
+        h("button", { key: x.id, type: "button", role: "tab", id: "dh-pros-" + x.id, "aria-selected": i === at, "aria-controls": "dh-pros-panel", tabIndex: i === at ? 0 : -1, onClick: () => setAt(i) }, x.name))),
+      h("div", { className: "dh-pros-panel", role: "tabpanel", id: "dh-pros-panel", "aria-labelledby": "dh-pros-" + c.id, key: c.id },
+        h("div", { className: "dh-pros-how" },
+          h("h3", null, c.lead, c.soon && h("span", { className: "dh-pros-soon" }, "Coming soon")),
+          h("ol", null, c.steps.map(([title, text]) => h("li", { key: title }, h("strong", null, title), h("span", null, text)))),
+          h("div", { className: "dh-pros-do" }, actions[c.id])),
+        h("div", { className: "dh-pros-gets" }, h("h4", null, "What you get"),
+          h("ul", null, c.gets.map(([name, text]) => h("li", { key: text }, icon(CLIENT_ICONS[name]), text))))));
   }
   function Home() {
     const store = useMarketplace();
@@ -316,36 +248,23 @@ export function createHomepage(
     const [budgetMode, setBudgetMode] = React.useState("total");
     const kind = budgetKind(purpose, budgetMode);
     const [bedrooms, setBedrooms] = React.useState("any");
-    const [category, setCategory] = React.useState("apartment");
-    const [sortBy, setSortBy] = React.useState("newest");
-    const [savedOnly, setSavedOnly] = React.useState(false);
-    const inventory = store.properties.filter(residential);
+    const [category, setCategory] = React.useState("all");
+    const [homes, setHomes] = React.useState([]);
+    React.useEffect(() => { let live = true; loadHomes().then((list) => { if (live) setHomes(list); }); return () => { live = false; }; }, []);
     const types = ["all", ...Object.keys(labels)];
-    const available = inventory.filter((p) => p.purpose === purpose);
-    const cities = [...new Set(available.map((p) => p.city))].sort();
+    const available = homes.filter((l) => l.purpose === purpose);
+    const cities = [...new Set(homes.map((l) => (l.location || {}).city).filter(Boolean))].sort();
     const budgetProblem = budgetError(minPrice, maxPrice, kind);
     const activePreset = selectedBudgetPreset(minPrice, maxPrice, kind);
-    const shown = sortHomeListings(filterHomeListings(inventory, {
-      purpose, budgetMode, category, location, minPrice, maxPrice, bedrooms, savedOnly,
-    }, store.isPropertySaved), sortBy);
-    const savedCount = inventory.filter((p) => store.isPropertySaved(p.id)).length;
-    // The advanced search filters by total price, so a monthly budget is converted to the matching price range.
-    const totalBudget = value => { const v = budgetValue(value, kind); return v === null || kind !== "monthly" ? v : Math.round(priceForMonthly(v)); };
-    const toListings = () => document.getElementById("dh-listings")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    const search = (event, advanced = false) => {
+    // The listings section below shows every home on the site, so the search narrows that one list.
+    const search = (event) => {
       event.preventDefault();
-      if (budgetProblem) return;
-      store.setFilters({
-        ...defaults, purpose, location: locationQuery(location),
-        minPrice: totalBudget(minPrice), maxPrice: totalBudget(maxPrice),
-        bedrooms, category, sortBy,
-      });
-      if (advanced) go(store, "search");
-      else toListings();
+      if (!budgetProblem) searchHomes({ purpose, budgetMode, category, location: locationQuery(location), minPrice, maxPrice, bedrooms });
     };
+    const showAll = () => showListings("");
     const resetAll = () => {
       setLocation(""); setMinPrice(""); setMaxPrice(""); setBedrooms("any"); setBudgetMode("total");
-      setCategory("apartment"); setSavedOnly(false); setSortBy("newest");
+      setCategory("all"); showAll();
     };
     const select = (id, title, value, onChange, options) =>
       h("label", { htmlFor: id }, title,
@@ -408,8 +327,8 @@ export function createHomepage(
               h("summary", null, "More filters"),
               h("div", { className: "dh-more-filters-body" },
                 select("dh-type", "Property type", category, setCategory, types.map((key) => {
-                  const supported = key === "all" || key === "apartment" || inventory.some((p) => p.category === key);
-                  return [key, (key === "all" ? "All residential homes" : labels[key]) + (supported ? "" : " · no listings yet"), !supported];
+                  const supported = key === "all" || available.some((l) => l.category === key);
+                  return [key, (key === "all" ? "All types" : labels[key]) + (supported ? "" : " · no listings yet"), !supported];
                 })),
                 purpose === "buy" && h("div", { className: "dh-budget-mode", role: "group", "aria-label": "Budget type" },
                   [["total", "Total price"], ["monthly", "Monthly payment"]].map(([mode, label]) => button(label, () => { setBudgetMode(mode); setMinPrice(""); setMaxPrice(""); },
@@ -427,25 +346,14 @@ export function createHomepage(
                 kind === "monthly" && h("p", { className: "dh-search-note" }, "Estimated home-loan payment with 20% down, 12% interest over 20 years. A rough guide, not a loan offer."),
                 purpose === "rent" && h("p", { className: "dh-search-note" }, "Prices compare per month. Short stays need the owner or agency to confirm dates."),
                 h("div", { className: "dh-more-actions" },
-                  button(`Saved only (${savedCount})`, () => setSavedOnly((value) => !value), "dh-chip", { "aria-pressed": savedOnly }),
-                  button("Map & advanced search", event => search(event, true), "dh-chip", { disabled: !!budgetProblem }),
                   button("Reset", resetAll, "dh-chip"))))))),
       h(OwnerFeed),
-      h(AreaTiles, { inventory: available, onPick: (city) => { setLocation(city); setCategory("all"); setTimeout(toListings, 0); } }),
-      h("section", { className: "dh-section", id: "dh-listings", "aria-labelledby": "dh-listings-title" },
-        h("div", { className: "dh-section-heading" },
-          h("h2", { id: "dh-listings-title" }, purpose === "rent" ? "Homes to rent" : "Homes for sale")),
-        h(ResultsBar, { id: "dh-sort", count: shown.length, sortBy, onSort: setSortBy, purpose, invalid: !!budgetProblem }),
-        h("div", { className: "dh-property-grid" }, shown.map((p) => h(PropertyCard, { key: p.id, property: p }))),
-        !shown.length && h("p", { className: "dh-empty" },
-          budgetProblem ? "Correct the budget above to view matching homes." : "No homes match yet. Try another area or budget.",
-          " ", button("Clear filters", resetAll, "dh-text-button")),
-        store.comparePropertyIds.length > 0 && button("Open comparison", () => go(store, "compare"))),
+      h(AreaTiles, { inventory: homes, onPick: (city) => searchHomes({ location: city }) }),
       h("section", { className: "dh-section dh-how", id: "dh-journeys", "aria-labelledby": "dh-how-title" },
         h(FeatureCards),
         h("div", { className: "dh-how-foot" },
           h("p", null, h("b", null, "How it works:"), " find a home, see it on video, then visit the one you like."),
-          button("Find a home", () => scrollToSection(document.getElementById("dh-owner-listings") ? "dh-owner-listings" : "dh-listings"), "dh-line"))),
+          button("Find a home", () => showListings(""), "dh-line"))),
       h("section", { className: "dh-owners dh-how-owners", "aria-labelledby": "dh-owners-title" },
         h("div", { className: "dh-drift is-tall" }, h("img", { src: "https://images.unsplash.com/photo-1668957065301-bc8cc8691c5f?auto=format&fit=crop&w=1100&q=80", alt: "", loading: "lazy" })),
         h("div", { className: "dh-drift is-small" }, h("img", { src: "./assets/owner-keys.webp", alt: "An agent handing house keys to a home owner beside a small model house", loading: "lazy" })),
@@ -453,6 +361,7 @@ export function createHomepage(
           h("h2", { id: "dh-owners-title" }, "List ", h("em", null, "your property")),
           h("p", null, "Own a home or work as an agent?"),
           button("List a property", () => go(store, "list-property"), "dh-line"))),
+      h(ClientWays, { store }),
       h(AgentStrip),
       h(AgentProfileOverlay),
       h(AgencyPage),
@@ -462,13 +371,6 @@ export function createHomepage(
         h("div", { "data-rise": "" }, h("h2", null, "Our mission"),
           h("p", null, "To connect people with the right homes through accurate listings, thoughtful guidance and seamless property journeys.")))
     );
-  }
-  /** Currency for the sample homes (real listings show their own price in LKR). Moved from the top bar. */
-  function FooterCurrency() {
-    const store = useMarketplace();
-    return h("label", { className: "dh-footer-currency" }, "Show sample prices in ",
-      h("select", { "aria-label": "Display currency", value: store.currency, onChange: (e) => store.setCurrency(e.target.value), className: "dh-currency" },
-        ["LKR", "USD", "AED", "GBP"].map((code) => h("option", { key: code, value: code }, code))));
   }
   function Footer() {
     const store = useMarketplace();
@@ -482,9 +384,15 @@ export function createHomepage(
       h("nav", { "aria-label": "Homes" }, h("h2", null, "Homes"),
         button("Buy", () => home(() => showListings("buy")), "dh-footer-link"), button("Rent", () => home(() => showListings("rent")), "dh-footer-link"),
         button("List a property", () => go(store, "list-property"), "dh-footer-link")),
+      h("nav", { "aria-label": "For professionals" }, h("h2", null, "For professionals"),
+        button("Join as an agent", () => joinAsAgent(() => go(store, "dashboard")), "dh-footer-link"),
+        h("a", { href: "#agency=join", className: "dh-footer-link", onClick: () => { if (store.currentView !== "home") go(store, "home"); } }, "Register your agency"),
+        h("a", { href: DEVELOPER_CHAT, target: "_blank", rel: "noopener noreferrer", className: "dh-footer-link" }, "Property developers")),
       h("nav", { "aria-label": "Help" }, h("h2", null, "Help"),
         h("a", { href: "#dh-journeys", className: "dh-footer-link", onClick: (e) => { e.preventDefault(); home(() => scrollToSection("dh-journeys")); } }, "How it works"),
         h("a", { href: "./guides/", className: "dh-footer-link" }, "Renting & buying guides"),
+        h("a", { href: "./about.html", className: "dh-footer-link" }, "About DwellHunt"),
+        h("a", { href: "./about.html#contact", className: "dh-footer-link" }, "Contact us"),
         h("a", { href: "./privacy.html", className: "dh-footer-link" }, "Privacy Policy")),
       // DwellHunt's own social pages (opened in a new tab).
       h("nav", { className: "dh-footer-social", "aria-label": "DwellHunt on social media" }, h("h2", null, "Social"),
@@ -496,7 +404,6 @@ export function createHomepage(
           h("svg", { viewBox: "0 0 24 24", width: 18, height: 18, "aria-hidden": "true", fill: "currentColor" },
             h("path", { d: "M13.5 21v-7.5h2.5l.4-3h-2.9V8.6c0-.9.3-1.5 1.5-1.5h1.5V4.4c-.3 0-1.2-.1-2.2-.1-2.2 0-3.7 1.3-3.7 3.8v2.4H8.1v3h2.5V21h2.9z" })),
           "Facebook")),
-      h(FooterCurrency),
       h("small", { className: "dh-footer-note" }, "DwellHunt checks who is listing a property but does not guarantee title, boundaries or approvals. Before paying any money, have a lawyer check the deed and do a title search.")),
     );
   }
