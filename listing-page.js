@@ -3,13 +3,14 @@
 // estimate, photo wall, map, the lister beside the enquiry form, questions, and a contact bar that stays on screen. All contact still goes through DwellHunt (the agent enquiry form or DwellHunt's WhatsApp).
 import { verifiedBadge, checkMark, isChecked } from './verified-badge.js?v=20261126-sp3';
 import { videoSources } from './video-upload.js?v=20261227-nb1';
-import { factIcon, rowIconName, itemIconName } from './fact-icons.js?v=20261227-nb1';
+import { factIcon, rowIconName, itemIconName } from './fact-icons.js?v=20261228-ag12';
 import { cleanNearby, nearbyBoxes } from './nearby.js?v=20261227-nb1';
-import { openAgency, isAgencyId } from './agency-link.js?v=20261228-ag10';
+import { createMoneyPlanner } from './money-planner.js?v=20261228-ag12';
+import { openAgency, isAgencyId } from './agency-link.js?v=20261228-ag12';
 const LABEL = {
   furnishing: { unfurnished: 'Unfurnished', 'semi-furnished': 'Partly furnished', 'fully-furnished': 'Fully furnished' },
   parkingType: { covered: 'covered', open: 'open', garage: 'garage', street: 'street' },
-  rentalType: { 'long-term': 'Long-term rental', 'short-term': 'Short-term rental' },
+  rentalType: { 'long-term': 'Long-term rental', 'short-stay': 'Short stay (by the night)' },
 };
 const ANNEX = {
   position: { upstairs: 'Upper floor of a house', ground: 'Ground floor, attached to a house', detached: 'Separate building on the same land' },
@@ -18,10 +19,14 @@ const ANNEX = {
 };
 const number = value => Number(value).toLocaleString('en-US');
 const yesNo = value => value === true || value === 'yes' ? 'Yes' : value === false || value === 'no' ? 'No' : '';
+const plural = (n, word) => `${n} ${word}${Number(n) === 1 ? '' : 's'}`;
+/** "14:00" as "2:00 PM". */
+const clock = t => { const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(t || '')); return m ? `${Number(m[1]) % 12 || 12}:${m[2]} ${Number(m[1]) < 12 ? 'AM' : 'PM'}` : ''; };
 const titleCase = text => String(text || '').replace(/(^|[\s,(/-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
 const words = list => (Array.isArray(list) ? list : []).map(item => titleCase(String(item).replace(/-/g, ' '))).filter(Boolean);
 /** The most useful guide for this listing (guides/ on the same site). */
 export function guideFor(l) {
+  if (l.rentalType === 'short-stay') return null; // the rent guides are about long leases
   if (l.category === 'annex') return l.purpose === 'buy' ? ['buying-an-annex-sri-lanka', 'Buying an annex: deed, land share and approvals']
     : ['renting-an-annex-colombo', 'Renting an annex: 10 things to check'];
   if (l.purpose !== 'buy') return ['rent-advance-and-deposit-sri-lanka', 'Rent advance and security deposit, explained'];
@@ -32,20 +37,26 @@ export function ordinal(n) {
   return v + s;
 }
 /** Monthly instalment for a loan of `principal` at `ratePct` % a year over `years` (standard amortising formula). */
-export function monthlyPayment(principal, ratePct, years) {
-  const p = Number(principal), n = Math.round(Number(years) * 12), r = Number(ratePct) / 1200;
-  if (!(p > 0) || !(n > 0) || !(r >= 0)) return 0;
-  if (r === 0) return p / n;
-  const f = Math.pow(1 + r, n);
-  return (p * r * f) / (f - 1);
+export { loanPayment as monthlyPayment } from './money-planner.js?v=20261228-ag12';
+/** The owner's number on a rental whose owner agreed to show it, as digits, or ''. Sales always go through DwellHunt. */
+export function ownerNumber(l) {
+  const c = (l && l.contact) || {}, n = String(c.phone || '');
+  return l && l.purpose === 'rent' && l.listedBy !== 'agent' && c.via === 'owner' && /^\d{9,15}$/.test(n) ? n : '';
 }
-/** What a tenant pays before moving in: the advance (months of rent) plus the security deposit. */
+/** The WhatsApp message to the owner. A short stay asks for the dates and the number of guests. */
+export const ownerMessage = l => `Hello, I saw "${l.title}" (ref ${l.reference}) on DwellHunt. ` + (l.rentalType === 'short-stay'
+  ? 'Is it free for my stay?\nCheck-in: \nCheck-out: \nGuests: ' : 'Is it still available? I would like to see it.');
+/** What a tenant pays before moving in: the first rent payment, the advance (months of rent) and the security deposit.
+ * Owners say whether the first rent is on top of the advance or already part of it (firstRent). Older listings did not say:
+ * the first rent is added, unless rent is paid by the quarter or year and the advance already covers that long. */
 export function moveInCost(l) {
   // Advance is counted in months, so quarterly and yearly rent is turned into a monthly amount first.
-  const perMonth = { year: 12, quarter: 3 }[l.billingPeriod] || 1;
-  const rent = (Number(l.price) || 0) / perMonth, months = Number(l.advanceMonths) || 0, deposit = Number(l.securityDeposit) || 0;
+  const perMonth = { year: 12, quarter: 3 }[l.billingPeriod] || 1, price = Number(l.price) || 0;
+  const rent = price / perMonth, months = Number(l.advanceMonths) || 0, deposit = Number(l.securityDeposit) || 0;
   const advance = Math.round(rent * months);
-  return { advance, months, deposit, total: advance + deposit };
+  const inside = months > 0 && (l.firstRent === 'included' || (l.firstRent !== 'extra' && perMonth > 1 && months >= perMonth));
+  const first = l.billingPeriod === 'night' || inside ? 0 : Math.round(price);
+  return { first, inside, advance, months, deposit, total: first + advance + deposit };
 }
 export function pricePerArea(l) {
   return l.purpose === 'buy' && Number(l.price) > 0 && Number(l.floorArea) > 0 ? Math.round(Number(l.price) / Number(l.floorArea)) : 0;
@@ -79,23 +90,27 @@ export function factGroups(l, category = {}) {
       ['Balcony', yesNo(l.balcony)],
       ['View', VIEW_LABELS[l.view] || ''],
       ['Condition', l.condition ? String(l.condition) : ''],
+      ['Year built', Number(l.yearBuilt) > 0 ? String(l.yearBuilt) : ''],
     ]],
     ['Property', [
       ['Type', [category[l.category] || titleCase(l.category || 'Property'), l.apartmentType && l.apartmentType !== 'studio' ? titleCase(l.apartmentType) : l.apartmentType === 'studio' ? 'Studio' : ''].filter(Boolean).join(' · ')],
       ['Floor', Number(l.floorNumber) > 0 ? `${ordinal(l.floorNumber)} floor` : Number(l.floorNumber) === 0 && l.floorNumber !== null && l.floorNumber !== undefined ? 'Ground floor' : ''],
       ['Land area', Number(l.landArea) > 0 ? `${number(l.landArea)} ${l.landUnit || 'perches'}` : ''],
+      ['Floors', Number(l.floors) > 0 ? String(l.floors) : ''],
       ['Parking', parking],
+      ['Road to the property', Number(l.roadWidth) > 0 ? `${number(l.roadWidth)} ft wide` : ''],
       ['Position', ANNEX.position[l.annexPosition] || ''],
       ['Entrance', l.separateEntrance === 'yes' ? 'Own separate entrance' : l.separateEntrance === 'no' ? 'Shared with the main house' : ''],
       ['Kitchen', ANNEX.kitchen[l.kitchenType] || ''],
       ['Owner lives on site', l.ownerOnPremises === 'yes' ? 'Yes, in the main house' : l.ownerOnPremises === 'no' ? 'No' : ''],
       ['Garden', l.garden === true ? 'Yes' : ''],
       ['Private pool', l.pool === true ? 'Yes' : ''],
-      ['Separate meters', yesNo(l.separateMeters)],
+      ['Separate meters', l.separateMeters === 'partly' ? 'For one of electricity and water' : yesNo(l.separateMeters)],
     ]],
     [l.purpose === 'buy' ? 'Sale terms' : 'Rental terms', l.purpose === 'buy' ? [
       ['Price', Number(l.price) > 0 ? money(l.price) : 'On request'],
       ['Sale includes', ANNEX.scope[l.saleScope] || ''],
+      ['Ownership', { freehold: 'Freehold', leasehold: 'Leasehold' }[l.tenure] ? `${titleCase(l.tenure)}, as stated by the ${l.listedBy === 'agent' ? 'agent' : 'owner'}` : ''],
       ['Negotiable', l.negotiable ? 'Yes' : ''],
       ['Price per ' + (l.floorUnit || 'sqft'), pricePerArea(l) ? money(pricePerArea(l)) : ''],
       ['Availability', availableText(l)],
@@ -104,22 +119,25 @@ export function factGroups(l, category = {}) {
       ['Rental type', LABEL.rentalType[l.rentalType] || ''],
       ['Available', availableText(l)],
       ['Viewings', l.videoViewing ? 'Video call first, then in person' : ''],
-      ['Minimum lease', Number(l.minimumLeaseMonths) > 0 ? `${l.minimumLeaseMonths} months` : ''],
-      ['Minimum stay', Number(l.minimumNights) > 0 ? `${l.minimumNights} nights` : ''],
-      ['Advance', l.billingPeriod !== 'night' && l.advanceMonths !== undefined && l.advanceMonths !== null ? (Number(l.advanceMonths) === 0 ? 'None' : `${l.advanceMonths} months`) : ''],
+      ['Minimum lease', Number(l.minimumLeaseMonths) > 0 ? plural(l.minimumLeaseMonths, 'month') : ''],
+      ['Minimum stay', Number(l.minimumNights) > 0 ? plural(l.minimumNights, 'night') : ''],
+      ['Guests', Number(l.maxGuests) > 0 ? 'Up to ' + l.maxGuests : ''],
+      ['Check-in', clock(l.checkInTime) ? 'From ' + clock(l.checkInTime) : ''],
+      ['Check-out', clock(l.checkOutTime) ? 'By ' + clock(l.checkOutTime) : ''],
+      ['Advance', l.billingPeriod !== 'night' && l.advanceMonths !== undefined && l.advanceMonths !== null ? (Number(l.advanceMonths) === 0 ? 'None' : plural(l.advanceMonths, 'month')) : ''],
       ['Security deposit', Number(l.securityDeposit) > 0 ? money(l.securityDeposit) : ''],
       ['Notice period', Number(l.noticePeriodMonths) > 0 ? `${l.noticePeriodMonths} month${Number(l.noticePeriodMonths) === 1 ? '' : 's'}` : ''],
       ['Maintenance', maintenance],
       ['Suitable for', words(l.tenantTypes).join(', ')],
-      ['Pets', l.petsAllowed === 'yes' ? 'Allowed' : l.petsAllowed === 'no' ? 'Not allowed' : ''],
-      ['Other charges', l.additionalCharges ? String(l.additionalCharges) : ''],
+      ['Pets', l.petsAllowed === 'yes' ? 'Allowed' : l.petsAllowed === 'no' ? 'Not allowed' : l.petsAllowed === 'ask' ? 'Ask first' : ''],
+      ['Dates and seasons', l.availabilityNote ? String(l.availabilityNote) : ''],
     ]],
   ];
   return groups.map(([title, rows]) => [title, rows.filter(([, v]) => v)]).filter(([, rows]) => rows.length);
 }
 /** The big numbers under "About this home"; empty ones are left out. */
 export function glance(l, price) {
-  return [['Price', price], ['Bedrooms', Number(l.bedrooms) > 0 ? String(l.bedrooms) : l.apartmentType === 'studio' ? 'Studio' : ''], ['Bathrooms', Number(l.bathrooms) > 0 ? String(l.bathrooms) : ''],
+  return [['Price', price], ['Guests', Number(l.maxGuests) > 0 ? 'Up to ' + l.maxGuests : ''], ['Bedrooms', Number(l.bedrooms) > 0 ? String(l.bedrooms) : l.apartmentType === 'studio' ? 'Studio' : ''], ['Bathrooms', Number(l.bathrooms) > 0 ? String(l.bathrooms) : ''],
     ['Size', Number(l.floorArea) > 0 ? `${number(l.floorArea)} ${l.floorUnit || 'sqft'}` : ''], ['Land', Number(l.landArea) > 0 ? `${number(l.landArea)} ${l.landUnit || 'perches'}` : ''],
     ['Floor', Number(l.floorNumber) > 0 ? ordinal(l.floorNumber) : ''], ['Parking', Number(l.parking) > 0 ? `${l.parking} space${Number(l.parking) === 1 ? '' : 's'}` : '']].filter(([, v]) => v);
 }
@@ -211,27 +229,14 @@ export function createListingPage(React, d) {
         h('img', { src: d.sized(p.url, 160), alt: '', loading: 'lazy' })))));
   }
 
-  function Calculator({ listing: l }) {
-    const [down, setDown] = React.useState(20), [rate, setRate] = React.useState(12), [years, setYears] = React.useState(20);
-    const price = Number(l.price) || 0;
-    const loan = price * (1 - down / 100);
-    const monthly = monthlyPayment(loan, rate, years);
-    const field = (label, value, set, min, max, step, suffix) => h('label', null, h('span', null, label),
-      h('span', { className: 'dh-lp-calc-input' }, h('input', { type: 'number', inputMode: 'decimal', value, min, max, step, onChange: e => { const v = Number(e.target.value); if (v >= min && v <= max) set(v); } }), h('em', null, suffix)));
-    return h('div', { className: 'dh-lp-calc' },
-      h('div', { className: 'dh-lp-calc-result' }, h('small', null, 'Estimated monthly loan payment'), h('strong', null, money(l, monthly)),
-        h('span', null, `Down payment ${money(l, price - loan)} · Loan ${money(l, loan)}`)),
-      h('div', { className: 'dh-lp-calc-fields' },
-        field('Down payment', down, setDown, 0, 100, 5, '%'), field('Interest rate', rate, setRate, 0, 40, 0.25, '% a year'), field('Loan term', years, setYears, 1, 35, 1, 'years')),
-      h('p', { className: 'dh-lp-fine' }, 'A rough estimate to help you plan, not a loan offer. Ask your bank for its current rates and fees.'));
-  }
-
+  const MoneyPlanner = createMoneyPlanner(React);
   function MoveIn({ listing: l }) {
     const c = moveInCost(l);
     if (!c.total) return null;
     return h('div', { className: 'dh-lp-calc' },
       h('div', { className: 'dh-lp-calc-result' }, h('small', null, 'Paid before moving in'), h('strong', null, money(l, c.total))),
       h('dl', { className: 'dh-lp-costs' },
+        (c.first > 0 || c.inside) && [h('dt', { key: 'f' }, { quarter: 'First 3 months of rent', year: 'First year of rent' }[l.billingPeriod] || 'First month of rent'), h('dd', { key: 'g' }, c.inside ? 'In the advance' : money(l, c.first))],
         c.months > 0 && [h('dt', { key: 'a' }, `Advance (${c.months} month${c.months === 1 ? '' : 's'} of rent)`), h('dd', { key: 'b' }, money(l, c.advance))],
         c.deposit > 0 && [h('dt', { key: 'c' }, 'Security deposit (refundable)'), h('dd', { key: 'd' }, money(l, c.deposit))]),
       h('p', { className: 'dh-lp-fine' }, 'Based on the terms in this listing. Confirm the final amounts before you pay anything.'));
@@ -243,8 +248,11 @@ export function createListingPage(React, d) {
       ? h('path', { fill: 'currentColor', d: 'M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z' })
       : h('path', { fill: 'currentColor', d: 'M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.15l-.3-.18-3 .78.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.25-.12-1.47-.72-1.7-.8s-.39-.12-.56.12-.64.8-.78.97-.29.18-.54.06a6.7 6.7 0 0 1-3.3-2.9c-.25-.43.25-.4.71-1.33a.45.45 0 0 0-.02-.42c-.06-.12-.56-1.34-.76-1.84s-.4-.42-.56-.43h-.48a.92.92 0 0 0-.67.31 2.8 2.8 0 0 0-.87 2.08 4.9 4.9 0 0 0 1 2.6 11.2 11.2 0 0 0 4.3 3.8c1.6.69 2.23.75 3.03.63a2.6 2.6 0 0 0 1.7-1.2 2.1 2.1 0 0 0 .15-1.2c-.06-.1-.23-.17-.48-.29z' }));
   /** The three ways to reach the lister: the enquiry form (always), WhatsApp and Call. Agent listings use the numbers the
-   * agent chose to show (none if they did not); owner listings go to DwellHunt, so the owner's number stays private. */
+   * agent chose to show (none if they did not); homes for sale by an owner go to DwellHunt, so the owner's number
+   * stays private; an owner's rental goes straight to the owner. */
   function contactWays(l, who) {
+    const own = ownerNumber(l);
+    if (own) return { name: 'the owner', chat: `https://wa.me/${own}?text=${encodeURIComponent(ownerMessage(l))}`, call: 'tel:+' + own };
     if (!d.isAgentListing(l)) return { chat: d.ownerEnquiryUrl(l), call: d.dwellhuntPhone ? 'tel:+' + d.dwellhuntPhone : '', name: 'DwellHunt' };
     const name = String((who && who.name) || (l.contact && l.contact.displayName) || 'the agent').split(/\s+/)[0];
     const ok = n => /^\d{9,15}$/.test(String(n || ''));
@@ -254,8 +262,16 @@ export function createListingPage(React, d) {
   }
 
   function ContactCard({ listing: l }) {
-    const agent = d.isAgentListing(l);
-    // Every listing has the enquiry form. On owner listings with video viewings the form shows the owner's free video-call
+    const agent = d.isAgentListing(l), own = ownerNumber(l), ways = own ? contactWays(l) : null, stay = l.rentalType === 'short-stay';
+    if (own) return h('div', { className: 'dh-lp-contact dh-lp-direct', id: 'dh-lp-contact' },
+      h('h3', null, 'Contact the owner directly'),
+      h('p', null, stay ? 'Send your check-in date, check-out date and number of guests. The owner will tell you if it is free.' : 'Ask if it is still available, and agree a time to see it.'),
+      h('a', { className: 'dh-lp-number', href: ways.call }, '+' + own.replace(/^94(\d\d)(\d{3})(\d{4})$/, '94 $1 $2 $3')),
+      h('div', { className: 'dh-lp-ways' }, h('a', { className: 'dh-button dh-call-button', href: ways.call }, icon('call'), 'Call the owner'),
+        h('a', { className: 'dh-button dh-wa-button', href: ways.chat, target: '_blank', rel: 'noopener noreferrer' }, icon('wa'), 'WhatsApp the owner')),
+      h('p', { className: 'dh-lp-fine' }, `Before you pay, see the home yourself or on a live video call, and get the terms in writing. You and the owner agree the ${stay ? 'dates' : 'rent'} and the payment. DwellHunt does not take part in it.`),
+      h('p', { className: 'dh-lp-fine' }, `Ref ${l.reference}`));
+    // Every other listing has the enquiry form. On owner listings with video viewings the form shows the owner's free video-call
     // times first (an in-person visit follows a video call, from the buyer's feedback page).
     return h('div', { className: 'dh-lp-contact', id: 'dh-lp-contact' },
       // Keyed by listing, so opening another listing starts a fresh form (no message, agent or WhatsApp carried over).
@@ -347,7 +363,7 @@ export function createListingPage(React, d) {
     const photos = l.photos.map((p, n) => ({ url: d.safeImage(p && p.url), label: (p && p.caption) || `photo ${n + 1}` })).filter(p => p.url);
     const plan = d.safeImage(l.floorPlan), tour = videoSources(l.tourVideo);
     const gallery = plan ? [...photos, { url: plan, label: 'floor plan' }] : photos;
-    const agent = d.isAgentListing(l), buy = l.purpose === 'buy', sample = l.sample === true;
+    const agent = d.isAgentListing(l), buy = l.purpose === 'buy', sample = l.sample === true, direct = !!ownerNumber(l);
     const lister = (l.contact && l.contact.displayName) || (agent ? 'A DwellHunt agent' : 'Private owner');
     // The directory has no numbers; the agent's own profile request carries them when the agent switched them on.
     const [full, setFull] = React.useState(null);
@@ -366,7 +382,7 @@ export function createListingPage(React, d) {
     const area = titleCase([at.building ? at.city : '', at.district].filter((x, i, all) => x && all.indexOf(x) === i && !(i && String(all[0]).startsWith(x))).join(', ')) || place;
     const mapQuery = [at.building, at.address, at.city, at.district, 'Sri Lanka'].filter(Boolean).join(', ');
     const groups = factGroups(l, d.CATEGORY), terms = groups.find(([t]) => / terms$/.test(t)), perks = chipGroups(l);
-    const moveIn = !buy && moveInCost(l).total > 0;
+    const moveIn = !buy && (Number(l.securityDeposit) > 0 || (l.advanceMonths !== undefined && l.advanceMonths !== null)) && moveInCost(l).total > 0;
 
     React.useEffect(() => {
       const previous = document.activeElement; page.current?.focus(); page.current?.scrollTo?.(0, 0);
@@ -420,7 +436,7 @@ export function createListingPage(React, d) {
         h('section', { className: 'lx-top' }, h('div', { className: 'lx-wrap' },
           h(Cover, { key: l.reference, name, title: l.title, photos, count: gallery.length, video, onOpen: setLightbox, onContact: toForm }),
           h('div', { className: 'lx-intro', ref: intro },
-            h('a', { className: 'lx-btn', href: '#dh-lp-contact', onClick: toForm }, sample ? 'About this sample' : video ? 'Book a viewing' : 'Send an enquiry'),
+            h('a', { className: 'lx-btn', href: '#dh-lp-contact', onClick: toForm }, sample ? 'About this sample' : direct ? 'Contact the owner' : video ? 'Book a viewing' : 'Send an enquiry'),
             h('p', null, l.title, h('strong', null, place)),
             h('p', { className: 'dh-lp-status' }, h('span', null, buy ? 'For sale' : 'For rent'),
               l.underOffer === true && h('span', { className: 'dh-lp-pill is-offer', title: 'Someone has made an offer. You can still ask about it.' }, 'Under offer'),
@@ -450,7 +466,7 @@ export function createListingPage(React, d) {
           h('button', { type: 'button', className: 'dh-lp-plan', onClick: () => setLightbox(gallery.length - 1), 'aria-label': 'Open floor plan' }, h('img', { src: d.sized(plan, 1400), alt: `Floor plan of ${l.title}`, loading: 'lazy' })))),
 
         Number(l.price) > 0 && (buy || moveIn) && h('section', { className: 'lx-cost' }, h('div', { className: 'lx-wrap' }, h('div', { className: 'lx-navy', 'data-rise': '' },
-          h('h2', null, buy ? 'Monthly cost estimate' : 'Move-in cost'), buy ? h(Calculator, { key: l.reference, listing: l }) : h(MoveIn, { listing: l })))),
+          h('h2', null, buy ? 'Plan your purchase' : 'Move-in cost'), buy ? h(MoneyPlanner, { key: l.reference, listing: l }) : h(MoveIn, { listing: l })))),
 
         photos.length > 4 && h('section', { className: 'lx-wall' }, h('div', { className: 'lx-wrap' },
           h('h2', { 'data-rise': '' }, 'Look around'), h('div', { className: 'lx-tiles' }, photos.map((p, n) => shot(n, 900))))),
@@ -470,8 +486,8 @@ export function createListingPage(React, d) {
             h('button', { type: 'button', className: 'dh-line', onClick: onClose }, 'Back to the homes'))
           : h('div', { 'data-rise': '' }, h('p', { className: 'lx-over' }, agent ? 'Meet the agent' : 'Listed by'),
             h('h2', { className: whoName.length > 18 ? 'is-long' : '' }, whoName),
-            h('p', null, agent ? 'Enquiries go through DwellHunt' : '✓ Verified owner · DwellHunt handles every enquiry'),
-            (ways.chat || ways.call) && h('div', { className: 'dh-lp-ways' },
+            h('p', null, agent ? 'Enquiries go through DwellHunt' : direct ? '✓ Verified owner · Rents this home out directly' : '✓ Verified owner · DwellHunt handles every enquiry'),
+            !direct && (ways.chat || ways.call) && h('div', { className: 'dh-lp-ways' },
               ways.call && h('a', { className: 'dh-button dh-call-button', href: ways.call }, icon('call'), `Call ${ways.name}`),
               ways.chat && h('a', { className: 'dh-button dh-wa-button', href: ways.chat, target: '_blank', rel: 'noopener noreferrer' }, icon('wa'), `WhatsApp ${ways.name}`)),
             agent && l.agentId && h('button', { type: 'button', className: 'dh-line', onClick: () => { location.hash = 'agent=' + l.agentId; } }, `View ${whoName}’s profile`),
@@ -481,7 +497,7 @@ export function createListingPage(React, d) {
         h('section', { className: 'lx-ask' }, h('div', { className: 'lx-wrap' }, h('h2', { 'data-rise': '' }, 'Good to know'),
           h('div', null, questions.map(([q, a]) => h('details', { key: q }, h('summary', null, q, h('i', { 'aria-hidden': 'true' })), h('p', null, a))),
             h('p', { className: 'dh-ol-diligence' }, 'DwellHunt checks who is listing a property but does not guarantee title, boundaries or approvals. Before paying any money, have a lawyer check the deed and do a title search.'),
-            h('p', { className: 'dh-lp-guide' }, 'Guide: ', h('a', { href: './guides/' + guideFor(l)[0] + '.html' }, guideFor(l)[1] + ' →')),
+            guideFor(l) && h('p', { className: 'dh-lp-guide' }, 'Guide: ', h('a', { href: './guides/' + guideFor(l)[0] + '.html' }, guideFor(l)[1] + ' →')),
             !sample && h(ReportListing, { key: l.reference, listing: l })))),
 
         others.length > 0 && h('section', { className: 'lx-others' }, h('div', { className: 'lx-wrap' }, h('h2', { 'data-rise': '' }, 'More listings'),
@@ -498,7 +514,7 @@ export function createListingPage(React, d) {
         h('span', { className: 'dh-lp-mb-actions' },
           ways.call && h('a', { className: 'dh-button dh-call-button', href: ways.call, 'aria-label': `Call ${ways.name}` }, icon('call'), 'Call'),
           ways.chat && h('a', { className: 'dh-button dh-wa-button', href: ways.chat, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `WhatsApp ${ways.name}` }, icon('wa'), 'WhatsApp'),
-          h('a', { className: 'dh-button dh-enquiry-button', href: '#dh-lp-contact', onClick: toForm }, sample ? 'Sample home' : agent ? 'Message' : 'Enquire'))),
+          h('a', { className: 'dh-button dh-enquiry-button', href: '#dh-lp-contact', onClick: toForm }, sample ? 'Sample home' : agent ? 'Message' : direct ? 'Contact' : 'Enquire'))),
       lightbox >= 0 && h(Lightbox, { photos: gallery, start: lightbox, title: l.title, onClose: () => setLightbox(-1) }));
   };
 }

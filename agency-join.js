@@ -1,7 +1,7 @@
 /* "#agency=join": an agency sends its details to DwellHunt. The page goes live only after the DwellHunt team checks them. */
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
-import { createAboutHelper, tidyText } from './agency-about.js?v=20261228-ag10';
-import { createSocial, socialList, socialProblems } from './social-links.js?v=20261228-ag10';
+import { createAboutHelper, tidyText } from './agency-about.js?v=20261228-ag12';
+import { createSocial, socialList, socialProblems } from './social-links.js?v=20261228-ag12';
 
 /** A Sri Lankan number typed as 077 123 4567, or any number typed with + and its country code. '' when it is not a phone number. */
 export function joinPhone(value) {

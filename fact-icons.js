@@ -41,8 +41,8 @@ const ROWS = { bedrooms: 'bed', bathrooms: 'bath', 'floor area': 'ruler', 'land 
 /** Facility, feature and included-bill words → icon (matched without case or punctuation). */
 const ITEMS = { 'shared pool': 'waves', gym: 'dumbbell', 'residents lounge': 'sofa', 'children s play area': 'swing', 'childrens play area': 'swing',
   'visitor parking': 'car', '24 hour security': 'shield', 'backup power': 'battery', 'solar power': 'sun', 'air conditioning': 'snowflake',
-  'hot water': 'drop', 'lift access': 'lift', 'wheelchair access': 'wheelchair', 'internet connection': 'wifi', 'servant maid room': 'bed',
-  water: 'drop', electricity: 'bolt', internet: 'wifi', gas: 'flame', cleaning: 'sparkles' };
+  'hot water': 'drop', 'lift access': 'lift', 'wheelchair access': 'wheelchair', 'internet connection': 'wifi', 'servant maid room': 'bed', 'staff maid room': 'bed',
+  water: 'drop', electricity: 'bolt', internet: 'wifi', gas: 'flame', cleaning: 'sparkles', cook: 'flame' };
 export const rowIconName = label => ROWS[key(label)] || '';
 export const itemIconName = word => ITEMS[key(word)] || '';
 /** The icon as a React element, or a blank of the same size when there is none (keeps the words lined up). */

@@ -1,14 +1,14 @@
 // Verified owner and agent listings on the homepage. Data comes from the Worker's read-only feed; contact always goes through DwellHunt.
 // Agent listings (listedBy "agent") get an enquiry form: the lead is saved and scored by DwellHunt and emailed to the agent.
 import { isChecked, VERIFIED_MEANING } from './verified-badge.js?v=20261126-sp3';
-import { backToAgency, takeQuestion } from './agency-link.js?v=20261228-ag10';
-import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261228-ag10';
+import { backToAgency, takeQuestion } from './agency-link.js?v=20261228-ag12';
+import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261228-ag12';
 import { buyerTimeZone, placeName, sameTime, localTime, zoneChoices, dayAndNight, firstGoodDay, nextGoodTime } from './time-zones.js?v=20261223-tz1';
 import { placeLine } from './place-line.js?v=20261218-n1';
-import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261228-ag10";
+import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261228-ag12";
 import { experiments, whenSeen } from './experiments.js?v=20261221-ex1';
 import { loadDeedArt, deedFrame, deedSeal, sized as cloudSized, riseWhenSeen } from './deed-art.js?v=20261223-nl1';
-import { SAMPLE_HOMES, isSampleHomePhoto, samplePhoto } from './sample-homes.js?v=20261228-ag10';
+import { SAMPLE_HOMES, isSampleHomePhoto, samplePhoto } from './sample-homes.js?v=20261228-ag12';
 import { filterHomeListings } from './homepage-search.js?v=20261213-li3';
 import { createPhoneField, phoneWithCode } from "./phone-field.js?v=20261218-p1";
 const DWELLHUNT_PHONE = '94770153678';

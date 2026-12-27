@@ -28,8 +28,8 @@ const PEOPLE = [
     steps: [['Fill in one form', 'It takes about 5 minutes.'], ['We check it', 'DwellHunt looks at your details.'], ['Your page goes live', 'Buyers call you directly.']] },
   { id: 'developers', name: 'Developer', who: 'I build and sell a project', soon: true, lead: 'Let buyers walk through it before it is built.', note: 'Talk to us early and tell us what you need.',
     steps: [['Tell us about it', 'Floors, home types and prices.'], ['We make the page', 'With your plans and pictures.'], ['Buyers choose a floor', 'The enquiry goes to your sales team.']] },
-  { id: 'owners', name: 'Owner', who: 'I own the home', lead: 'List your own home and keep your number private.', note: 'Free for owners.',
-    steps: [['Fill in 7 short steps', 'Add your photos and price.'], ['We call you', 'DwellHunt checks you are the owner.'], ['Your home goes live', 'Meet buyers on video first.']] },
+  { id: 'owners', name: 'Owner', who: 'I own the home', lead: 'Sell your own home, or rent it out.',
+    steps: [['Fill in 7 short steps', 'Add your photos and price.'], ['We call you', 'DwellHunt checks you are the owner.'], ['Your home goes live', 'Buyers meet you on video first. Renters contact you directly.']] },
 ];
 
 export function createStartDoors(React) {
@@ -61,7 +61,7 @@ export function createStartDoors(React) {
             h('span', { className: 'fd-name' }, h('b', null, x.name), h('small', null, x.who)))))),
       h('div', { className: 'fd-ground' },
         h('div', { className: 'fd-panel', id: 'fd-panel', role: 'tabpanel', 'aria-labelledby': 'fd-' + p.id, key: p.id },
-          h('div', { className: 'fd-begin' }, h('h2', null, p.lead), h('div', { className: 'fd-do' }, ...actions), h('p', null, p.soon && h('b', { className: 'fd-soon' }, 'Coming soon'), p.note)),
+          h('div', { className: 'fd-begin' }, h('h2', null, p.lead), h('div', { className: 'fd-do' }, ...actions), (p.soon || p.note) && h('p', null, p.soon && h('b', { className: 'fd-soon' }, 'Coming soon'), p.note)),
           h('ol', null, p.steps.map(([title, text]) => h('li', { key: title }, h('strong', null, title), h('span', null, text)))))));
   };
 }

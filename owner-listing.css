@@ -126,3 +126,13 @@
 .dh-phone-hint { margin: 0; font-size: 12px; color: #627082; }
 .dh-phone-error { margin: 0; font-size: 12px; font-weight: 700; color: #b91c1c; }
 .dh-owner-photo > video { width: 100%; height: 150px; object-fit: contain; background: #10151b; border-radius: 10px; }
+/* City / area: a box to type in, with a list of places that opens under it. */
+.dh-place { position: relative; }
+.dh-place input { padding-right: 48px; }
+.dh-place-arrow { position: absolute; top: 0; right: 0; bottom: 0; width: 46px; display: grid; place-items: center; border: 0; background: none; color: #0b2947; cursor: pointer; }
+.dh-place-list { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0; max-height: 264px; overflow-y: auto; margin: 0; padding: 6px; list-style: none; background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; box-shadow: 0 14px 32px rgba(11, 41, 71, .18); }
+.dh-place-list li { min-height: 44px; padding: 8px 12px; display: flex; flex-direction: column; justify-content: center; border-radius: 8px; font-size: 15px; line-height: 1.35; color: #0b2947; cursor: pointer; }
+.dh-place-list li:hover, .dh-place-list li.is-active { background: #eaf2fc; }
+.dh-place-list li[aria-selected="true"] { font-weight: 700; }
+.dh-place-list small { font-size: 13px; font-weight: 400; color: #566579; }
+.dh-place-empty { padding: 14px; font-size: 14px; color: #47566a; }

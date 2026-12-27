@@ -1,30 +1,30 @@
-import { OWNER_STEPS, CATEGORY_LABELS, APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_TYPES, TENANT_TYPES, ANNEX_POSITIONS, KITCHEN_TYPES, VIEWS, SALE_SCOPES, rulesFor, createOwnerDraft, validateOwnerStep,
+import { OWNER_STEPS, CATEGORY_LABELS, APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_TYPES, TENANT_TYPES, ANNEX_POSITIONS, KITCHEN_TYPES, TENURES, VIEWS, SALE_SCOPES, rulesFor, createOwnerDraft, validateOwnerStep,
   validateOwnerDraft, publicOwnerListing, ownerSubmission, unusualFigures, floorAreaWarning, saveOwnerDraft, loadOwnerDraft, OWNER_DRAFT_KEY, combineOwnerPhone,
-  validatePhotoCount, safeUploadUrl, titleProblem } from './owner-listing-model.js?v=20261227-nb1';
+  validatePhotoCount, safeUploadUrl, titleProblem, directRental } from './owner-listing-model.js?v=20261228-ag12';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
 import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261227-nb1';
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { spellingFixes, applySpellingFixes } from './spelling.js?v=20261218-s1';
-import { loadAgent } from './agent-profiles.js?v=20261228-ag10';
-import { COLOMBO_AREAS } from './homepage-search.js?v=20261126-q1';
+import { loadAgent } from './agent-profiles.js?v=20261228-ag12';
+import { createPlaceBox } from './place-box.js?v=20261228-ag12';
 import { createPhoneField } from './phone-field.js?v=20261218-p1';
 import { createPriceInput } from './price-input.js?v=20261126-pw2';
-import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261228-ag10';
-import { descriptionBlocks, listingKeyFacts } from './description-draft.js?v=20261228-ag10';
-import { createDescriptionWriter, draftListing } from './description-editor.js?v=20261228-ag10';
+import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261228-ag12';
+import { descriptionBlocks, listingKeyFacts } from './description-draft.js?v=20261228-ag12';
+import { createDescriptionWriter, draftListing } from './description-editor.js?v=20261228-ag12';
 import { createNearbyPicker, nearbyBoxes, publicArea } from './nearby.js?v=20261227-nb1';
 
 const primary = 'px-6 py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-xs disabled:opacity-40';
 const secondary = 'px-5 py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-700 hover:bg-stone-50';
 const control = 'w-full px-4 py-3 rounded-xl bg-stone-50 border border-stone-200 text-xs sm:text-sm text-stone-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-700';
 const DISTRICTS = ['Ampara', 'Anuradhapura', 'Badulla', 'Batticaloa', 'Colombo', 'Galle', 'Gampaha', 'Hambantota', 'Jaffna', 'Kalutara', 'Kandy', 'Kegalle', 'Kilinochchi', 'Kurunegala', 'Mannar', 'Matale', 'Matara', 'Monaragala', 'Mullaitivu', 'Nuwara Eliya', 'Polonnaruwa', 'Puttalam', 'Ratnapura', 'Trincomalee', 'Vavuniya'];
-const FEATURES = ['24-hour security', 'Backup power', 'Solar power', 'Air conditioning', 'Hot water', 'Lift access', 'Wheelchair access', 'Internet connection', 'Servant / maid room'];
+const FEATURES = ['24-hour security', 'Backup power', 'Solar power', 'Air conditioning', 'Hot water', 'Lift access', 'Wheelchair access', 'Internet connection', 'Staff / maid room'];
+/** Features that do not fit a type of home are not offered for it. */
+const featuresFor = category => FEATURES.filter(f => !(f === 'Lift access' && ['villa', 'annex'].includes(category)) && !(f === 'Staff / maid room' && category === 'annex'));
 const SHARED = ['Shared pool', 'Gym', 'Residents’ lounge', 'Children’s play area', 'Visitor parking'];
 const WHATSAPP_URL = 'https://wa.me/94770153678?text=' + encodeURIComponent('Hi DwellHunt, I would like to list a property development.');
 
 /** Turns a backend reply into a friendly message. */
-/** Other neighbourhood names people use for a Colombo zone, shown beside its main town name. */
-const COLOMBO_NEARBY = { 'Colombo 02': 'Union Place', 'Colombo 05': 'Narahenpita, Kirulapone', 'Colombo 06': 'Pamankada', 'Colombo 15': 'Modara, Mutwal' };
 
 export function submissionMessage(code) {
   return ({
@@ -61,10 +61,11 @@ export function createOwnerStart(React) {
     React.useEffect(() => { if (purpose === 'buy' && category === 'room') setCategory(''); }, [purpose]);
     return h('div', { className: 'dh-owner py-12 bg-stone-50 min-h-screen' }, h('div', { className: 'max-w-3xl mx-auto px-4 sm:px-6 lg:px-8' },
       h('div', { className: 'text-center max-w-xl mx-auto mb-10' },
-        h('span', { className: 'inline-flex px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold mb-2' }, agent ? 'AGENT LISTING · ' + String(agent.agency || '').toUpperCase() : 'FREE FOR PROPERTY OWNERS'),
+        h('span', { className: 'inline-flex px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold mb-2' }, agent ? 'AGENT LISTING · ' + String(agent.agency || '').toUpperCase() : 'FOR PROPERTY OWNERS'),
         h('h1', { className: 'text-3xl sm:text-4xl font-black text-stone-900 tracking-tight' }, agent ? 'New listing' : 'List your property'),
         h('p', { className: 'text-stone-500 text-sm mt-2' }, agent ? 'Choose rent or sale and the property type. At the end you can publish straight away, or send it to DwellHunt to verify first.'
-          : 'Tell us about your home in 7 short steps. DwellHunt checks every listing, keeps your phone number private and screens enquiries for you.')),
+          : purpose === 'rent' ? 'Tell us about your home in 7 short steps. DwellHunt checks every listing. Renters then call or WhatsApp you directly.'
+            : 'Tell us about your home in 7 short steps. DwellHunt checks every listing, keeps your phone number private and screens enquiries for you.')),
       h('section', { className: 'bg-white rounded-3xl p-6 sm:p-10 border border-stone-200/90 shadow-sm space-y-8' },
         h('fieldset', { className: 'space-y-3' }, h('legend', { className: 'text-xs font-bold text-stone-700 uppercase tracking-wider mb-2' }, 'I want to'),
           h('div', { className: 'grid grid-cols-2 gap-3' }, choice('owner-purpose', 'rent', purpose, setPurpose, 'Rent it out'), choice('owner-purpose', 'buy', purpose, setPurpose, 'Sell it'))),
@@ -83,7 +84,7 @@ export function createOwnerStart(React) {
 
 export function createOwnerListing(React) {
   const h = React.createElement;
-  const PhoneField = createPhoneField(React);
+  const PhoneField = createPhoneField(React), PlaceBox = createPlaceBox(React);
   const PriceInput = createPriceInput(React), DescriptionWriter = createDescriptionWriter(React), NearbyPicker = createNearbyPicker(React);
   const button = (label, onClick, className = secondary, rest = {}) => h('button', { type: 'button', className, onClick, ...rest }, label);
   /** agent (optional): { session, agent } of a signed-in agent; the listing is then sent to the agent route. */
@@ -117,7 +118,10 @@ export function createOwnerListing(React) {
     const latest = React.useRef(d); latest.current = d;
     const patch = changes => onDraftChange(value => ({ ...value, ...changes }));
     const change = (key, value) => {
-      onDraftChange(old => { const next = { ...old, [key]: value }; if (key === 'city' || key === 'district') next.nearby = []; if (key === 'countryCode' || key === 'phoneNumber') next.phone = combineOwnerPhone(next.countryCode, next.phoneNumber); return next; });
+      onDraftChange(old => { const next = { ...old, [key]: value }; if (key === 'city' || key === 'district') next.nearby = [];
+        // A monthly rent must not stay as a nightly rate, or a 12-month lease as 12 nights.
+        if (key === 'rentalType' && value !== old.rentalType) Object.assign(next, { price: '', minimumDuration: '', utilities: [], unusualConfirmed: false });
+        if (key === 'countryCode' || key === 'phoneNumber') next.phone = combineOwnerPhone(next.countryCode, next.phoneNumber); return next; });
       setErrors(old => { const next = { ...old }; delete next[key]; if (key === 'publicBuildingName' || key === 'locationPrecision') delete next.title; return next; });
     };
     const go = step => { patch({ step }); setErrors({}); setNotice(''); };
@@ -163,7 +167,7 @@ export function createOwnerListing(React) {
         h('button', { type: 'button', className: 'dh-spell-use', onClick: () => change(key, applySpellingFixes(d[key], fixes)) }, 'Use this'),
         h('button', { type: 'button', className: 'dh-spell-keep', onClick: () => setKeepSpelling(old => [...old, ...fixes.map(f => f.from)]) }, 'Keep as typed'));
     };
-    const field = (key, label, { type = 'text', optional = false, options, hint, action, ...extra } = {}) => {
+    const field = (key, label, { type = 'text', optional = false, options, hint, action, place, ...extra } = {}) => {
       const id = `dh-owner-${key}`, error = errors[key];
       const props = { id, name: key, value: d[key], required: !optional, className: control, 'aria-invalid': !!error,
         'aria-describedby': [hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined, onChange: event => change(key, event.target.value),
@@ -173,6 +177,7 @@ export function createOwnerListing(React) {
         action ? h('div', { className: 'dh-owner-title-heading' }, h('label', { htmlFor: id, className: 'block text-xs font-bold text-stone-700' }, labelText), action)
           : h('label', { htmlFor: id, className: 'block text-xs font-bold text-stone-700 mb-2' }, labelText),
         options ? h('select', props, h('option', { value: '' }, 'Choose…'), options.map(option => { const [value, text] = Array.isArray(option) ? option : [option, option]; return h('option', { key: value, value }, text); }))
+          : place ? h(PlaceBox, { ...props, district: d.district, onPick: value => change(key, value) })
           : type === 'textarea' ? h('textarea', { ...props, rows: 5 })
           // Numbers use a text box that accepts only digits (and a decimal point where allowed), so arrow keys and the mouse
           // wheel cannot change a count by accident. Phones still show the number keypad.
@@ -276,8 +281,9 @@ export function createOwnerListing(React) {
         description(preview.description || 'Your description'),
         preview.nearby && h('div', { className: 'dh-owner-near' }, h('p', { className: 'text-xs font-bold text-emerald-900' }, 'What is nearby'), nearbyBoxes(h, preview.nearby, { link: false })),
         h('p', { className: 'dh-owner-hint' }, agent ? `Listed by ${(agent.agent && agent.agent.agency) || preview.contact.displayName} · DwellHunt Verified agent · Enquiries through DwellHunt`
-          : `Listed by ${preview.contact.displayName} · Verified by DwellHunt · Enquiries through DwellHunt`)));
+          : `Listed by ${preview.contact.displayName} · Verified by DwellHunt · ${directRental(d) ? 'Renters contact you directly' : 'Enquiries through DwellHunt'}`)));
 
+    const pets = !sale && field('petsAllowed', 'Pets', { optional: true, options: [['yes', 'Pets allowed'], ['no', 'No pets'], ['ask', 'Ask first']] });
     const terms = () => sale ? h(React.Fragment, null,
         grid(field('currency', 'Currency', { options: ['LKR', 'USD', 'GBP', 'AED'] }),
           h(PriceInput, { value: String(d.price), onChange: value => change('price', value), currency: d.currency, label: 'Asking price', error: errors.price, className: control })),
@@ -286,25 +292,26 @@ export function createOwnerListing(React) {
       : h(React.Fragment, null,
         field('rentalType', 'Type of rental', { options: [['long-term', 'Long-term rental (months or years)'], ['short-stay', 'Short stay (nightly)']] }),
         shortStay ? grid(field('currency', 'Currency', { options: ['LKR', 'USD', 'GBP', 'AED'] }), h(PriceInput, { value: String(d.price ?? ''), onChange: value => change('price', value), currency: d.currency, label: 'Nightly rate', error: errors.price, className: control }),
-            field('minimumDuration', 'Minimum nights', { type: 'number', min: 1, step: 1 }), field('checkInTime', 'Check-in from', { type: 'time' }))
+            field('minimumDuration', 'Minimum nights', { type: 'number', min: 1, step: 1 }), field('maxGuests', 'Most guests allowed', { type: 'number', min: 1, step: 1 }),
+            field('checkInTime', 'Check-in from', { type: 'time' }), field('checkOutTime', 'Check-out by', { type: 'time' }), pets)
           : h(React.Fragment, null, grid(field('currency', 'Currency', { options: ['LKR', 'USD', 'GBP', 'AED'] }),
             h(PriceInput, { value: String(d.price ?? ''), onChange: value => change('price', value), currency: d.currency, label: 'Rent', error: errors.price, className: control }),
             field('billingPeriod', 'Rent is paid', { options: [['month', 'Monthly'], ['quarter', 'Quarterly (every 3 months)'], ['year', 'Yearly']] }),
             field('minimumDuration', 'Minimum lease (months)', { type: 'number', min: 1, step: 1 }),
             field('advanceMonths', 'Advance (months of rent)', { type: 'number', min: 0, max: 24, step: 1, hint: 'Rent paid in advance before moving in. Enter 0 if none.' }),
+            Number(d.advanceMonths) > 0 && field('firstRent', 'The first rent payment', { options: [['extra', 'Paid on top of the advance'], ['included', 'Already part of the advance']] }),
             h(PriceInput, { id: 'dh-owner-securityDeposit', name: 'securityDeposit', required: false, value: String(d.securityDeposit ?? ''),
               onChange: value => change('securityDeposit', value), currency: d.currency, label: 'Refundable security deposit', error: errors.securityDeposit, className: control }),
             field('noticePeriod', 'Notice period (months)', { type: 'number', min: 0, step: 1, optional: true }),
             field('availableFrom', 'Available from', { type: 'date' })),
             checks('tenantTypes', 'Suitable for (optional)', TENANT_TYPES),
-            grid(field('petsAllowed', 'Pets', { optional: true, options: [['yes', 'Pets allowed'], ['no', 'No pets'], ['ask', 'Ask the owner']] }),
+            grid(pets,
               field('separateMeters', 'Electricity & water meters', { optional: true, options: [['yes', 'Separate meters'], ['no', 'Shared meters'], ['partly', 'Separate for one of them']] })),
             rules.apartment && check('maintenanceIncluded', 'Maintenance charges are included in the rent')),
-        checks('utilities', 'Included in the price (optional)', ['Water', 'Electricity', 'Internet', 'Gas', 'Cleaning']),
-        field(shortStay ? 'availabilityNote' : 'charges', shortStay ? 'Availability notes' : 'Other charges', { type: 'textarea', optional: true,
-          hint: shortStay ? 'For example blocked dates or seasonal rates. Guests confirm dates with DwellHunt.' : 'For example garbage collection or parking fees.' }));
+        checks('utilities', 'Included in the price (optional)', shortStay ? ['Electricity', 'Internet', 'Cleaning', 'Cook'] : ['Water', 'Electricity', 'Internet', 'Gas', 'Cleaning']),
+        shortStay && field('availabilityNote', 'Availability notes', { type: 'textarea', optional: true, hint: 'For example blocked dates or seasonal rates. Guests ask you about their dates directly.' }));
     const sections = [
-      () => h(React.Fragment, null, note('Only DwellHunt sees these details. Your phone number and email are never shown on the website.'), grid(
+      () => h(React.Fragment, null, note(!agent && directRental(d) ? 'Your phone number is shown on your listing, so renters can call or WhatsApp you directly. Your name and email are never shown.' : 'Only DwellHunt sees these details. Your phone number and email are never shown on the website.'), grid(
         field('ownerName', 'Your name', { autoComplete: 'name' }), field('email', 'Email', { type: 'email', autoComplete: 'email' }),
         h(PhoneField, { key: 'phone', id: 'dh-owner-phoneNumber', label: 'Phone / WhatsApp', className: 'dh-owner-field', hint: 'We call or WhatsApp you once to verify the listing.',
           value: { country: d.phoneCountry || 'LK', code: d.countryCode || '+94', number: d.phoneNumber || '' }, error: errors.countryCode || errors.phoneNumber,
@@ -312,31 +319,32 @@ export function createOwnerListing(React) {
             setErrors(old => { const n = { ...old }; delete n.countryCode; delete n.phoneNumber; return n; }); } }),
         field('preferredContact', 'Best way to reach you', { options: [['whatsapp', 'WhatsApp'], ['phone', 'Phone call'], ['email', 'Email']] }))),
       () => h(React.Fragment, null, note('Your street address stays private. You choose what the public sees in the Visibility step.'), grid(
-        field('district', 'District', { options: DISTRICTS }), field('city', 'City / area', { placeholder: 'e.g. Colombo 05, Nugegoda, Kandy', list: 'dh-colombo-areas', autoComplete: 'off' }),
-        // Colombo 1-15 suggestions: the box keeps "Colombo 05"; the town names are shown and can be typed to find it.
-        h('datalist', { key: 'colombo-areas', id: 'dh-colombo-areas' }, (!d.district || d.district === 'Colombo') &&
-          COLOMBO_AREAS.map(a => h('option', { key: a.zone, value: a.zone, label: [a.area, COLOMBO_NEARBY[a.zone]].filter(Boolean).join(', ') }))),
+        field('district', 'District', { options: DISTRICTS }), field('city', 'City / area', { placeholder: 'e.g. Colombo 05, Nugegoda, Kandy', place: true }),
         !rules.landOnly && field('street', 'Street address', { autoComplete: 'street-address' }),
         rules.building && field('building', 'Apartment project name', { placeholder: 'e.g. Prime Residencies' }), rules.building && field('unit', 'Unit / apartment number', { optional: true }),
         rules.apartment && field('apartmentType', 'Apartment type', { optional: true, options: APARTMENT_TYPES }),
         rules.commercial && field('commercialType', 'Type of space', { optional: true, options: COMMERCIAL_TYPES }))),
-      () => h(React.Fragment, null, grid(
+      () => h(React.Fragment, null,
+        rules.annex && sale && field('saleScope', 'What does the sale include?', { options: SALE_SCOPES, hint: d.saleScope === 'with-house' ? 'Below, count the rooms and floor area of the house and the annex together.' : d.saleScope === 'annex-only' ? 'Below, count the rooms and floor area of the annex only.' : undefined }),
+        grid(
         rules.rooms && field('bedrooms', 'Bedrooms', { type: 'number', min: 0, step: 1 }), rules.rooms && field('bathrooms', 'Bathrooms', { type: 'number', min: 0, step: 1 }),
         rules.roomOnly && field('bathroomType', 'Bathroom', { options: [['attached', 'Attached bathroom'], ['shared', 'Shared bathroom']] }),
         rules.floorArea && field('floorArea', 'Floor area', { type: 'number', min: 1, step: 'any', hint: floorAreaWarning(d) ? '⚠ ' + floorAreaWarning(d) : undefined }), rules.floorArea && field('floorUnit', 'Unit', { options: [['sqft', 'Square feet'], ['sqm', 'Square metres']] }),
         rules.land && field('landArea', 'Land area', { type: 'number', min: 0.01, step: 'any' }), rules.land && field('landUnit', 'Unit', { options: [['perches', 'Perches'], ['acres', 'Acres'], ['sqft', 'Square feet'], ['sqm', 'Square metres']] }),
         rules.landOnly && field('landType', 'Land type', { options: LAND_TYPES }), rules.floors && field('floors', 'Number of floors', { type: 'number', min: 1, step: 1 }),
         !rules.landOnly && field('furnishing', 'Furnishing', { options: [['unfurnished', 'Unfurnished'], ['semi-furnished', 'Partly furnished'], ['fully-furnished', 'Fully furnished']] }),
-        !rules.landOnly && field('condition', 'Condition', { options: ['New', 'Good condition', 'Needs renovation', 'Under construction'] }),
+        !rules.landOnly && field('condition', 'Condition', { options: ['New', 'Good condition', 'Needs renovation', ...(sale ? ['Under construction'] : [])] }),
         !rules.landOnly && !rules.roomOnly && field('parking', 'Parking spaces', { type: 'number', min: 0, step: 1 }),
-        !rules.landOnly && !rules.roomOnly && field('parkingType', 'Parking type', { optional: true, options: [['covered', 'Covered'], ['open', 'Open'], ['street', 'On the street'], ['none', 'No parking']] }),
+        !rules.landOnly && !rules.roomOnly && Number(d.parking) > 0 && field('parkingType', 'Parking type', { optional: true, options: [['covered', 'Covered'], ['open', 'Open'], ['street', 'On the street']] }),
         rules.annex && field('annexPosition', 'Where is the annex?', { options: ANNEX_POSITIONS }),
         rules.annex && field('separateEntrance', 'Entrance', { options: [['yes', 'Own separate entrance'], ['no', 'Shared entrance with the main house']] }),
         rules.annex && field('kitchenType', 'Kitchen', { options: KITCHEN_TYPES }),
         rules.annex && !sale && field('ownerOnPremises', 'Does the owner live on the same property?', { optional: true, options: [['yes', 'Yes, in the main house'], ['no', 'No']] }),
-        rules.annex && sale && field('saleScope', 'What does the sale include?', { options: SALE_SCOPES }),
         rules.annex && sale && field('landArea', d.saleScope === 'annex-only' ? 'Land share with the annex' : 'Total land area', { type: 'number', min: 0.01, step: 'any' }),
         rules.annex && sale && field('landUnit', 'Unit', { options: [['perches', 'Perches'], ['acres', 'Acres'], ['sqft', 'Square feet'], ['sqm', 'Square metres']] }),
+        rules.homeFacts && sale && field('tenure', 'Ownership', { optional: true, options: TENURES, hint: 'Buyers see this as your own statement, not as something DwellHunt has checked.' }),
+        rules.homeFacts && sale && field('roadWidth', 'Road width in feet', { type: 'number', min: 3, step: 'any', optional: true }),
+        rules.homeFacts && sale && field('yearBuilt', 'Year built', { type: 'number', min: 1700, step: 1, optional: true }),
         rules.apartment && field('floorNumber', 'Floor number', { type: 'number', min: -10, step: 1, hint: '0 = ground floor.' }),
         rules.apartment && h(PriceInput, { id: 'dh-owner-maintenance', name: 'maintenance', required: false, value: String(d.maintenance ?? ''),
           onChange: value => change('maintenance', value), currency: d.currency, label: 'Maintenance charge per month', error: errors.maintenance, className: control })),
@@ -344,7 +352,7 @@ export function createOwnerListing(React) {
           checks('sharedFacilities', 'Building facilities (optional)', SHARED)),
         rules.outdoor && h(React.Fragment, null, check('garden', 'Garden'), check('pool', 'Private pool')),
         !rules.apartment && !rules.landOnly && field('view', 'View', { optional: true, options: VIEWS, hint: 'The main view from the property.' }),
-        !rules.landOnly && checks('features', 'Features (optional)', FEATURES)),
+        !rules.landOnly && checks('features', 'Features (optional)', featuresFor(d.selection.propertyCategory))),
       () => h(React.Fragment, null, terms(),
         unusualFigures(d).length > 0 && h('div', { className: 'dh-owner-note space-y-2' }, h('strong', null, 'Please double-check:'),
           h('ul', { className: 'list-disc pl-5' }, unusualFigures(d).map(w => h('li', { key: w }, w))),
@@ -382,7 +390,7 @@ export function createOwnerListing(React) {
           h('h3', { id: 'dh-owner-nearby-title', className: 'block text-xs font-bold text-stone-700' }, 'What is nearby (optional)'),
           h(NearbyPicker, { area: publicArea(draftListing(preview)), places: d.nearby, onPlaces: value => change('nearby', value), home: rules.landOnly ? 'land' : 'home' }))),
       () => h(React.Fragment, null,
-        !agent && note('Enquiries and viewing requests come to DwellHunt first. We check them, then pass genuine ones to you. Your phone number and email are never shown.'),
+        !agent && note(directRental(d) ? 'Renters see your phone number and contact you directly. Your name, email and unit number are never shown.' : 'Enquiries and viewing requests come to DwellHunt first. We check them, then pass genuine ones to you. Your phone number and email are never shown.'),
         locationChoice(),
         rules.building && check('publicBuildingName', `Show the apartment project name “${d.building || 'project'}” on the listing`, 'Your unit number is never shown.'),
         // Every private owner's listing is viewed by video first; there is no choice to make here.
@@ -390,8 +398,8 @@ export function createOwnerListing(React) {
           note('Buyers send an enquiry from the listing. It comes straight to you by email, on Telegram if connected, and in “Your leads” on your dashboard. You arrange the viewing.'
             + (agentVideo === true ? ' Your profile says you offer video viewings, so buyers may ask for a video call.'
               : agentVideo === false ? ' To offer video calls, turn on “Offer video viewings” in your profile.' : ''))),
-        !agent && d.selection.listingRole !== 'agent' && h('div', { className: 'dh-owner-field' }, h('strong', null, 'How buyers view your home'),
-          note('Every viewing starts with a 30-minute video call at times you choose each week on Telegram. DwellHunt checks each request and sends it to you to accept or decline. If you accept, DwellHunt sends you both the call link, so your phone number stays private, and you walk them through the home on your phone. After the call, buyers who want to see more can ask for a 1-hour in-person visit at your times, and you approve each one.')),
+        !agent && d.selection.listingRole !== 'agent' && h('div', { className: 'dh-owner-field' }, h('strong', null, (directRental(d) ? 'How renters view your home' : 'How buyers view your home')),
+          note(directRental(d) ? 'Renters call or WhatsApp you, and you agree the time with them. You can show them the home on a video call first. DwellHunt does not take part in the dates, the rent or the payments.' : 'Every viewing starts with a 30-minute video call at times you choose each week on Telegram. DwellHunt checks each request and sends it to you to accept or decline. If you accept, DwellHunt sends you both the call link, so your phone number stays private, and you walk them through the home on your phone. After the call, buyers who want to see more can ask for a 1-hour in-person visit at your times, and you approve each one.')),
         d.title && titleProblem(d) && h('div', { role: 'alert', className: 'dh-owner-error-summary' }, h('p', null, titleProblem(d)), button('Choose a new title', () => go(4))),
         h('h3', { className: 'font-bold text-stone-900' }, 'How your listing will look'), publicCard()),
       () => send.phase === 'done' ? null : h(React.Fragment, null,
@@ -411,7 +419,8 @@ export function createOwnerListing(React) {
         h('fieldset', { className: 'dh-listing-group space-y-4' }, h('legend', { className: 'font-bold text-stone-900 mb-2' }, 'Please confirm'),
           check('authorized', 'I own this property, or I have the owner’s permission to list it.'), check('accurate', 'The details are accurate to the best of my knowledge.'),
           check('photoPermission', 'The photos and any video are of this property and I have the right to use them.'),
-          check('consent', 'DwellHunt may use my details to verify this listing and contact me about enquiries, as described in the privacy policy.')),
+          check('consent', 'DwellHunt may use my details to verify this listing and contact me about enquiries, as described in the privacy policy.'),
+          !agent && directRental(d) && check('showNumber', 'Show my phone number on this listing, so renters can call or WhatsApp me directly.')),
         h('div', { ref: captcha, className: 'dh-captcha', 'aria-label': 'Security check' }),
         send.message && h('p', { role: send.phase === 'error' ? 'alert' : 'status', className: send.phase === 'error' ? 'dh-owner-error-summary dh-confirm is-error' : send.phase === 'cancelled' ? 'dh-owner-note' : 'dh-owner-note dh-confirm is-busy' }, send.message),
         send.phase === 'uploading' && send.cancel && button('Cancel video upload', () => stopVideo.current?.abort()),
@@ -497,7 +506,7 @@ export function createOwnerListing(React) {
 
     return h('div', { className: 'dh-owner py-12 bg-stone-50 min-h-screen' }, h('div', { className: 'max-w-4xl mx-auto px-4 sm:px-6 lg:px-8' },
       h('div', { className: 'text-center max-w-xl mx-auto mb-8' },
-        h('span', { className: 'inline-flex px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold mb-2' }, agent ? 'AGENT LISTING · ' + String((agent.agent && agent.agent.agency) || '').toUpperCase() : 'FREE OWNER LISTING'),
+        h('span', { className: 'inline-flex px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold mb-2' }, agent ? 'AGENT LISTING · ' + String((agent.agent && agent.agent.agency) || '').toUpperCase() : 'OWNER LISTING'),
         h('h1', { className: 'text-3xl sm:text-4xl font-black text-stone-900 tracking-tight' }, agent ? 'New listing' : 'List your property'),
         h('p', { className: 'text-stone-500 text-xs sm:text-sm mt-1' }, `${sale ? 'For sale' : 'For rent'} · ${CATEGORY_LABELS[selection.propertyCategory]}`)),
       resume && h('div', { className: 'dh-owner-note mb-6' }, h('p', null, `You have a listing saved on this browser from ${new Date(resume.savedAt).toLocaleString()}.`), button('Continue that listing', restore)),

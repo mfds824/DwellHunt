@@ -11,8 +11,8 @@ export const CATEGORY_LABELS = { house: 'House', annex: 'Annex', room: 'Room / b
 export const CATEGORY_RULES = {
   apartment: { rooms: true, floorArea: true, building: true, apartment: true },
   house: { rooms: true, floorArea: true, land: true, floors: true, outdoor: true },
-  villa: { rooms: true, floorArea: true, land: true, floors: true, outdoor: true },
-  annex: { rooms: true, floorArea: true, annex: true },
+  villa: { rooms: true, floorArea: true, land: true, floors: true, outdoor: true, homeFacts: true },
+  annex: { rooms: true, floorArea: true, annex: true, homeFacts: true },
   room: { roomOnly: true, rentOnly: true },
   commercial: { floorArea: true, commercial: true },
   land: { landOnly: true, land: true },
@@ -26,6 +26,8 @@ export const VIEWS = [['sea', 'Sea view'], ['lake', 'Lake view'], ['city', 'City
   ['pool', 'Pool view'], ['mountain', 'Mountain view'], ['paddy', 'Paddy field view']];
 export const KITCHEN_TYPES = [['own', 'Own kitchen'], ['pantry', 'Pantry / kitchenette'], ['shared', 'Shared with the main house'], ['none', 'No kitchen']];
 export const SALE_SCOPES = [['with-house', 'Sold together with the main house'], ['annex-only', 'Annex only, with its own deed or land share']];
+/** What the seller says about ownership; DwellHunt does not check the papers. */
+export const TENURES = [['freehold', 'Freehold'], ['leasehold', 'Leasehold']];
 export const TENANT_TYPES = [['family', 'Families'], ['professionals', 'Working professionals'], ['students', 'Students'], ['foreigners', 'Foreigners / expats']];
 export const rulesFor = category => CATEGORY_RULES[category] || {};
 
@@ -41,12 +43,12 @@ export function createOwnerDraft(selection) {
     parking: '', parkingType: '', floorNumber: '', balcony: false, view: '', sharedFacilities: [], nearby: [], maintenance: '', maintenancePeriod: 'month',
     landArea: '', landUnit: 'perches', floors: '', garden: false, pool: false, features: [],
     currency: 'LKR', price: '', negotiable: false, saleAvailability: '',
-    rentalType: 'long-term', billingPeriod: 'month', minimumDuration: '', advanceMonths: '', securityDeposit: '',
+    rentalType: 'long-term', billingPeriod: 'month', minimumDuration: '', advanceMonths: '', firstRent: '', securityDeposit: '',
     tenantTypes: [], petsAllowed: '', separateMeters: '', maintenanceIncluded: false, noticePeriod: '',
-    checkInTime: '', availableFrom: '', availabilityNote: '', utilities: [], charges: '', unusualConfirmed: false,
+    checkInTime: '', checkOutTime: '', maxGuests: '', tenure: '', roadWidth: '', yearBuilt: '', availableFrom: '', availabilityNote: '', utilities: [], unusualConfirmed: false,
     photos: [], floorPlan: null, tourVideo: null, description: '',
     publicName: '', locationPrecision: 'area', videoViewing: false,
-    authorized: false, accurate: false, photoPermission: false, consent: false,
+    authorized: false, accurate: false, photoPermission: false, consent: false, showNumber: false,
   };
 }
 /** Places nearby are saved only when buyers can see the area. */
@@ -69,6 +71,8 @@ export function safeUploadUrl(value) {
   try { const u = new URL(value); return u.protocol === 'https:' && u.hostname === 'res.cloudinary.com'; } catch { return false; }
 }
 const sale = d => d.selection.listingPurpose === 'buy';
+/** A private owner's rental: renters call or WhatsApp the owner directly. DwellHunt stays in the middle only for sales. */
+export const directRental = d => !sale(d) && d.selection.listingRole !== 'agent';
 const shortStay = d => !sale(d) && d.rentalType === 'short-stay';
 
 /** Figures that are possible but unusual. The owner must confirm them; they never block on their own. */
@@ -142,6 +146,11 @@ export function validateOwnerStep(d, step) {
       choose('annexPosition', 'Choose where the annex is.'); choose('separateEntrance', 'Choose the type of entrance.'); choose('kitchenType', 'Choose the kitchen type.');
       if (sale(d)) { choose('saleScope', 'Choose what the sale includes.'); positive('landArea', 'Land area'); required('landUnit', 'Land area unit'); }
     }
+    if (rules.homeFacts && sale(d)) {
+      if (has(d.roadWidth) && !(number(d.roadWidth, 3) && Number(d.roadWidth) <= 200)) errors.roadWidth = 'Enter the road width in feet, from 3 to 200.';
+      const latest = new Date().getFullYear() + 5;
+      if (has(d.yearBuilt) && !(integer(d.yearBuilt, 1700) && Number(d.yearBuilt) <= latest)) errors.yearBuilt = `Enter the year as four numbers, from 1700 to ${latest}.`;
+    }
     if (rules.apartment) {
       whole('floorNumber', 'Floor number', -10, 150);
       if (has(d.maintenance) && !number(d.maintenance)) errors.maintenance = 'Enter the maintenance charge as zero or more.';
@@ -155,10 +164,13 @@ export function validateOwnerStep(d, step) {
     else if (shortStay(d)) {
       whole('minimumDuration', 'Minimum nights', 1, 365);
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(d.checkInTime))) errors.checkInTime = 'Choose a check-in time.';
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(d.checkOutTime))) errors.checkOutTime = 'Choose a check-out time.';
+      whole('maxGuests', 'Most guests allowed', 1, 60);
     } else {
       required('billingPeriod', 'Rent is paid');
       whole('minimumDuration', 'Minimum lease in months', 1, 120);
       whole('advanceMonths', 'Advance (months)', 0, 24);
+      if (Number(d.advanceMonths) > 0 && !['extra', 'included'].includes(d.firstRent)) errors.firstRent = 'Choose how the first rent is paid.';
       if (has(d.securityDeposit) && !number(d.securityDeposit)) errors.securityDeposit = 'Enter the security deposit as zero or more.';
       if (has(d.noticePeriod) && !integer(d.noticePeriod, 0)) errors.noticePeriod = 'Enter the notice period in whole months.';
       const parsed = Date.parse(d.availableFrom);
@@ -189,6 +201,7 @@ export function validateOwnerDraft(d, confirmations = false) {
   if (confirmations) {
     const errors = {};
     for (const key of ['authorized', 'accurate', 'photoPermission', 'consent']) if (!d[key]) errors[key] = 'Please confirm this to send your listing.';
+    if (directRental(d) && !d.showNumber) errors.showNumber = 'Renters need your number to contact you. Please confirm this to send your listing.';
     if (Object.keys(errors).length) sections.push({ step: 6, errors });
   }
   return sections;
@@ -232,13 +245,13 @@ export function publicOwnerListing(d) {
     title: publicText(d.title, d), purpose: d.selection.listingPurpose, category: d.selection.propertyCategory,
     location, price: num(d.price), currency: d.currency,
     ...(sale(d) ? { negotiable: d.negotiable, availability: d.saleAvailability } : shortStay(d) ? {
-      rentalType: 'short-stay', billingPeriod: 'night', minimumNights: num(d.minimumDuration), checkInTime: d.checkInTime,
+      rentalType: 'short-stay', billingPeriod: 'night', minimumNights: num(d.minimumDuration), maxGuests: num(d.maxGuests), checkInTime: d.checkInTime, checkOutTime: d.checkOutTime, petsAllowed: d.petsAllowed,
       availabilityNote: publicText(d.availabilityNote, d), includedUtilities: [...d.utilities],
     } : {
-      rentalType: 'long-term', billingPeriod: d.billingPeriod, minimumLeaseMonths: num(d.minimumDuration), advanceMonths: num(d.advanceMonths),
+      rentalType: 'long-term', billingPeriod: d.billingPeriod, minimumLeaseMonths: num(d.minimumDuration), advanceMonths: num(d.advanceMonths), ...(Number(d.advanceMonths) > 0 ? { firstRent: d.firstRent } : {}),
       securityDeposit: num(d.securityDeposit), noticePeriodMonths: num(d.noticePeriod), availableFrom: d.availableFrom,
       tenantTypes: [...d.tenantTypes], petsAllowed: d.petsAllowed, separateMeters: d.separateMeters,
-      includedUtilities: [...d.utilities], additionalCharges: publicText(d.charges, d),
+      includedUtilities: [...d.utilities],
     }),
     ...(rules.rooms ? { bedrooms: num(d.bedrooms), bathrooms: num(d.bathrooms) } : {}),
     ...(rules.roomOnly ? { bathroomType: d.bathroomType } : {}),
@@ -246,10 +259,11 @@ export function publicOwnerListing(d) {
     ...(rules.land ? { landArea: num(d.landArea), landUnit: d.landUnit } : {}),
     ...(rules.floors ? { floors: num(d.floors) } : {}),
     ...(rules.landOnly ? { landType: d.landType } : { furnishing: d.furnishing, condition: d.condition }),
-    ...(!rules.landOnly && !rules.roomOnly ? { parking: num(d.parking), parkingType: d.parkingType } : {}),
+    ...(!rules.landOnly && !rules.roomOnly ? { parking: num(d.parking), parkingType: Number(d.parking) > 0 ? d.parkingType : '' } : {}),
     ...(rules.apartment ? { apartmentType: d.apartmentType, floorNumber: num(d.floorNumber), balcony: d.balcony,
       sharedFacilities: [...d.sharedFacilities], maintenance: num(d.maintenance), maintenancePeriod: d.maintenancePeriod,
       ...(rent ? { maintenanceIncluded: d.maintenanceIncluded } : {}) } : {}),
+    ...(rules.homeFacts && !rent ? { tenure: d.tenure, roadWidth: num(d.roadWidth), yearBuilt: num(d.yearBuilt) } : {}),
     ...(rules.outdoor ? { garden: d.garden, pool: d.pool } : {}),
     ...(!rules.landOnly && VIEWS.some(([id]) => id === d.view) ? { view: d.view } : {}),
     ...(rules.annex ? { annexPosition: d.annexPosition, separateEntrance: d.separateEntrance, kitchenType: d.kitchenType,
@@ -261,8 +275,8 @@ export function publicOwnerListing(d) {
     floorPlan: d.floorPlan?.status === 'ready' && safeUploadUrl(d.floorPlan.url) ? d.floorPlan.url : null,
     ...(d.tourVideo?.status === 'ready' && safeVideoUrl(d.tourVideo.url) ? { tourVideo: d.tourVideo.url } : {}),
     description: publicText(d.description, d),
-    // Every private owner's listing is viewed by video first (the owner hosts the call); agents arrange their own viewings.
-    ...(d.selection.listingRole !== 'agent' ? { videoViewing: true } : {}),
+    // A private owner's sale is viewed by video first (the owner hosts the call); agents and owners who rent out arrange their own viewings.
+    ...(d.selection.listingRole !== 'agent' && !directRental(d) ? { videoViewing: true } : {}),
     // Owner listings always show "Private owner"; the owner's name is never shown.
     contact: { via: 'DwellHunt', displayName: 'Private owner' },
   };
@@ -274,7 +288,7 @@ export function ownerSubmission(d) {
     owner: { name: d.ownerName.trim(), email: d.email.trim().toLowerCase(), phone: combineOwnerPhone(d.countryCode, d.phoneNumber), preferredContact: d.preferredContact },
     privateLocation: { district: d.district, city: d.city, street: d.street, building: d.building, unit: d.unit },
     publicListing: publicOwnerListing(d),
-    confirmations: { authorized: d.authorized, accurate: d.accurate, photoPermission: d.photoPermission },
+    confirmations: { authorized: d.authorized, accurate: d.accurate, photoPermission: d.photoPermission, ...(directRental(d) ? { showNumber: d.showNumber === true } : {}) },
     consent: d.consent === true, draftId: d.id,
   };
 }

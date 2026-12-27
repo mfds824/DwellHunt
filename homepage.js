@@ -1,11 +1,11 @@
 import { budgetPresets, budgetError, selectedBudgetPreset, budgetSummary, locationSuggestions, locationQuery, budgetKind } from "./homepage-search.js?v=20261126-q1";
-import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261228-ag10";
-import { createAgencyPage } from "./agency-page.js?v=20261228-ag10";
-import { createAgentProfiles } from "./agent-profiles.js?v=20261228-ag10";
-import { createProjectCard } from "./project-view.js?v=20261228-ag10";
-import { AgentChip } from "./agent-chip.js?v=20261228-ag10";
+import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261228-ag12";
+import { createAgencyPage } from "./agency-page.js?v=20261228-ag12";
+import { createAgentProfiles } from "./agent-profiles.js?v=20261228-ag12";
+import { createProjectCard } from "./project-view.js?v=20261228-ag12";
+import { AgentChip } from "./agent-chip.js?v=20261228-ag12";
 import { riseWhenSeen, sized } from "./deed-art.js?v=20261223-nl1";
-import { isSampleHomePhoto, samplePhoto } from "./sample-homes.js?v=20261228-ag10";
+import { isSampleHomePhoto, samplePhoto } from "./sample-homes.js?v=20261228-ag12";
 const homePhoto = (url, width) => isSampleHomePhoto(url) ? samplePhoto(url, width) : sized(url, width);
 // Homepage presentation only. Marketplace state, routes and integrations remain in app.js.
 /** Whether an agent sign-in is saved in this browser (agent-portal.js owns the value). */
@@ -205,15 +205,15 @@ export function createHomepage(
     { id: "developers", name: "Developers", soon: true, lead: "A page for your whole apartment project.",
       steps: [["Tell us about the project", "Floors, home types and prices."], ["We make the page", "With your plans and pictures."], ["Buyers choose a floor", "They see the plan and look around in 3D."], ["You get the enquiry", "It goes straight to your sales team."]],
       gets: [["tower", "Every floor and home type on one page"], ["plan", "Floor plans in 3D"], ["star", "The home each buyer asked about"], ["photo", "Your logo, pictures and video"]] },
-    { id: "owners", name: "Owners", lead: "List your own home and keep your number private.",
-      steps: [["Fill in 7 short steps", "Add your photos and price."], ["We call you", "DwellHunt checks you are the owner."], ["Your home goes live", "Buyers can ask about it."], ["Meet on video first", "Then invite the buyers you like."]],
-      gets: [["lock", "Your phone number stays private"], ["star", "Enquiries checked by DwellHunt"], ["calendar", "You choose the times that suit you"], ["free", "Free for owners"]] },
+    { id: "owners", name: "Owners", lead: "Sell your own home, or rent it out.",
+      steps: [["Fill in 7 short steps", "Add your photos and price."], ["We call you", "DwellHunt checks you are the owner."], ["Your home goes live", "Buyers can ask about it."], ["Meet the right person", "Buyers meet you on video first. Renters contact you directly."]],
+      gets: [["lock", "Selling: your number stays private, and DwellHunt checks enquiries"], ["star", "Renting out: renters call or WhatsApp you directly"], ["calendar", "You choose the times that suit you"]] },
   ];
   const CLIENT_ICONS = {
     star: ["M12 4l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"], bell: ["M6 16V11a6 6 0 0 1 12 0v5l2 2H4z", "M10 21h4"], video: CALL_ICONS.camera, calendar: CALL_ICONS.calendar,
     globe: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "M3 12h18", "M12 3c3 3 3 15 0 18", "M12 3c-3 3-3 15 0 18"], page: ["M5 4h14v16H5z", "M9 9h6", "M9 13h6"], home: ["M4 11l8-7 8 7", "M6 10v10h12V10"],
     people: ["M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z", "M3 20c0-4 2.500-6 6-6s6 2 6 6", "M16 5a3 3 0 0 1 0 6", "M17 14c2.500.5 4 2.500 4 6"], phone: ["M6 3h4l1.500 5-2.500 1.500a12 12 0 0 0 5.500 5.500L16 12.500l5 1.500v4c0 1.500-1 3-3 3C10 21 3 14 3 6c0-2 1.500-3 3-3z"],
-    photo: ["M4 5h16v14H4z", "M4 16l5-5 4 4 3-2 4 4"], tower: ["M7 21V4h10v17", "M4 21h16", "M10.500 8h3", "M10.500 12h3", "M10.500 16h3"], plan: ["M4 4h16v16H4z", "M4 12h7", "M11 4v5", "M11 15v5", "M15 12h5"], lock: ["M6 11h12v9H6z", "M8.500 11V8a3.500 3.500 0 0 1 7 0v3"], free: CALL_ICONS.done,
+    photo: ["M4 5h16v14H4z", "M4 16l5-5 4 4 3-2 4 4"], tower: ["M7 21V4h10v17", "M4 21h16", "M10.500 8h3", "M10.500 12h3", "M10.500 16h3"], plan: ["M4 4h16v16H4z", "M4 12h7", "M11 4v5", "M11 15v5", "M15 12h5"], lock: ["M6 11h12v9H6z", "M8.500 11V8a3.500 3.500 0 0 1 7 0v3"],
   };
   function ClientWays({ store }) {
     const [at, setAt] = React.useState(0), tabs = React.useRef(null), c = CLIENTS[at];
@@ -231,7 +231,7 @@ export function createHomepage(
     return h("section", { className: "dh-pros", id: "dh-pros", "aria-labelledby": "dh-pros-title" },
       h("div", { className: "dh-pros-head", "data-rise": "" },
         h("h2", { id: "dh-pros-title" }, "What DwellHunt does for you"),
-        h("p", null, "Free for owners, agents and agencies now, with no commission on your deals.")),
+        h("p", null, "Free for agents and agencies now, with no commission on your deals.")),
       h("div", { className: "dh-pros-tabs", role: "tablist", "aria-label": "Who are you?", ref: tabs, onKeyDown: keys }, CLIENTS.map((x, i) =>
         h("button", { key: x.id, type: "button", role: "tab", id: "dh-pros-" + x.id, "aria-selected": i === at, "aria-controls": "dh-pros-panel", tabIndex: i === at ? 0 : -1, onClick: () => setAt(i) }, x.name))),
       h("div", { className: "dh-pros-panel", role: "tabpanel", id: "dh-pros-panel", "aria-labelledby": "dh-pros-" + c.id, key: c.id },
