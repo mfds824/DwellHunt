@@ -10,11 +10,11 @@ export function sampleAgency() {
     location: { city, district: 'Colombo' }, photos: [{ url: pic(photo) }], agentId: 'sample-' + agent, publishedAt: hours(-30 * n) });
   const listings = [
     home(1, 1, 'Garden View Apartment', 'Colombo 07', 'apartment', 'buy', 95000000, 3, 2, 1650, '1757924461488-ef9ad0670978'),
-    home(2, 3, 'House with a Pool', 'Battaramulla', 'house', 'buy', 180000000, 4, 3, 3200, '1707190205530-ca42118cb43f'),
+    home(2, 3, 'Villa with a Pool', 'Battaramulla', 'villa', 'buy', 180000000, 4, 3, 3200, '1707190205530-ca42118cb43f'),
     home(3, 2, 'Quiet City Apartment', 'Rajagiriya', 'apartment', 'rent', 220000, 2, 2, 1100, '1768144092684-c1a5dd6c7aad'),
     home(4, 1, 'Family Apartment', 'Colombo 05', 'apartment', 'rent', 350000, 3, 3, 1900, '1758448755952-42b404bc6f39'),
     home(5, 2, 'Bright Apartment near the Park', 'Colombo 05', 'apartment', 'rent', 280000, 2, 2, 1250, '1713832139688-79676097edde'),
-    home(6, 3, 'White House with a Terrace', 'Nugegoda', 'house', 'buy', 145000000, 4, 3, 2900, '1580587771525-78b9dba3b914')];
+    home(6, 3, 'White Villa with a Terrace', 'Nugegoda', 'villa', 'buy', 145000000, 4, 3, 2900, '1580587771525-78b9dba3b914')];
   const item = (id, agent, topic, n, ago, photo, caption) => { const l = listings[n - 1]; return { id, agentId: 'sample-' + agent, topic, photo: pic(photo), caption, at: hours(-ago), expiresAt: hours(24 - ago),
     listing: { reference: l.reference, title: l.title, purpose: l.purpose, price: l.price, currency: 'LKR', pricePeriod: l.purpose === 'rent' ? 'month' : '', place: l.location.city, live: true } }; };
   const agent = (n, title, areas, languages, videoViewings, bio, stories) => ({ id: 'sample-' + n, name: title, agency: name, verified: true, areas, languages, videoViewings, logo: '', bio, whatsapp: '94000000000', stories });

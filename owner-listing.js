@@ -1,17 +1,17 @@
-import { OWNER_STEPS, CATEGORY_LABELS, APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_TYPES, TENANT_TYPES, ANNEX_POSITIONS, KITCHEN_TYPES, TENURES, VIEWS, SALE_SCOPES, rulesFor, createOwnerDraft, validateOwnerStep,
+import { OWNER_STEPS, CATEGORY_LABELS, OFFERED_TYPES, APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_TYPES, TENANT_TYPES, ANNEX_POSITIONS, KITCHEN_TYPES, TENURES, VIEWS, SALE_SCOPES, rulesFor, createOwnerDraft, validateOwnerStep,
   validateOwnerDraft, publicOwnerListing, ownerSubmission, unusualFigures, floorAreaWarning, saveOwnerDraft, loadOwnerDraft, OWNER_DRAFT_KEY, combineOwnerPhone,
-  validatePhotoCount, safeUploadUrl, titleProblem, directRental } from './owner-listing-model.js?v=20261228-ag12';
+  validatePhotoCount, safeUploadUrl, titleProblem, directRental } from './owner-listing-model.js?v=20261228-bm1';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
 import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261227-nb1';
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { spellingFixes, applySpellingFixes } from './spelling.js?v=20261218-s1';
-import { loadAgent } from './agent-profiles.js?v=20261228-ag12';
-import { createPlaceBox } from './place-box.js?v=20261228-ag12';
+import { loadAgent } from './agent-profiles.js?v=20261228-bm1';
+import { createPlaceBox } from './place-box.js?v=20261228-bm1';
 import { createPhoneField } from './phone-field.js?v=20261218-p1';
 import { createPriceInput } from './price-input.js?v=20261126-pw2';
-import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261228-ag12';
-import { descriptionBlocks, listingKeyFacts } from './description-draft.js?v=20261228-ag12';
-import { createDescriptionWriter, draftListing } from './description-editor.js?v=20261228-ag12';
+import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261228-bm1';
+import { descriptionBlocks, listingKeyFacts } from './description-draft.js?v=20261228-bm1';
+import { createDescriptionWriter, draftListing } from './description-editor.js?v=20261228-bm1';
 import { createNearbyPicker, nearbyBoxes, publicArea } from './nearby.js?v=20261227-nb1';
 
 const primary = 'px-6 py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-xs disabled:opacity-40';
@@ -70,9 +70,7 @@ export function createOwnerStart(React) {
         h('fieldset', { className: 'space-y-3' }, h('legend', { className: 'text-xs font-bold text-stone-700 uppercase tracking-wider mb-2' }, 'I want to'),
           h('div', { className: 'grid grid-cols-2 gap-3' }, choice('owner-purpose', 'rent', purpose, setPurpose, 'Rent it out'), choice('owner-purpose', 'buy', purpose, setPurpose, 'Sell it'))),
         h('fieldset', { className: 'space-y-3' }, h('legend', { className: 'text-xs font-bold text-stone-700 uppercase tracking-wider mb-2' }, 'Property type'),
-          h('div', { className: 'grid grid-cols-3 gap-3' }, Object.entries(CATEGORY_LABELS)
-            // House, Room / boarding, Commercial space and Land are no longer offered to owners; their labels stay for saved drafts.
-            .filter(([value]) => !['house', 'room', 'commercial', 'land'].includes(value)).map(([value, text]) =>
+          h('div', { className: 'grid grid-cols-2 gap-3' }, OFFERED_TYPES.map(([value, text]) =>
             choice('owner-category', value, category, setCategory, text)))),
         h('div', { className: 'flex flex-wrap items-center justify-between gap-4' },
           h('span', { className: 'dh-owner-hint', role: 'status' }, purpose && category ? `${purpose === 'buy' ? 'Selling' : 'Renting out'} · ${CATEGORY_LABELS[category]}` : 'Choose both options to continue'),

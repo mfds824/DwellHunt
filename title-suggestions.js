@@ -1,4 +1,4 @@
-import { APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_TYPES, VIEWS, rulesFor, publicText, hasContactDetails } from './owner-listing-model.js?v=20261228-ag12';
+import { APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_TYPES, VIEWS, rulesFor, publicText, hasContactDetails } from './owner-listing-model.js?v=20261228-bm1';
 
 // Factual title suggestions built on the owner's device from entered facts only. No AI service is used.
 const text = value => String(value ?? '').trim().replace(/\s+/g, ' ');
@@ -17,7 +17,7 @@ function propertyType(d) {
   if (category === 'commercial') return ({ office: 'Office Space', shop: 'Shop', warehouse: 'Warehouse' })[d.commercialType] || 'Commercial Space';
   if (category === 'land') return `${(LAND_TYPES.find(([id]) => id === d.landType)?.[1] || '').split(' /')[0]} Land`.trim();
   if (category === 'annex' && d.selection.listingPurpose === 'buy' && d.saleScope === 'with-house') return 'House with Annex';
-  return ({ house: 'House', villa: 'Villa', annex: 'Annex', room: 'Room' })[category] || 'Property';
+  return ({ house: 'House', villa: 'Villa', mansion: 'Mansion', annex: 'Annex', room: 'Room' })[category] || 'Property';
 }
 export function suggestOwnerTitles(d) {
   const rules = rulesFor(d.selection.propertyCategory);

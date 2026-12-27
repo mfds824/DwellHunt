@@ -6,12 +6,15 @@ export const OWNER_DRAFT_KEY = 'dwellhunt_owner_draft_v2';
 export const MAX_PROPERTY_PHOTOS = 8;
 export const PHOTO_LIMIT_MESSAGE = 'You can add up to 8 photos.';
 export const OWNER_STEPS = ['Your details', 'Location', 'Property details', 'Price & terms', 'Photos & description', 'Visibility', 'Review & send'];
-export const CATEGORY_LABELS = { house: 'House', annex: 'Annex', room: 'Room / boarding', apartment: 'Apartment', villa: 'Villa', commercial: 'Commercial space', land: 'Land' };
+export const CATEGORY_LABELS = { house: 'House', annex: 'Annex', room: 'Room / boarding', apartment: 'Apartment', villa: 'Villa', mansion: 'Mansion', commercial: 'Commercial space', land: 'Land' };
+/** The property types DwellHunt lists. The other labels above stay for listings and drafts made before 28 December 2026. */
+export const OFFERED_TYPES = [['apartment', 'Apartment / condominium'], ['annex', 'Annex'], ['villa', 'Villa'], ['mansion', 'Mansion']];
 // Which questions each category needs.
 export const CATEGORY_RULES = {
   apartment: { rooms: true, floorArea: true, building: true, apartment: true },
   house: { rooms: true, floorArea: true, land: true, floors: true, outdoor: true },
   villa: { rooms: true, floorArea: true, land: true, floors: true, outdoor: true, homeFacts: true },
+  mansion: { rooms: true, floorArea: true, land: true, floors: true, outdoor: true, homeFacts: true },
   annex: { rooms: true, floorArea: true, annex: true, homeFacts: true },
   room: { roomOnly: true, rentOnly: true },
   commercial: { floorArea: true, commercial: true },

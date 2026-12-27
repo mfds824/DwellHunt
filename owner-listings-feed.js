@@ -1,19 +1,20 @@
 // Verified owner and agent listings on the homepage. Data comes from the Worker's read-only feed; contact always goes through DwellHunt.
 // Agent listings (listedBy "agent") get an enquiry form: the lead is saved and scored by DwellHunt and emailed to the agent.
 import { isChecked, VERIFIED_MEANING } from './verified-badge.js?v=20261126-sp3';
-import { backToAgency, takeQuestion } from './agency-link.js?v=20261228-ag12';
-import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261228-ag12';
+import { backToAgency, takeQuestion } from './agency-link.js?v=20261228-bm1';
+import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261228-bm1';
 import { buyerTimeZone, placeName, sameTime, localTime, zoneChoices, dayAndNight, firstGoodDay, nextGoodTime } from './time-zones.js?v=20261223-tz1';
 import { placeLine } from './place-line.js?v=20261218-n1';
-import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261228-ag12";
+import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261228-bm1";
 import { experiments, whenSeen } from './experiments.js?v=20261221-ex1';
 import { loadDeedArt, deedFrame, deedSeal, sized as cloudSized, riseWhenSeen } from './deed-art.js?v=20261223-nl1';
-import { SAMPLE_HOMES, isSampleHomePhoto, samplePhoto } from './sample-homes.js?v=20261228-ag12';
+import { SAMPLE_HOMES, isSampleHomePhoto, samplePhoto } from './sample-homes.js?v=20261228-bm1';
 import { filterHomeListings } from './homepage-search.js?v=20261213-li3';
+import { bestMatches, closestHomes } from './best-match.js?v=20261228-bm1';
 import { createPhoneField, phoneWithCode } from "./phone-field.js?v=20261218-p1";
 const DWELLHUNT_PHONE = '94770153678';
 const WHATSAPP = 'https://wa.me/' + DWELLHUNT_PHONE + '?text=';
-const CATEGORY = { house: 'House', annex: 'Annex', room: 'Room', apartment: 'Apartment', villa: 'Villa', commercial: 'Commercial space', land: 'Land' };
+const CATEGORY = { house: 'House', annex: 'Annex', room: 'Room', apartment: 'Apartment', villa: 'Villa', mansion: 'Mansion', commercial: 'Commercial space', land: 'Land' };
 const safeImage = url => typeof url === 'string' && (/^https:\/\/res\.cloudinary\.com\//.test(url) || isSampleHomePhoto(url)) ? url : '';
 const sized = (url, width) => isSampleHomePhoto(url) ? samplePhoto(url, width) : cloudSized(url, width);
 const number = value => Number(value).toLocaleString('en-US');
@@ -80,15 +81,29 @@ export function cardAction(l, agent) {
  * "I would like to view" tick does, with or without a date, and the buyer may say how soon they hope to find a place (any place, not this one). There the buyer may choose a
  * video call only when the agent offers video viewings (f.agentVideo). */
 export const ENQUIRY_TIMELINES = [['now', 'Within a month'], ['1-3', 'In 1 to 3 months'], ['later', 'I’m just starting to look']];
+/** A home let by the night: what the agent needs to answer "is it free?". */
+export const isStay = l => !!l && l.purpose !== 'buy' && l.rentalType === 'short-stay';
+export function stayProblem(l, f) {
+  if (!f.checkIn || !f.checkOut || !(Number(f.guests) >= 1)) return 'Please add your check-in date, check-out date and number of guests.';
+  if (f.checkOut <= f.checkIn) return 'The check-out date must be after the check-in date.';
+  if (Number(l.maxGuests) > 0 && Number(f.guests) > Number(l.maxGuests)) return `This home takes up to ${l.maxGuests} guests.`;
+  return '';
+}
+/** The stay as the first line of the message, so it reaches the agent in the email and the bot as it is. */
+export function stayLine(f) {
+  const day = iso => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+  const nights = Math.round((Date.parse(f.checkOut) - Date.parse(f.checkIn)) / 864e5), guests = Math.floor(Number(f.guests));
+  return `Check-in ${day(f.checkIn)}, check-out ${day(f.checkOut)} (${nights} night${nights === 1 ? '' : 's'}), ${guests} guest${guests === 1 ? '' : 's'}.`;
+}
 export function agentEnquiryPayload(l, f, at = new Date()) {
-  const agentListing = isAgentListing(l), view = agentListing && f.view === true;
+  const agentListing = isAgentListing(l), stay = agentListing && isStay(l), view = agentListing && !stay && f.view === true;
   // One of the agent's free times: its Sri Lanka day and time, such as 2026-12-21 and 14:00.
   const slot = agentListing && view && Number.isFinite(Date.parse(f.slot)) ? new Date(Date.parse(f.slot) + 5.5 * 36e5).toISOString() : '';
   const date = slot ? slot.slice(0, 10) : (!agentListing || view) && /^\d{4}-\d{2}-\d{2}$/.test(String(f.date || '')) ? f.date : '';
-  const timeline = agentListing && ENQUIRY_TIMELINES.some(([value]) => value === f.timeline) ? f.timeline : '';
+  const timeline = agentListing && !stay && ENQUIRY_TIMELINES.some(([value]) => value === f.timeline) ? f.timeline : '';
   const video = f.viewing === 'video' && (agentListing ? view && f.agentVideo === true : !!(l && l.videoViewing));
   return { customer_name: f.name.trim(), email: f.email.trim(), phone: phoneWithCode(f.phoneCode, f.phone), enquiry_type: video ? 'video_viewing' : date || view ? 'schedule_tour' : 'general', property: l.title,
-    property_id: l.reference, agency_id: '', location: (l.location && l.location.city) || '', budget: '', message: f.message.trim(),
+    property_id: l.reference, agency_id: '', location: (l.location && l.location.city) || '', budget: '', message: (stay ? stayLine(f) + '\n' : '') + f.message.trim(),
     preferred_date: date, ...(slot ? { preferred_time: slot.slice(11, 16) } : {}), ...(agentListing && f.zone ? { time_zone: f.zone } : {}), timeline, source: 'DwellHunt Website', submittedAt: at.toISOString(), lead_id: 'enq-' + at.getTime(), consent: true, consent_at: at.toISOString(),
     consent_version: 'enquiry-2026-12-listing', marketing_consent: f.marketing === true, ...(f.hiddenBox ? { hidden_box: true } : {}),
     // The split test version this buyer saw, and whether this is our own test browser (experiments.js).
@@ -248,6 +263,9 @@ export function searchResults(list, search) {
   return list.filter(l => found.has(l));
 }
 
+/** Whether one home fits one part of a search, by the same rules as the search itself. */
+export const fitsSearch = (l, part) => searchResults([l], part).length === 1;
+
 /** Hearted owner and agent listings, kept on this browser only (the older Explore pages keep their own list). */
 export const SAVED_LISTINGS_KEY = 'dwellhunt_saved_listings';
 export function loadSavedListings(storage) {
@@ -340,15 +358,15 @@ export function createOwnerFeed(React) {
       h('span', null, h('strong', null, personName), h('small', null, (person.agency || agency) && (person.agency || agency) !== personName ? `Agent at ${person.agency || agency}` : 'Independent agent'),
         h('button', { type: 'button', className: 'dh-ap-link', onClick: () => { location.hash = 'agent=' + l.agentId; } }, 'View profile')));
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-    const video = owner && l.videoViewing === true, times = useOwnerSlots(React, video || !owner ? l.reference : ''),
+    const stay = !owner && isStay(l), video = owner && l.videoViewing === true, times = useOwnerSlots(React, video || (!owner && !stay) ? l.reference : ''),
       // An agent who shares free times has said there how they show homes; otherwise their profile says whether they offer video calls.
       shared = !owner && times.slots.length + times.visitSlots.length > 0, agentVideo = !owner && (shared ? times.slots.length > 0 : !!person && person.videoViewings === true), agentVisit = !shared || times.visitSlots.length > 0;
-    const [f, setF] = React.useState({ name: '', email: '', phoneCountry: 'LK', phoneCode: '+94', phone: '', date: '', slot: '', view: false, timeline: '', zone: buyerTimeZone(), viewing: video ? 'video' : 'in-person', consent: false, marketing: false,
-      message: owner && l.purpose !== 'buy' ? `Hello, I'm interested in renting "${l.title}". Is it still available?` : `Hello, I'm interested in "${l.title}". Please send me more details.` });
+    const [f, setF] = React.useState({ name: '', email: '', phoneCountry: 'LK', phoneCode: '+94', phone: '', date: '', slot: '', view: false, timeline: '', zone: buyerTimeZone(), viewing: video ? 'video' : 'in-person', consent: false, marketing: false, checkIn: '', checkOut: '', guests: '',
+      message: stay ? `Hello, I would like to stay at "${l.title}". Is it free on these dates?` : l.purpose !== 'buy' ? `Hello, I'm interested in renting "${l.title}". Is it still available?` : `Hello, I'm interested in "${l.title}". Please send me more details.` });
     const [state, setState] = React.useState({ phase: 'idle', message: '' }), [day, setDay] = React.useState(-1), [zoneOpen, setZoneOpen] = React.useState(false);
     const honeypot = React.useRef(null);
     // Split test "view-question", on agents' listings only: B asks a clear question where A (and everyone when no test runs) has the tick box.
-    const [test] = React.useState(() => owner ? null : experiments.get('view-question')), viewQuestion = React.useRef(null);
+    const [test] = React.useState(() => owner || stay ? null : experiments.get('view-question')), viewQuestion = React.useRef(null);
     React.useEffect(() => test ? whenSeen(viewQuestion.current, () => experiments.seen(test)) : undefined, []);
     // A listing with video viewings shows the owner's free times first; "Ask a question instead" and "None of these times work?"
     // come back to this form. There is no direct in-person option: visits are booked only after a video call (feedback page).
@@ -366,6 +384,8 @@ export function createOwnerFeed(React) {
     const submit = async event => {
       event.preventDefault();
       if (!f.name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim()) || !f.consent) { setState({ phase: 'error', message: 'Please add your name and email, and tick the consent box.' }); return; }
+      const problem = stay ? stayProblem(l, f) : '';
+      if (problem) { setState({ phase: 'error', message: problem }); return; }
       const url = (window.DWELLHUNT_VIEWING || {}).leadUrl;
       if (!url) { setState({ phase: 'error', message: 'Enquiries are being set up. Please use WhatsApp for now.' }); return; }
       let sent = [];
@@ -399,6 +419,10 @@ export function createOwnerFeed(React) {
         h('label', null, 'Email', h('input', { type: 'email', value: f.email, onChange: set('email'), autoComplete: 'email', required: true }))),
       h(PhoneField, { id: 'dh-ol-phone', label: 'Phone / WhatsApp', optional: true, value: { country: f.phoneCountry, code: f.phoneCode, number: f.phone },
         onChange: v => setF(old => ({ ...old, phoneCountry: v.country, phoneCode: v.code, phone: v.number })) }),
+      stay && h('div', { className: 'dh-ol-enquiry-row' },
+        h('label', null, 'Check-in', h('input', { type: 'date', min: today, value: f.checkIn, onChange: set('checkIn'), required: true })),
+        h('label', null, 'Check-out', h('input', { type: 'date', min: f.checkIn || today, value: f.checkOut, onChange: set('checkOut'), required: true }))),
+      stay && h('label', null, Number(l.maxGuests) > 0 ? `Guests (up to ${l.maxGuests})` : 'Guests', h('input', { type: 'number', inputMode: 'numeric', min: 1, max: Number(l.maxGuests) > 0 ? l.maxGuests : undefined, value: f.guests, onChange: set('guests'), required: true })),
       // No date picker beside the owner's free times: it is only for a buyer none of them suits, or when there are none.
       owner && !asking && h('label', null, hasTimes ? 'Which day suits you? (optional)' : video ? 'Preferred video call date (optional)' : 'Preferred viewing date (optional)',
         h('input', { type: 'date', min: today, value: f.date, onChange: set('date') })),
@@ -406,7 +430,7 @@ export function createOwnerFeed(React) {
       !owner && test && test.variant === 'B' && h('fieldset', { ref: viewQuestion, className: 'dh-ol-enquiry-viewing dh-ol-enquiry-how' }, h('legend', null, 'Would you like to view this home?'),
         [[true, agentVideo ? 'Yes, in person or by video call' : 'Yes, I would like to view it'], [false, 'Not yet, I have a question']].map(([value, label]) => h('label', { key: label },
           h('input', { type: 'radio', name: 'dh-ol-view', checked: f.view === value && (value || !!f.viewAnswered), onChange: () => setF(old => ({ ...old, view: value, viewAnswered: true })) }), h('span', null, label)))),
-      !owner && !(test && test.variant === 'B') && h('label', { ref: viewQuestion, className: 'dh-ol-enquiry-consent dh-ol-enquiry-view' }, h('input', { type: 'checkbox', checked: f.view, onChange: set('view') }), h('span', null, agentVideo && agentVisit ? 'I would like to view this home, in person or by video call' : 'I would like to view this home',
+      !owner && !stay && !(test && test.variant === 'B') && h('label', { ref: viewQuestion, className: 'dh-ol-enquiry-consent dh-ol-enquiry-view' }, h('input', { type: 'checkbox', checked: f.view, onChange: set('view') }), h('span', null, agentVideo && agentVisit ? 'I would like to view this home, in person or by video call' : 'I would like to view this home',
         shared && !f.view && h('small', { className: 'dh-vb-next' }, `Next free time: ${when(nextGoodTime([...times.slots, ...times.visitSlots], zone))}`))),
       agentVideo && agentVisit && f.view && h('fieldset', { className: 'dh-ol-enquiry-viewing dh-ol-enquiry-how' }, h('legend', null, 'How would you like to view it?'),
         [['in-person', 'Visit in person'], ['video', 'Video call']].map(([value, label]) => h('label', { key: value },
@@ -424,10 +448,10 @@ export function createOwnerFeed(React) {
         slot && h('p', { className: 'dh-vb-picked', role: 'status' }, '✓ ', when(slot)),
         h('p', { className: 'dh-ol-enquiry-note' }, `Not booked yet: ${first} confirms the time with you.`),
         h('button', { type: 'button', className: 'dh-text-button', onClick: () => setMode('other') }, 'None of these times work?')),
-      !owner && h('div', { className: 'dh-ol-enquiry-row' },
+      !owner && !stay && h('div', { className: 'dh-ol-enquiry-row' },
         f.view && !choosing && h('label', null, byVideo ? 'Preferred call date (optional)' : 'Preferred date (optional)', h('input', { type: 'date', min: today, value: f.date, onChange: set('date') }),
           shared && h('button', { type: 'button', className: 'dh-text-button', onClick: () => setMode('pick') }, '← Back to the free times')),
-        h('label', null, `How soon are you hoping to find a ${['land', 'commercial'].includes(l.category) ? 'property' : 'home'}? (optional)`,
+        h('label', null, l.purpose === 'buy' ? 'How soon are you hoping to find a home? (optional)' : 'When would you like to move in? (optional)',
           h('select', { value: f.timeline, onChange: set('timeline') }, h('option', { value: '' }, 'Choose if you like'),
             ENQUIRY_TIMELINES.map(([value, label]) => h('option', { key: value, value }, label))))),
       video && !asking && h('p', { className: 'dh-ol-enquiry-note' }, 'Viewings start with a video call: the owner walks you through the home on Google Meet. After the call you can book an in-person visit. DwellHunt agrees the time with the owner and emails you the link.'),
@@ -520,7 +544,8 @@ export function createOwnerFeed(React) {
     const anyAgent = listings.some(isAgentListing);
     const savedHere = listings.filter(l => saved.includes(l.reference));
     const both = listings.some(l => l.purpose === 'buy') && listings.some(l => l.purpose === 'rent');
-    const shown = savedOnly && savedHere.length ? savedHere : search ? searchResults(listings, search) : listingsFor(listings, both ? purpose : '');
+    const exact = search ? searchResults(listings, search) : [], closest = search && !exact.length ? closestHomes(listings, search, fitsSearch) : [];
+    const shown = savedOnly && savedHere.length ? savedHere : search ? (exact.length ? exact : closest) : listingsFor(listings, both ? purpose : '');
     const slides = shown.slice(0, 24), front = slides.length ? at % slides.length : 0;
     const clearSearch = () => { pendingSearch = null; setSearch(null); };
     const move = way => setAt((front + way + slides.length) % slides.length);
@@ -540,7 +565,7 @@ export function createOwnerFeed(React) {
     const savedPanel = panel && h(SavedPanel, { items: savedHere, onClose: () => setPanel(false), onOpen: ref => { setPanel(false); show(ref); },
       onRemove: ref => setSaved(list => toggleSavedListing(list, ref)) });
     return h(React.Fragment, null, savedPanel, h('section', { className: 'dh-owner-feed', id: 'dh-owner-listings', 'aria-labelledby': 'dh-owner-feed-title' },
-      search && !savedOnly && h('p', { className: 'dh-feed-found', role: 'status' }, slides.length ? `${slides.length} home${slides.length === 1 ? ' matches' : 's match'} your search. ` : 'No homes match yet. Try another area or budget. ',
+      search && !savedOnly && h('p', { className: 'dh-feed-found', role: 'status' }, closest.length ? 'No home fits your whole search yet. ' + (closest.length === 1 ? 'This is the closest. ' : 'These are the closest. ') : slides.length ? `${slides.length} home${slides.length === 1 ? ' matches' : 's match'} your search. ` : 'No homes match yet. Try another area or budget. ',
         h('button', { type: 'button', className: 'dh-line', onClick: () => { clearSearch(); setPurpose(''); } }, 'Show all homes')),
       h('h2', { id: 'dh-owner-feed-title', className: 'dh-feed-title' }, 'Listings'),
       slides.length > 0 && h('div', { className: 'dh-stage', role: 'group', tabIndex: 0, 'aria-roledescription': 'carousel', 'aria-label': 'Homes on DwellHunt', ...swiping }, slides.map((l, i) => {
@@ -582,6 +607,6 @@ export function createOwnerFeed(React) {
       open && !current && h('p', { className: 'dh-results-note', role: 'status' }, 'That listing is no longer available. Browse the other homes above.')),
       // Outside the section, so nothing in the section can hold the full-screen page back.
       current && h(ListingPage, { listing: current, agentInfo: agentOf(current), toContact, saved: saved.includes(current.reference), onSave: () => setSaved(list => toggleSavedListing(list, current.reference)),
-        others: listings.filter(o => o.reference !== current.reference && (current.sample || !o.sample)), onClose: () => { if (!backToAgency()) show(''); }, onOpen: show }));
+        others: bestMatches(listings.filter(o => current.sample || !o.sample), current, { search, fits: fitsSearch }), onClose: () => { if (!backToAgency()) show(''); }, onOpen: show }));
   };
 }

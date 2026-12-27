@@ -3,7 +3,7 @@
  * Buyers enquire from each listing (through DwellHunt); the profile itself has no contact form. */
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { verifiedBadge, checkMark } from './verified-badge.js?v=20261126-sp3';
-import { openAgency, isAgencyId, backToAgency } from './agency-link.js?v=20261228-ag12';
+import { openAgency, isAgencyId, backToAgency } from './agency-link.js?v=20261228-bm1';
 const isAgentId = id => /^AG-\d{4}-\d{4}$/.test(String(id || ''));
 /** The dashboard of the signed-in agent; "profile" scrolls to the profile form. A full load, so it works from any page. */
 export function openAgentDashboard(section) {
@@ -62,7 +62,7 @@ export function loadAgent(id, fetchImpl = fetch, pause = ms => new Promise(r => 
 export const POST_TOPIC_LABELS = { listed: 'Just listed', price: 'Price reduced', viewing: 'Viewing slots open', closed: 'Rented / sold', tip: 'Market tip' };
 const PERIOD = { night: ' / night', quarter: ' / quarter', year: ' / year' };
 export const price = l => Number(l.price) > 0 ? `${l.currency || 'LKR'} ${Number(l.price).toLocaleString('en-US')}${l.purpose === 'buy' ? '' : PERIOD[l.billingPeriod] || ' / month'}` : 'Price on request';
-const TYPE_LABELS = { house: 'House', annex: 'Annex', room: 'Room', apartment: 'Apartment', villa: 'Villa', commercial: 'Commercial', land: 'Land' };
+const TYPE_LABELS = { house: 'House', annex: 'Annex', room: 'Room', apartment: 'Apartment', villa: 'Villa', mansion: 'Mansion', commercial: 'Commercial', land: 'Land' };
 /** Filter and sort a profile's listings: purpose (all / rent / buy), type, and order (newest, price up, price down). */
 export function profileListings(list, { purpose = 'all', type = 'all', sort = 'newest' } = {}) {
   const rows = (list || []).filter(l => (purpose === 'all' || l.purpose === purpose) && (type === 'all' || l.category === type));

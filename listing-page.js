@@ -3,10 +3,10 @@
 // estimate, photo wall, map, the lister beside the enquiry form, questions, and a contact bar that stays on screen. All contact still goes through DwellHunt (the agent enquiry form or DwellHunt's WhatsApp).
 import { verifiedBadge, checkMark, isChecked } from './verified-badge.js?v=20261126-sp3';
 import { videoSources } from './video-upload.js?v=20261227-nb1';
-import { factIcon, rowIconName, itemIconName } from './fact-icons.js?v=20261228-ag12';
+import { factIcon, rowIconName, itemIconName } from './fact-icons.js?v=20261228-bm1';
 import { cleanNearby, nearbyBoxes } from './nearby.js?v=20261227-nb1';
-import { createMoneyPlanner } from './money-planner.js?v=20261228-ag12';
-import { openAgency, isAgencyId } from './agency-link.js?v=20261228-ag12';
+import { createMoneyPlanner } from './money-planner.js?v=20261228-bm1';
+import { openAgency, isAgencyId } from './agency-link.js?v=20261228-bm1';
 const LABEL = {
   furnishing: { unfurnished: 'Unfurnished', 'semi-furnished': 'Partly furnished', 'fully-furnished': 'Fully furnished' },
   parkingType: { covered: 'covered', open: 'open', garage: 'garage', street: 'street' },
@@ -37,7 +37,7 @@ export function ordinal(n) {
   return v + s;
 }
 /** Monthly instalment for a loan of `principal` at `ratePct` % a year over `years` (standard amortising formula). */
-export { loanPayment as monthlyPayment } from './money-planner.js?v=20261228-ag12';
+export { loanPayment as monthlyPayment } from './money-planner.js?v=20261228-bm1';
 /** The owner's number on a rental whose owner agreed to show it, as digits, or ''. Sales always go through DwellHunt. */
 export function ownerNumber(l) {
   const c = (l && l.contact) || {}, n = String(c.phone || '');
@@ -501,9 +501,9 @@ export function createListingPage(React, d) {
             !sample && h(ReportListing, { key: l.reference, listing: l })))),
 
         others.length > 0 && h('section', { className: 'lx-others' }, h('div', { className: 'lx-wrap' }, h('h2', { 'data-rise': '' }, 'More listings'),
-          h('div', null, others.slice(0, 3).map(o => h('button', { key: o.reference, type: 'button', className: 'dh-lp-other', onClick: () => onOpen(o.reference) },
+          h('div', null, others.map(({ l: o, why }) => h('button', { key: o.reference, type: 'button', className: 'dh-lp-other', onClick: () => onOpen(o.reference) },
             h('span', { className: 'lx-shot' }, h('img', { src: d.sized(d.safeImage(o.photos[0] && o.photos[0].url), 700), alt: '', loading: 'lazy' })),
-            h('strong', null, titleCase(d.ownerPlace(o))), h('span', null, d.ownerPriceText(o)), h('span', null, d.ownerFacts(o).join(' · ')))))))),
+            h('strong', null, titleCase(d.ownerPlace(o))), h('span', null, d.ownerPriceText(o)), h('span', null, d.ownerFacts(o).join(' · ')), why.length > 0 && h('span', { className: 'lx-why' }, why.join(' · ')))))))),
       // Contact bar: Call and WhatsApp when there are numbers, and Message / Enquire (the enquiry form). It always shows the
       // price on a computer; on a phone without numbers it shows who answers (agent) or the price (owner) beside the button.
       h('div', { className: 'dh-lp-mobilebar' + (ways.chat || ways.call ? ' has-ways' : '') + (docked ? ' is-on' : '') },

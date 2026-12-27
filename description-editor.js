@@ -18,7 +18,7 @@ const bestOf = value => {
   const said = parts.length > 1 && parts.every(short) && !/ (and|&) /i.test(t) ? and(parts) : parts.join(', ');
   return /^[a-z]/.test(said) && !/^((the|an?|its?|our|your|my|this|that|all|every|each|how|no|very|close|near|next|easy|being|where|you|we|there)\b|(?!morning|evening)\w+ing\b)/.test(said) ? 'the ' + said : said;
 };
-const TYPES = { apartment: 'apartment', house: 'house', villa: 'villa', annex: 'annex', room: 'room', commercial: 'commercial space', land: 'land' };
+const TYPES = { apartment: 'apartment', house: 'house', villa: 'villa', mansion: 'mansion', annex: 'annex', room: 'room', commercial: 'commercial space', land: 'land' };
 const FURNISHED = { 'fully-furnished': 'fully furnished', 'semi-furnished': 'partly furnished', unfurnished: 'unfurnished' };
 const VIEW = { sea: 'a sea view', lake: 'a lake view', city: 'a city view', golf: 'a golf course view', garden: 'a garden view', pool: 'a pool view', mountain: 'a mountain view', paddy: 'a paddy field view' };
 

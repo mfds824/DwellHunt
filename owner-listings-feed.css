@@ -31,8 +31,8 @@
 .dh-ol-enquiry-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
 .dh-ol-enquiry-consent { display: flex !important; gap: 8px; align-items: flex-start; font-weight: 400 !important; }
 .dh-ol-enquiry-consent input { margin-top: 3px; accent-color: #0b2a4a; }
-.dh-ol-enquiry .dh-ol-enquiry-view { font-size: 14px; color: #0f1e33; align-items: center; min-height: 32px; }
-.dh-ol-enquiry-view input { margin-top: 0; width: 18px; height: 18px; }
+.dh-ol-enquiry .dh-ol-enquiry-view { font-size: 14px; color: #0f1e33; align-items: flex-start; min-height: 32px; }
+.dh-ol-enquiry-view input { margin-top: 3px; flex: none; width: 18px; height: 18px; }
 .dh-ol-enquiry-error { color: #b91c1c; font-size: 13px; margin: 0; }
 .dh-ol-enquiry-done p { margin: 4px 0 0; color: #3d4d61; font-size: 14px; }
 .dh-ol-enquiry .dh-button { justify-self: start; }

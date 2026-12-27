@@ -29,7 +29,7 @@ export function planPurchase({ price, capital, rate = 12, years = 20 }) {
 export function planFor(l) {
   const land = l.category === 'land', work = l.category === 'commercial';
   return { years: land || work ? 10 : 20,
-    word: { apartment: 'apartment', villa: 'villa', land: 'land', commercial: 'property', house: 'home', annex: l.saleScope === 'annex-only' ? 'annex' : 'home' }[l.category] || 'home',
+    word: { apartment: 'apartment', villa: 'villa', mansion: 'mansion', land: 'land', commercial: 'property', house: 'home', annex: l.saleScope === 'annex-only' ? 'annex' : 'home' }[l.category] || 'home',
     note: l.availability === 'Under construction' ? 'It is still being built. Ask the seller for the payment plan before you plan a loan.'
       : l.tenure === 'leasehold' ? 'This is leasehold. Ask how many years are left on the lease, and ask your bank if it lends on leasehold property.'
       : land ? 'Banks can lend less, and for a shorter time, on bare land. Ask your bank first.'

@@ -1,5 +1,5 @@
 /* Helps an agency write its "About" text: three short questions, then three ready texts made only from its own answers. */
-export const ABOUT_WORK = [['buy', 'Homes for sale'], ['rent', 'Homes for rent'], ['sell', 'Help for sellers'], ['land', 'Land'], ['shop', 'Shops and offices']];
+export const ABOUT_WORK = [['buy', 'Homes for sale'], ['rent', 'Homes for rent'], ['sell', 'Help for sellers']];
 const list = items => items.length > 1 ? items.slice(0, -1).join(', ') + ' and ' + items.at(-1) : items[0] || '';
 /** Tidies commas and spaces the way people type them on a phone: "Main road ,Colombo" → "Main road, Colombo". Numbers such as 1,500 stay as they are. */
 export const tidyText = value => String(value || '').replace(/[ \t]+/g, ' ').replace(/ +([,.])/g, '$1').replace(/,(?=\p{L})/gu, ', ').replace(/[\s,;]+$/, '').trim();

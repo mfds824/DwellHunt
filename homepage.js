@@ -1,11 +1,11 @@
 import { budgetPresets, budgetError, selectedBudgetPreset, budgetSummary, locationSuggestions, locationQuery, budgetKind } from "./homepage-search.js?v=20261126-q1";
-import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261228-ag12";
-import { createAgencyPage } from "./agency-page.js?v=20261228-ag12";
-import { createAgentProfiles } from "./agent-profiles.js?v=20261228-ag12";
-import { createProjectCard } from "./project-view.js?v=20261228-ag12";
-import { AgentChip } from "./agent-chip.js?v=20261228-ag12";
+import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261228-bm1";
+import { createAgencyPage } from "./agency-page.js?v=20261228-bm1";
+import { createAgentProfiles } from "./agent-profiles.js?v=20261228-bm1";
+import { createProjectCard } from "./project-view.js?v=20261228-bm1";
+import { AgentChip } from "./agent-chip.js?v=20261228-bm1";
 import { riseWhenSeen, sized } from "./deed-art.js?v=20261223-nl1";
-import { isSampleHomePhoto, samplePhoto } from "./sample-homes.js?v=20261228-ag12";
+import { isSampleHomePhoto, samplePhoto } from "./sample-homes.js?v=20261228-bm1";
 const homePhoto = (url, width) => isSampleHomePhoto(url) ? samplePhoto(url, width) : sized(url, width);
 // Homepage presentation only. Marketplace state, routes and integrations remain in app.js.
 /** Whether an agent sign-in is saved in this browser (agent-portal.js owns the value). */
@@ -29,7 +29,7 @@ export function createHomepage(
   const AgencyPage = createAgencyPage(React);
   const ProjectCard = createProjectCard(React);
   const labels = {
-    apartment: "Apartments", house: "Houses", villa: "Villas", annex: "Annexes", room: "Rooms", land: "Land", commercial: "Commercial spaces",
+    apartment: "Apartments and condominiums", annex: "Annexes", villa: "Villas", mansion: "Mansions",
   };
   const go = (store, view) => {
     store.setCurrentView(view);
@@ -170,7 +170,7 @@ export function createHomepage(
           h("p", { className: "dh-feature-chosen" }, icon(CALL_ICONS.camera), h("span", null, h("strong", null, "Video call"), "Sunday, 10:00 am"), icon(CALL_ICONS.done))),
           "Pick a time that suits you", "Many listings show free times. We email you when yours is confirmed."),
         card(null, h("div", { className: "dh-feature-pair", "aria-hidden": "true" },
-          [["apartment", "City apartment", "2 bedrooms"], ["house", "Garden house", "3 bedrooms"]].map(([photo, name, rooms]) =>
+          [["apartment", "City apartment", "2 bedrooms"], ["house", "Garden villa", "3 bedrooms"]].map(([photo, name, rooms]) =>
             h("div", { key: photo }, h("img", { src: `./assets/saved-${photo}.webp`, alt: "", width: 300, height: 881, loading: "lazy" }),
               h("i", null, icon(CALL_ICONS.heart)), h("span", null, h("strong", null, name), rooms)))),
           "Keep your favourites together", "Tap the heart on any home you like. Find it again in Saved homes."),
