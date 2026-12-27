@@ -1,10 +1,11 @@
 import { budgetPresets, budgetError, selectedBudgetPreset, budgetSummary, locationSuggestions, locationQuery, budgetKind } from "./homepage-search.js?v=20261126-q1";
-import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261228-ag9";
-import { createAgencyPage } from "./agency-page.js?v=20261228-ag9";
-import { createAgentProfiles } from "./agent-profiles.js?v=20261228-ag9";
-import { AgentChip } from "./agent-chip.js?v=20261228-ag9";
+import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261228-ag10";
+import { createAgencyPage } from "./agency-page.js?v=20261228-ag10";
+import { createAgentProfiles } from "./agent-profiles.js?v=20261228-ag10";
+import { createProjectCard } from "./project-view.js?v=20261228-ag10";
+import { AgentChip } from "./agent-chip.js?v=20261228-ag10";
 import { riseWhenSeen, sized } from "./deed-art.js?v=20261223-nl1";
-import { isSampleHomePhoto, samplePhoto } from "./sample-homes.js?v=20261228-ag9";
+import { isSampleHomePhoto, samplePhoto } from "./sample-homes.js?v=20261228-ag10";
 const homePhoto = (url, width) => isSampleHomePhoto(url) ? samplePhoto(url, width) : sized(url, width);
 // Homepage presentation only. Marketplace state, routes and integrations remain in app.js.
 /** Whether an agent sign-in is saved in this browser (agent-portal.js owns the value). */
@@ -26,6 +27,7 @@ export function createHomepage(
   const SavedButton = createSavedButton(React);
   const { AgentStrip, AgentProfileOverlay } = createAgentProfiles(React);
   const AgencyPage = createAgencyPage(React);
+  const ProjectCard = createProjectCard(React);
   const labels = {
     apartment: "Apartments", house: "Houses", villa: "Villas", annex: "Annexes", room: "Rooms", land: "Land", commercial: "Commercial spaces",
   };
@@ -171,7 +173,8 @@ export function createHomepage(
           [["apartment", "City apartment", "2 bedrooms"], ["house", "Garden house", "3 bedrooms"]].map(([photo, name, rooms]) =>
             h("div", { key: photo }, h("img", { src: `./assets/saved-${photo}.webp`, alt: "", width: 300, height: 881, loading: "lazy" }),
               h("i", null, icon(CALL_ICONS.heart)), h("span", null, h("strong", null, name), rooms)))),
-          "Keep your favourites together", "Tap the heart on any home you like. Find it again in Saved homes.")));
+          "Keep your favourites together", "Tap the heart on any home you like. Find it again in Saved homes."),
+        h(ProjectCard, { key: "project" })));
   }
   /** A few areas with real homes, as photo tiles: one tap narrows the listings to that area. */
   function AreaTiles({ inventory, onPick }) {
@@ -222,7 +225,7 @@ export function createHomepage(
     const actions = {
       agents: [button("Join as an agent", () => joinAsAgent(() => go(store, "dashboard")), "dh-pros-go", { key: "join" })],
       agencies: [h("a", { key: "join", href: "#agency=join", className: "dh-pros-go" }, "Register your agency"), link("See a sample page", "#agency=sample")],
-      developers: [h("a", { key: "talk", href: DEVELOPER_CHAT, target: "_blank", rel: "noopener noreferrer", className: "dh-pros-go" }, "Talk to us on WhatsApp")],
+      developers: [h("a", { key: "sample", href: "./project-sample.html", className: "dh-pros-go" }, "See a sample page"), h("a", { key: "talk", href: DEVELOPER_CHAT, target: "_blank", rel: "noopener noreferrer", className: "dh-line" }, "Talk to us on WhatsApp")],
       owners: [button("List your home", () => go(store, "list-property"), "dh-pros-go", { key: "list" })],
     };
     return h("section", { className: "dh-pros", id: "dh-pros", "aria-labelledby": "dh-pros-title" },
@@ -237,7 +240,9 @@ export function createHomepage(
           h("ol", null, c.steps.map(([title, text]) => h("li", { key: title }, h("strong", null, title), h("span", null, text)))),
           h("div", { className: "dh-pros-do" }, actions[c.id])),
         h("div", { className: "dh-pros-gets" }, h("h4", null, "What you get"),
-          h("ul", null, c.gets.map(([name, text]) => h("li", { key: text }, icon(CLIENT_ICONS[name]), text))))));
+          h("ul", null, c.gets.map(([name, text]) => h("li", { key: text }, icon(CLIENT_ICONS[name]), text)))),
+        c.id === "developers" && h("a", { className: "dh-pros-page", href: "./project-sample.html" },
+          h("img", { src: "./assets/project-sample.webp", alt: "Open the sample project page: a 3D apartment tower with prices and a floor to choose", width: 1600, height: 862, loading: "lazy" }))));
   }
   function Home() {
     const store = useMarketplace();

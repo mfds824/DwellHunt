@@ -284,6 +284,14 @@ body.ag-open #dwellhunt-chat { display: none !important; }
   .ag-page .ag-kinds { flex-wrap: nowrap; gap: 8px; } .ag-page .ag-kinds button { padding: 0 11px; font-size: 15px; white-space: nowrap; }
 }
 
+/* The agency's social media names, under the buttons at the top, and the form's step for them */
+.ag-page .ag-social { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 18px 0 -10px; padding: 0; list-style: none; }
+.ag-page .ag-social li { min-width: 0; max-width: 100%; } .ag-page .ag-social a { display: inline-flex; gap: 9px; align-items: center; min-height: 44px; max-width: 100%; font-weight: 500; }
+.ag-page .ag-social svg { flex: none; width: 22px; height: 22px; color: var(--gold); } .ag-page .ag-social span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-page .ag-social a:hover span, .ag-page .ag-social a:focus-visible span { text-decoration: underline; text-underline-offset: 4px; }
+.ag-page button.ag-choice { gap: 10px; color: inherit; font-family: inherit; font-size: inherit; } .ag-page button.ag-choice.is-on { color: #fff; } .ag-page .ag-choice svg { width: 20px; height: 20px; }
+.ag-page .ag-people .ag-field a { display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; text-decoration: underline; }
+
 /* The sample page (#agency=sample): its label stays in sight all the way down. */
 .ag-page .ag-sample { position: sticky; top: 68px; z-index: 19; display: flex; flex-wrap: wrap; gap: 0 10px; justify-content: center; padding: 8px 16px; background: var(--gold); color: var(--deep); font-size: 15px; line-height: 1.45; text-align: center; }
 .ag-page .ag-sample b { font-weight: 700; }

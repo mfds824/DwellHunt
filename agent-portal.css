@@ -5,16 +5,7 @@
 .dh-agent-hero p { color: #46515f; font-size: 15px; margin: 0; }
 .dh-agent-pill { display: inline-flex; padding: 4px 12px; border-radius: 999px; background: #dbe9fb; color: #0b2a4a; font-size: 12px; font-weight: 700; margin-bottom: 10px; }
 .dh-agent-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
-.dh-agent-choice { background: #fff; border: 1px solid #e2e5e9; border-radius: 24px; padding: 24px; display: flex; flex-direction: column; gap: 10px; }
-.dh-agent-choice-main { border: 2px solid #0b2a4a; box-shadow: 0 0 0 4px rgba(6, 78, 59, 0.08); }
-.dh-agent-choice-top { display: flex; align-items: center; justify-content: space-between; }
-.dh-agent-choice-icon { width: 28px; height: 28px; fill: none; stroke: #0b2a4a; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .dh-agent-tag { font-size: 12px; font-weight: 700; color: #0b2a4a; background: #dbe9fb; border-radius: 999px; padding: 3px 10px; }
-.dh-agent-choice h2 { font-size: 19px; font-weight: 800; color: #14191f; margin: 2px 0 0; }
-.dh-agent-choice p { color: #46515f; font-size: 14px; line-height: 1.55; margin: 0; }
-.dh-agent-choice ul { list-style: none; padding: 0; margin: 4px 0 8px; display: grid; gap: 6px; font-size: 14px; color: #363f4a; }
-.dh-agent-choice li span { color: #1d6fd8; font-weight: 800; margin-right: 8px; }
-.dh-agent-choice button { margin-top: auto; width: 100%; }
 .dh-agent-small { font-size: 12px; color: #46515f; text-align: center; text-decoration: underline; }
 .dh-agent-primary, .dh-agent-secondary { border-radius: 14px; padding: 12px 20px; font-weight: 800; font-size: 14px; cursor: pointer; }
 .dh-agent-primary { background: #0b2a4a; color: #fff; border: 1px solid #0b2a4a; }

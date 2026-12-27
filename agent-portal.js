@@ -2,17 +2,18 @@
  * sign-in and the agent dashboard. Agents send listings through the owner form (owner-listing.js) with their session,
  * so every listing joins the same DwellHunt review. The backend is the Worker's /api/dwellhunt/agents/* routes. */
 import { passwordKey, passwordProblem, repeatProblem } from './password-strength.js?v=20261221-pw2';
-import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261228-ag9';
-import { createAgentCrm } from './agent-crm.js?v=20261228-ag9';
-import { createAgentAnalytics } from './agent-analytics.js?v=20261228-ag9';
+import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261228-ag10';
+import { createAgentCrm } from './agent-crm.js?v=20261228-ag10';
+import { createAgentAnalytics } from './agent-analytics.js?v=20261228-ag10';
 import { createAgentTimes } from './agent-times.js?v=20261223-nl1';
-import { hasAgency, agencyText } from './agent-profiles.js?v=20261228-ag9';
+import { hasAgency, agencyText } from './agent-profiles.js?v=20261228-ag10';
 import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
 import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261227-nb1';
-import { createDescriptionEditor } from './description-editor.js?v=20261228-ag9';
+import { createDescriptionEditor } from './description-editor.js?v=20261228-ag10';
 import { createNearbyEditor } from './nearby.js?v=20261227-nb1';
 import { formatPriceInput, priceInWords } from './price-input.js?v=20261126-pw2';
+import { createStartDoors } from './start-doors.js?v=20261228-ag10';
 import { createPhoneField, phoneWithCode, splitPhone } from './phone-field.js?v=20261218-p1';
 
 const SESSION_KEY = 'dwellhunt_agent_session';
@@ -821,10 +822,10 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
         (pending || tab === 'account') && h(ProfileEditor, { key: 'profile' + (data.profile.showWhatsApp === true), session, profile: data.profile, pending, onSaved: refresh })));
   }
 
-  function AgentPortal({ onBack }) {
+  function AgentPortal({ onBack, first = '' }) {
     const [session, setSession] = React.useState(() => loadAgentSession());
     const [view, setView] = React.useState(() => loadAgentSession() ? 'dashboard'
-      : /^#agents=signin/.test(location.hash) || isKnown() ? 'signin' : 'apply');
+      : first ? first : /^#agents=signin/.test(location.hash) || isKnown() ? 'signin' : 'apply');
     const [draft, setDraft] = React.useState(null);
     const [start, setStart] = React.useState('password');
     React.useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }, [view, !!draft]);
@@ -843,40 +844,19 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
     return h(SignIn, { start, knownEmail, onBack, onApply: () => setView('apply'), onSignedIn: s => { setSession(s); setView('dashboard'); } });
   }
 
-  function Chooser({ onAgent, onOwner }) {
-    const icon = d => h('svg', { className: 'dh-agent-choice-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d }));
-    const point = text => h('li', null, h('span', { 'aria-hidden': 'true' }, '✓'), text);
-    return shell(
-      h('div', { className: 'dh-agent-hero' },
-        h('span', { className: 'dh-agent-pill' }, 'FOR AGENTS, AGENCIES AND OWNERS'),
-        h('h1', null, 'List a property on DwellHunt'),
-        h('p', null, 'Who’s listing today?')),
-      h('div', { className: 'dh-agent-choices' },
-        h('section', { className: 'dh-agent-choice dh-agent-choice-main' },
-          h('div', { className: 'dh-agent-choice-top' }, icon('M4 8h16v11H4zM9 8V5h6v3M4 13h16'), h('span', { className: 'dh-agent-tag' }, 'Most listings')),
-          h('h2', null, 'I’m an agent or agency'),
-          h('p', null, 'Free for agents now. Know which buyer to call first, and keep your homes and viewings in one place.'),
-          h('ul', null, point('Serious buyers shown first'), point('New buyers sent to you on Telegram'), point('WhatsApp replies ready to send')),
-          h('button', { type: 'button', className: primary, onClick: onAgent }, 'Agent sign-in or apply →'),
-          h('a', { className: 'dh-agent-small', href: '#agency=join' }, 'Run an agency? Get a page for it'),
-          h('a', { className: 'dh-agent-small', href: WHATSAPP_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Development or housing project? Talk to us')),
-        h('section', { className: 'dh-agent-choice' },
-          h('div', { className: 'dh-agent-choice-top' }, icon('M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6')),
-          h('h2', null, 'I own the property'),
-          h('p', null, 'Free for owners. 7 short steps, and your phone number stays private.'),
-          h('ul', null, point('Annex, apartment or villa'), point('Checked by DwellHunt'), point('Enquiries screened for you')),
-          h('button', { type: 'button', className: secondary, onClick: onOwner }, 'List my property'))));
-  }
+  const StartDoors = createStartDoors(React);
 
-  return function ListPropertyPage({ startAgent = false }) {
+  return function ListPropertyPage({ startAgent = false, onAgency }) {
     const [mode, setMode] = React.useState(startAgent ? 'agent' : '');
+    const [first, setFirst] = React.useState('');
     const [ownerDraft, setOwnerDraft] = React.useState(null);
     React.useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }, [mode]);
-    if (mode === 'agent') return h(AgentPortal, { onBack: () => setMode('') });
+    if (mode === 'agent') return h(AgentPortal, { onBack: () => setMode(''), first });
     if (mode === 'owner') return ownerDraft
       ? h(OwnerListing, { draft: ownerDraft, onDraftChange: setOwnerDraft, onStart: () => { setOwnerDraft(null); setMode(''); } })
       : h(OwnerStart, { onAgencyPortal: () => setMode('agent'),
           onContinue: (purpose, category) => setOwnerDraft(createOwnerDraft({ listingRole: 'owner', listingPurpose: purpose, propertyCategory: category })) });
-    return h(Chooser, { onAgent: () => setMode('agent'), onOwner: () => setMode('owner') });
+    const agent = view => () => { setFirst(view); setMode('agent'); };
+    return h(StartDoors, { onAgent: agent('apply'), onSignIn: agent('signin'), onOwner: () => setMode('owner'), onAgency, developerChat: WHATSAPP_URL });
   };
 }

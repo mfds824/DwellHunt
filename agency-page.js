@@ -2,9 +2,10 @@
  * the agency's details (kept by DwellHunt) and its linked agents' live homes, posts and 24-hour stories.
  * A part with nothing to show is left out. No sample photos, names or numbers are ever used here.
  * The one exception is "#agency=sample" (agency-sample.js): made up from start to end, and it says so at the top all the time. */
-import { agencyFromHash, loadAgency, agencyOpenedFrom, leaveAgency, keepPlace, placeOn, isSamplePhoto } from './agency-link.js?v=20261228-ag9';
-import { initials, timeAgo, listingPlace, price, languageLine, POST_TOPIC_LABELS } from './agent-profiles.js?v=20261228-ag9';
-import { createAgencyJoin } from './agency-join.js?v=20261228-ag9';
+import { agencyFromHash, loadAgency, agencyOpenedFrom, leaveAgency, keepPlace, placeOn, isSamplePhoto } from './agency-link.js?v=20261228-ag10';
+import { initials, timeAgo, listingPlace, price, languageLine, POST_TOPIC_LABELS } from './agent-profiles.js?v=20261228-ag10';
+import { createAgencyJoin } from './agency-join.js?v=20261228-ag10';
+import { createSocial } from './social-links.js?v=20261228-ag10';
 import { sized as cloudSized } from './deed-art.js?v=20261223-nl1';
 
 const ICONS = {
@@ -51,7 +52,7 @@ export function agencySteps(agents) {
 }
 
 export function createAgencyPage(React) {
-  const h = React.createElement;
+  const h = React.createElement, { SocialNames } = createSocial(React);
   const Icon = ({ n }) => h('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: ICONS[n] }));
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const Face = ({ agent, width }) => safe(agent.logo) ? h('img', { src: sized(agent.logo, width), alt: '', loading: 'lazy' }) : h('i', null, initials(agent.name || agent.agency));
@@ -75,7 +76,8 @@ export function createAgencyPage(React) {
         h('ul', { className: cx('trust') }, h('li', null, h(Icon, { n: 'check' }), 'Registered with DwellHunt'),
           agency.agents.length > 0 && h('li', null, h(Icon, { n: 'check' }), many(agency.agents.length, 'Verified agent', 'Every agent verified'))),
         (agency.listings.length > 0 || contact) && h('div', { className: cx('hero-ways') }, agency.listings.length > 0 && h('a', { className: cx('btn', 'light'), href: '#ag-homes', onClick: jump('ag-homes') }, many(agency.listings.length, 'See our home', 'See our homes')),
-          contact && h('a', { className: cx('btn', 'ghost'), href: '#ag-ask', onClick: jump('ag-ask') }, 'Contact us'))),
+          contact && h('a', { className: cx('btn', 'ghost'), href: '#ag-ask', onClick: jump('ag-ask') }, 'Contact us')),
+        h(SocialNames, { links: agency.social })),
       h(Dots, { n: shots.length, at, go: setAt, label: 'Photo' })));
   }
   /** Moves down the page without changing the address, which would close it. */

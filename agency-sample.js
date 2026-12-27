@@ -20,6 +20,7 @@ export function sampleAgency() {
   const agent = (n, title, areas, languages, videoViewings, bio, stories) => ({ id: 'sample-' + n, name: title, agency: name, verified: true, areas, languages, videoViewings, logo: '', bio, whatsapp: '94000000000', stories });
   return { id: 'sample', sample: true, credit: 'Sample photos from Unsplash.', name, logo: '', phone: '94000000000', whatsapp: '94000000000',
     covers: ['1791530431445-26ae351a150b', '1747258818911-dfde27ecabba', '1580387128798-a5abad264ac4'].map(pic), aboutPhoto: pic('1600585154340-be6161a56a0c'),
+    social: ['#social-facebook', '#social-instagram', '#social-tiktok'],
     about: 'Your own words go here. Tell buyers who you are, where you work and how you help them.',
     offices: [{ name: 'Main office', address: 'Your street and town' }, { name: 'Second office', address: 'Your street and town' }],
     listings,
@@ -42,6 +43,7 @@ export function sampleNote(link) {
   if (/^tel:/.test(to)) return 'On your real page, this calls your agency.';
   if (/wa\.me/.test(to)) return 'On your real page, this opens a WhatsApp chat with you.';
   if (/\/maps\//.test(to)) return 'On your real page, this opens your office on the map.';
+  if (/^#social-/.test(to)) return 'On your real page, this opens your own social media page.';
   if (/#?agent=/.test(to)) return 'On your real page, this opens the agent and their homes.';
   return 'On your real page, this opens the home with all its photos.';
 }
