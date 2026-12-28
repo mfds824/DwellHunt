@@ -83,6 +83,7 @@
             <button class="mode" id="mode-video" type="button" aria-pressed="true">Video call <small>30 min</small></button>
             <button class="mode" id="mode-visit" type="button" aria-pressed="false">In person <small>1 hour</small></button>
           </div>
+          <p class="banner ok hidden" id="wait-note"></p>
           <p class="note" id="mode-note"></p>
           <p class="note" id="soon-note"></p>
           <div class="quick">
@@ -221,6 +222,8 @@
           $('title').textContent = r.title; $('week').textContent = weekText(r.week);
           $('soon-note').textContent = 'Times less than ' + LEAD_HOURS + ' hours away are greyed out, because you need time to answer each request.';
           $('soon-note').classList.toggle('hidden', open('0-0800'));
+          $('wait-note').textContent = r.waiting === 'check' ? 'We are still checking your listing. Buyers see these times once it is live and you have joined us on Telegram.' : 'Buyers see these times once you have joined us on Telegram. The link is in the email about your live listing.';
+          $('wait-note').classList.toggle('hidden', !r.waiting);
           $('loading').classList.add('hidden'); $('app').classList.remove('hidden'); $('footer').classList.remove('hidden');
           build(); refresh();
           if (!r.editable) say('warn', 'This week has passed, so these times can no longer be changed.');
@@ -228,10 +231,11 @@
           else if (r.status === 'saved') savedText(r, 'Saved');
           else $('state').classList.add('hidden');
         }
+        function canAsk(n) { return 'Buyers ' + (data.waiting ? 'will be able to' : 'can') + ' ask for ' + n + ' video time' + (n === 1 ? '' : 's') + '.'; }
         /** What buyers can really book from the saved times. */
         function savedText(r, word) {
           var c = openCount('video'), v = openCount('visit');
-          if (c) say('ok', '✅ ' + word + '. Buyers can ask for ' + c + ' video time' + (c === 1 ? '' : 's') + '.');
+          if (c) say('ok', '✅ ' + word + '. ' + canAsk(c));
           else if (v) say('warn', word + ', but with no video time new buyers can’t book. Add at least one video time.');
           else say('warn', word + ', but there are no times buyers can still book this week.');
           return c > 0;
@@ -265,12 +269,14 @@
             show(r);
             // Nothing new buyers can book: stay on the page with the reason, so the owner can fix it.
             if (!r.paused && data.video && !openCount('video')) { savedText(r, done(r)); mode = 'video'; build(); refresh(); window.scrollTo(0, 0); return; }
+            // Opened from the website after sending a listing: stay here, and nothing is waiting in Telegram yet.
+            if (r.waiting) { say(r.paused ? 'warn' : 'ok', done(r) + ' You can close this page now.'); window.scrollTo(0, 0); return; }
             say(r.paused ? 'warn' : 'ok', done(r) + (tg ? ' Returning to Telegram…' : '')); finish();
           });
         }
         $('save').addEventListener('click', function () { act('save', { slots: Object.keys(picked.video).sort(), visitSlots: Object.keys(picked.visit).sort() }, function (r) {
           var n = openCount('video');
-          return n ? '✅ Saved. Buyers can ask for ' + n + ' video time' + (n === 1 ? '' : 's') + '.' : 'Saved'; }); });
+          return n ? '✅ Saved. ' + canAsk(n) : 'Saved'; }); });
         $('same').addEventListener('click', function () { act('same', null, function (r) { return openCount('video') ? '✅ Copied last week: ' + ((r.slots || []).length + (r.visitSlots || []).length) + ' times saved.' : 'Copied last week'; }); });
         $('mode-visit').addEventListener('click', function () { mode = 'visit'; build(); refresh(); });
         $('mode-video').addEventListener('click', function () { mode = 'video'; build(); refresh(); });

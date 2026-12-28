@@ -136,3 +136,5 @@
 .dh-place-list li[aria-selected="true"] { font-weight: 700; }
 .dh-place-list small { font-size: 13px; font-weight: 400; color: #566579; }
 .dh-place-empty { padding: 14px; font-size: 14px; color: #47566a; }
+/* The offer to choose viewing times, on the page shown after a listing is sent. */
+.dh-sent-times { display: grid; gap: 12px; justify-items: start; text-align: left; }

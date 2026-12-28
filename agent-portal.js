@@ -831,7 +831,9 @@ export function createListPropertyPage(React, { OwnerStart, OwnerListing, create
     React.useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }, [view, !!draft]);
     const [knownEmail, setKnownEmail] = React.useState('');
     const signedOut = (next = 'password', email = '') => { setStart(next); setKnownEmail(email); setSession(null); setDraft(null); setView('signin'); };
-    if (session && draft) return h(OwnerListing, { draft, onDraftChange: setDraft, agent: session, onStart: () => { setDraft(null); setView('dashboard'); } });
+    if (session && draft) return h(OwnerListing, { draft, onDraftChange: setDraft, agent: session, onStart: () => { setDraft(null); setView('dashboard'); },
+      loadTimes: () => agentCall('times', { session: session.session, op: 'get' }),
+      onTimes: () => { try { sessionStorage.setItem(TAB_KEY, 'times'); } catch { /* storage can be blocked */ } setDraft(null); setView('dashboard'); } });
     if (session && view === 'create') return h(OwnerStart, { agent: session.agent, onAgencyPortal: () => setView('dashboard'),
       onContinue: (purpose, category) => {
         const a = session.agent || {};

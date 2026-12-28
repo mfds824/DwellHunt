@@ -45,7 +45,12 @@ export async function sendOwnerListing(url, submission, token, fetchImpl = fetch
   let body = {};
   try { body = await response.json(); } catch { /* handled below */ }
   if (!response.ok || body.ok !== true || !body.reference) throw Object.assign(new Error(submissionMessage(body.code)), { code: body.code || 'SERVICE_UNAVAILABLE', fields: body.fields });
-  return { reference: String(body.reference), duplicate: body.duplicate === true, status: String(body.status || '') };
+  return { reference: String(body.reference), duplicate: body.duplicate === true, status: String(body.status || ''), timesUrl: timesUrl(body.reference, body.times) };
+}
+/** The page where a private owner chooses viewing times, or '' when the server sent no link for it. */
+export function timesUrl(reference, times) {
+  if (!times || !/^OL-\d{4}-\d{4}$/.test(String(reference)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(times.week)) || !/^[a-f0-9]{64}$/.test(String(times.key))) return '';
+  return `./owner-availability.html?r=${reference}&w=${times.week}&k=${times.key}`;
 }
 
 export function createOwnerStart(React) {
@@ -86,7 +91,7 @@ export function createOwnerListing(React) {
   const PriceInput = createPriceInput(React), DescriptionWriter = createDescriptionWriter(React), NearbyPicker = createNearbyPicker(React);
   const button = (label, onClick, className = secondary, rest = {}) => h('button', { type: 'button', className, onClick, ...rest }, label);
   /** agent (optional): { session, agent } of a signed-in agent; the listing is then sent to the agent route. */
-  return function OwnerListing({ draft, onDraftChange, onStart, agent }) {
+  return function OwnerListing({ draft, onDraftChange, onStart, agent, loadTimes, onTimes }) {
     const d = draft, selection = d.selection, rules = rulesFor(selection.propertyCategory);
     const sale = selection.listingPurpose === 'buy', shortStay = !sale && d.rentalType === 'short-stay';
     const [errors, setErrors] = React.useState({});
@@ -108,6 +113,14 @@ export function createOwnerListing(React) {
       loadAgent(agentId).then(a => { if (live && a) setAgentVideo(a.videoViewings === true); });
       return () => { live = false; };
     }, [agentId]);
+    // After an agent sends a listing: offer their viewing times once, only if buyers cannot see any yet.
+    const [askTimes, setAskTimes] = React.useState(false);
+    React.useEffect(() => {
+      if (send.phase !== 'done' || !agent || !loadTimes) return undefined;
+      let live = true;
+      loadTimes().then(r => { if (live) setAskTimes(!(r.times && r.times.share)); }).catch(() => {});
+      return () => { live = false; };
+    }, [send.phase]);
     const [token, setToken] = React.useState('');
     const files = React.useRef(new Map());
     const heading = React.useRef(null), captcha = React.useRef(null), widget = React.useRef(null);
@@ -469,7 +482,7 @@ export function createOwnerListing(React) {
         const result = await sendOwnerListing(sendUrl, agent ? { ...ownerSubmission(current), session: agent.session, publishNow } : ownerSubmission(current), token);
         try { localStorage.removeItem(OWNER_DRAFT_KEY); } catch { /* nothing saved */ }
         setSaveEnabled(false); patch({ status: 'sent', deviceSavingEnabled: false });
-        setSend({ phase: 'done', message: '', reference: result.reference, live: result.status === 'published' });
+        setSend({ phase: 'done', message: '', reference: result.reference, live: result.status === 'published', timesUrl: agent ? '' : result.timesUrl });
       } catch (error) {
         setToken(''); try { if (widget.current !== null) window.turnstile?.reset(widget.current); } catch { /* ignore */ }
         setSend({ phase: error.cancelled ? 'cancelled' : 'error', message: error.message, reference: '' });
@@ -485,6 +498,7 @@ export function createOwnerListing(React) {
     const restore = () => { files.current.clear(); onDraftChange({ ...resume.draft, deviceSavingEnabled: true }); setSaveEnabled(true); setResume(null); setNotice('Your saved listing is back. Please add any photos that weren’t uploaded yet.'); };
     const busy = ['uploading', 'sending'].includes(send.phase);
 
+    const offerTimes = !!send.timesUrl || askTimes;
     if (send.phase === 'done') return h('div', { className: 'dh-owner py-12 bg-stone-50 min-h-screen' }, h('div', { className: 'max-w-2xl mx-auto px-4 sm:px-6 lg:px-8' },
       h('section', { className: 'bg-white rounded-3xl p-6 sm:p-10 border border-stone-200/90 shadow-sm space-y-5 text-center' },
         h('div', { className: 'dh-agent-icon is-ok', 'aria-hidden': true }, '✓'),
@@ -499,8 +513,15 @@ export function createOwnerListing(React) {
             agent ? h('li', null, 'DwellHunt will review it, usually within 1 working day, and may contact you to confirm you are authorised to advertise it.')
               : h('li', null, 'Within 1 working day DwellHunt will call or WhatsApp you to verify the listing and ask for one proof of ownership.'),
             h('li', null, agent ? 'Once approved, it goes live for 1 month, and buyer enquiries are emailed to you.' : 'Once verified, your listing goes live for 1 month, and we pass genuine enquiries to you.'))),
+        offerTimes && h('div', { className: 'dh-owner-note dh-sent-times' }, h('strong', null, 'Choose your viewing times'),
+          h('p', null, agent ? 'When can you show your homes? You do this once, and buyers see your free times on all your live listings.'
+            : 'When can you show your home on a video call? It takes about a minute. Buyers can ask for these times once your listing is live.'),
+          !agent && h('p', null, 'Viewing requests come to you on Telegram. When your listing goes live, we email you a link to join. Buyers see your times after you join.'),
+          agent ? button('Choose my times', onTimes, primary)
+            : h('a', { className: primary + ' inline-block', href: send.timesUrl, target: '_blank', rel: 'noopener' }, 'Choose my times'),
+          h('p', { className: 'dh-owner-hint' }, agent ? 'You can also do this later, in “Times” on your dashboard.' : 'No time now? You can choose later on Telegram.')),
         send.live && h('a', { className: secondary, href: '#owner-listing=' + send.reference, target: '_blank', rel: 'noopener' }, 'View your listing'),
-        button(agent ? 'Back to your dashboard' : 'Back to DwellHunt', onStart, primary))));
+        button(agent ? 'Back to your dashboard' : 'Back to DwellHunt', onStart, offerTimes ? secondary : primary))));
 
     return h('div', { className: 'dh-owner py-12 bg-stone-50 min-h-screen' }, h('div', { className: 'max-w-4xl mx-auto px-4 sm:px-6 lg:px-8' },
       h('div', { className: 'text-center max-w-xl mx-auto mb-8' },
