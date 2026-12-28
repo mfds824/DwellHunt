@@ -62,12 +62,10 @@ export function budgetSummary(minimum, maximum, purpose) {
 /** The chosen budget in rows of [label, lowest, highest], so each amount can stand under its own box. */
 export function budgetRows(minimum, maximum, kind) {
   const has = v => v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0, full = v => Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
-  const price = n => n >= 1e9 ? `LKR ${full((n / 1e9).toFixed(1))} billion` : `LKR ${full((n / 1e6).toFixed(n >= 1e7 ? 0 : 1))} million`;
   const row = (label, show) => [label, has(minimum) ? show(minimum) : 'Any', has(maximum) ? show(maximum) : 'Any'];
   if (!has(minimum) && !has(maximum)) return [];
   if (kind === 'buy') return [row('Home price', v => `LKR ${full(v)} million`)];
-  const month = row(kind === 'rent' ? 'Rent a month' : 'Payment a month', v => 'LKR ' + full(Number(v) * 1000));
-  return kind === 'rent' ? [month] : [month, row('Home price, about', v => price(priceForMonthly(Number(v) * 1000)))];
+  return [row(kind === 'rent' ? 'Rent a month' : 'Payment a month', v => 'LKR ' + full(Number(v) * 1000))];
 }
 export function rentalPeriod(p) {
   // The original inventory stores monthly rent without a separate period field.

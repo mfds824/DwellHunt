@@ -1,7 +1,7 @@
 /* The "All homes" page (#homes). The search is one sentence a visitor completes, and the prices are a street at night:
  * every house stands at its price, and the houses that fit have their lights on. The address keeps the whole search, so it
  * can be sent to family. Homes come in the order the visitor chooses; nothing is mixed in between them. */
-import { comparisonPriceLKR } from './homepage-search.js?v=20261228-al1';
+import { comparisonPriceLKR } from './homepage-search.js?v=20261228-al2';
 
 export const PAGE = 24, STEPS = 28;
 const DEALS = [['buy', 'buy'], ['rent', 'rent'], ['stay', 'stay in']], SORTS = [['new', 'Newest first'], ['low', 'Lowest price first'], ['high', 'Highest price first']];

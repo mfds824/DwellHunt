@@ -1,5 +1,5 @@
-import { budgetPresets, budgetError, selectedBudgetPreset, budgetRows, locationSuggestions, locationQuery, budgetKind } from "./homepage-search.js?v=20261228-al1";
-import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261228-al1";
+import { budgetPresets, budgetError, selectedBudgetPreset, budgetRows, locationSuggestions, locationQuery, budgetKind } from "./homepage-search.js?v=20261228-al2";
+import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261228-al2";
 import { buyerPreview } from "./listing-preview.js?v=20261228-dv1";
 import { createAgencyPage } from "./agency-page.js?v=20261228-bm1";
 import { createAgentProfiles } from "./agent-profiles.js?v=20261228-bm1";
@@ -341,7 +341,7 @@ export function createHomepage(
                   [["total", "Total price"], ["monthly", "Monthly payment"]].map(([mode, label]) => button(label, () => { setBudgetMode(mode); setMinPrice(""); setMaxPrice(""); },
                     "dh-chip", { key: mode, "aria-pressed": budgetMode === mode }))),
                 h("fieldset", { className: "dh-price-range", "aria-describedby": budgetProblem ? "dh-budget-error" : "dh-budget-summary" },
-                  h("legend", null, budgetLabel),
+                  h("legend", null, h("b", null, kind === "monthly" ? "Monthly payment" : kind === "rent" ? "Rent a month" : "Total price"), h("span", null, kind === "buy" ? "Type in millions: 50 means LKR 50 million" : "Type in thousands: 100 means LKR 100,000")),
                   h("div", { className: "dh-price-controls" },
                     h("div", null, h("label", { htmlFor: "dh-min-price" }, "Minimum"),
                       h("input", { id: "dh-min-price", type: "number", min: 0, step: "any", inputMode: "decimal", value: minPrice, placeholder: "Any",
@@ -351,7 +351,6 @@ export function createHomepage(
                         "aria-invalid": !!budgetProblem, onChange: e => setMaxPrice(e.target.value) }))),
                   h("output", { id: "dh-budget-summary", className: "dh-budget-rows", "aria-live": "polite", "aria-atomic": true },
                     budgetProblem ? null : budgetRows(minPrice, maxPrice, kind).map(([label, low, high]) => h("span", { key: label }, h("small", null, label), h("b", null, low), h("b", null, h("span", { className: "dh-sr-only" }, "to "), high))))),
-                kind === "monthly" && h("p", { className: "dh-search-note" }, "Estimated home-loan payment with 20% down, 12% interest over 20 years. A rough guide, not a loan offer."),
                 purpose === "rent" && h("p", { className: "dh-search-note" }, "Prices compare per month. Short stays need the owner or agency to confirm dates."),
                 h("div", { className: "dh-more-actions" },
                   button("Reset", resetAll, "dh-chip"))))))),
