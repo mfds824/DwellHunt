@@ -299,3 +299,5 @@ body.dh-lp-open #dwellhunt-chat { display: none !important; }
 /* A rental the owner handles: their number and two buttons in place of the enquiry form. */
 .dh-lp .dh-lp-direct { display: grid; gap: 14px; align-content: start; } .dh-lp .dh-lp-direct h3, .dh-lp .dh-lp-direct p { margin: 0; } .dh-lp-number { width: fit-content; color: var(--lk-navy); font: 400 clamp(26px, 3.4vw, 38px)/1.2 var(--lk-serif); font-variant-numeric: lining-nums; text-decoration: none; }
 .lx-meet .dh-lp-contact.dh-lp-direct .dh-lp-ways { display: flex; margin: 6px 0; } .lx-meet .dh-lp-direct .dh-lp-ways a { flex: 1 1 200px; font-size: 16px; }
+/* The vision follows a light part of the page, so it needs its own room at the top. */
+.dh-home .dh-pros + .dh-vision { padding-top: clamp(64px, 7vw, 110px); }

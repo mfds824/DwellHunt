@@ -26,7 +26,7 @@ export function createHomepage(
   const h = React.createElement;
   const OwnerFeed = createOwnerFeed(React);
   const SavedButton = createSavedButton(React);
-  const { AgentStrip, AgentProfileOverlay } = createAgentProfiles(React);
+  const { AgentProfileOverlay } = createAgentProfiles(React);
   const AgencyPage = createAgencyPage(React);
   const ProjectCard = createProjectCard(React);
   const labels = {
@@ -92,7 +92,6 @@ export function createHomepage(
           button("Buy", () => browse("buy"), "dh-side-link"),
           button("Rent", () => browse("rent"), "dh-side-link"),
           button("All homes", () => home(() => { location.hash = "homes"; }), "dh-side-link"),
-          button("Find an agent", () => home(() => scrollToSection("dh-agents")), "dh-side-link"),
           button("List a property", listProperty, "dh-side-link"),
           h("a", { href: "#dh-journeys", className: "dh-side-link", onClick: (e) => { e.preventDefault(); home(() => scrollToSection("dh-journeys")); } }, "How it works"),
           button(signedIn ? "Agent portal" : "Agent sign in", () => {
@@ -369,7 +368,6 @@ export function createHomepage(
           h("p", null, "Own a home or work as an agent?"),
           button("List a property", () => go(store, "list-property"), "dh-line"))),
       h(ClientWays, { store }),
-      h(AgentStrip),
       h(AgentProfileOverlay),
       h(AgencyPage),
       h("section", { className: "dh-vision", "aria-label": "Our vision and mission" },
