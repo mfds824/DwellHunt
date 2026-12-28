@@ -78,6 +78,7 @@ header.dh-topbar .dh-saved-top { height: 44px; margin: 0; padding: 0 6px; border
 .dh-more-filters .dh-more-filters-body { grid-template-columns: 1.2fr 1.2fr 1.6fr; gap: 16px 34px; align-items: start; padding: 18px 22px 20px; border-top: 1px solid var(--lk-line); }
 .dh-more-filters-body > label, .dh-price-controls > div { border-bottom: 1px solid rgba(11, 42, 74, .38); } .dh-more-filters .dh-budget-mode { gap: 8px; padding: 0; background: none; border-radius: 0; }
 .dh-home-search .dh-price-range { padding: 0; border: 0; } .dh-price-range legend { padding: 0; } .dh-price-controls { gap: 20px; } .dh-price-controls label { font-weight: 500 !important; }
+.dh-budget-rows { display: grid; gap: 10px; margin-top: 12px; color: var(--lk-navy); } .dh-budget-rows > span { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; } .dh-budget-rows small { grid-column: 1 / -1; font-size: 13px; } .dh-budget-rows b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .dh-home .dh-search-note { grid-column: 1 / -1; color: var(--lk-navy); font-size: 14px; } .dh-more-filters .dh-more-actions { grid-column: 1 / -1; gap: 8px; }
 
 /* ---- Listings: one home at a time, its details on a small gold deed ---- */

@@ -1,10 +1,10 @@
-import { budgetPresets, budgetError, selectedBudgetPreset, budgetSummary, locationSuggestions, locationQuery, budgetKind } from "./homepage-search.js?v=20261126-q1";
-import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261228-dv1";
+import { budgetPresets, budgetError, selectedBudgetPreset, budgetRows, locationSuggestions, locationQuery, budgetKind } from "./homepage-search.js?v=20261228-al1";
+import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261228-al1";
 import { buyerPreview } from "./listing-preview.js?v=20261228-dv1";
 import { createAgencyPage } from "./agency-page.js?v=20261228-bm1";
 import { createAgentProfiles } from "./agent-profiles.js?v=20261228-bm1";
 import { createProjectCard } from "./project-view.js?v=20261228-bm1";
-import { AgentChip } from "./agent-chip.js?v=20261228-ct1";
+import { AgentChip } from "./agent-chip.js?v=20261228-al1";
 import { riseWhenSeen, sized } from "./deed-art.js?v=20261223-nl1";
 import { isSampleHomePhoto, samplePhoto } from "./sample-homes.js?v=20261228-bm1";
 const homePhoto = (url, width) => isSampleHomePhoto(url) ? samplePhoto(url, width) : sized(url, width);
@@ -91,6 +91,7 @@ export function createHomepage(
         h("div", { className: "dh-side-links" },
           button("Buy", () => browse("buy"), "dh-side-link"),
           button("Rent", () => browse("rent"), "dh-side-link"),
+          button("All homes", () => home(() => { location.hash = "homes"; }), "dh-side-link"),
           button("Find an agent", () => home(() => scrollToSection("dh-agents")), "dh-side-link"),
           button("List a property", listProperty, "dh-side-link"),
           h("a", { href: "#dh-journeys", className: "dh-side-link", onClick: (e) => { e.preventDefault(); home(() => scrollToSection("dh-journeys")); } }, "How it works"),
@@ -348,7 +349,8 @@ export function createHomepage(
                     h("div", null, h("label", { htmlFor: "dh-max-price" }, "Maximum"),
                       h("input", { id: "dh-max-price", type: "number", min: 0, step: "any", inputMode: "decimal", value: maxPrice, placeholder: "Any",
                         "aria-invalid": !!budgetProblem, onChange: e => setMaxPrice(e.target.value) }))),
-                  h("output", { id: "dh-budget-summary", className: "dh-search-note", "aria-live": "polite", "aria-atomic": true }, budgetSummary(minPrice, maxPrice, kind))),
+                  h("output", { id: "dh-budget-summary", className: "dh-budget-rows", "aria-live": "polite", "aria-atomic": true },
+                    budgetProblem ? null : budgetRows(minPrice, maxPrice, kind).map(([label, low, high]) => h("span", { key: label }, h("small", null, label), h("b", null, low), h("b", null, h("span", { className: "dh-sr-only" }, "to "), high))))),
                 kind === "monthly" && h("p", { className: "dh-search-note" }, "Estimated home-loan payment with 20% down, 12% interest over 20 years. A rough guide, not a loan offer."),
                 purpose === "rent" && h("p", { className: "dh-search-note" }, "Prices compare per month. Short stays need the owner or agency to confirm dates."),
                 h("div", { className: "dh-more-actions" },

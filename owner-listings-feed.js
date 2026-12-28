@@ -9,8 +9,9 @@ import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261228-
 import { experiments, whenSeen } from './experiments.js?v=20261221-ex1';
 import { loadDeedArt, deedFrame, deedSeal, sized as cloudSized, riseWhenSeen } from './deed-art.js?v=20261223-nl1';
 import { SAMPLE_HOMES, isSampleHomePhoto, samplePhoto } from './sample-homes.js?v=20261228-bm1';
-import { filterHomeListings } from './homepage-search.js?v=20261213-li3';
+import { filterHomeListings, normalizeLocation } from './homepage-search.js?v=20261228-al1';
 import { buyerPreview, holdPreview, previewFile } from './listing-preview.js?v=20261228-dv1';
+import { createAllHomes, queryFromHash, hashFromQuery, queryFromSearch } from './all-homes.js?v=20261228-al1';
 import { bestMatches, closestHomes } from './best-match.js?v=20261228-bm1';
 import { createPhoneField, phoneWithCode } from "./phone-field.js?v=20261218-p1";
 const DWELLHUNT_PHONE = '94770153678';
@@ -500,11 +501,15 @@ export function createOwnerFeed(React) {
           : h('p', { className: 'dh-saved-empty' }, 'Nothing saved yet. Tap ♡ on any home to keep it here.'),
         h('p', { className: 'dh-saved-note' }, 'Saved on this phone or computer only.')));
   }
+  // When nothing on the "All homes" page fits: the homes that fit the most of the sentence, for the same kind of deal.
+  const closest = (list, q) => { const same = list.filter(l => (l.purpose === 'buy' ? 'buy' : isStay(l) ? 'stay' : 'rent') === q.deal), near = closestHomes(same, { location: q.place.slice(2), category: q.type, bedrooms: q.beds ? String(q.beds) : 'any' }, fitsSearch, 3); return near.length ? near : same.slice(0, 3); };
+  const AllHomes = createAllHomes(React, { sized, safeImage, ownerPriceText, ownerPlace, ownerFacts, isAgentListing, offersVideo, closest });
   return function OwnerFeed() {
     const [preview] = React.useState(() => buyerPreview()); // the seller's own unsent home, inside the listing form
     const [listings, setListings] = React.useState(preview ? [preview] : []);
     React.useEffect(() => { if (preview) holdPreview(); }, []);
     const [open, setOpen] = React.useState(() => referenceFromHash(location.hash));
+    const [all, setAll] = React.useState(() => queryFromHash(location.hash)), fromAll = React.useRef(false); // the "All homes" page, and a home opened from it
     const [toContact, setToContact] = React.useState(false);
     const [saved, setSaved] = useSavedListings(React);
     const [savedOnly, setSavedOnly] = React.useState(false);
@@ -520,7 +525,7 @@ export function createOwnerFeed(React) {
     React.useEffect(() => { if (preview) return undefined; let live = true; loadHomes().then(list => { if (live) setListings(list); }); return () => { live = false; }; }, []);
     React.useEffect(() => { let live = true; loadAgents().then(list => { if (live) setAgents(Object.fromEntries(list.map(a => [a.id, a]))); }); return () => { live = false; }; }, []);
     React.useEffect(() => {
-      const sync = () => { setToContact(takeQuestion()); setOpen(referenceFromHash(location.hash)); };
+      const sync = () => { const ref = referenceFromHash(location.hash), page = queryFromHash(location.hash); setToContact(takeQuestion()); setOpen(ref); if (page) { fromAll.current = false; setAll(old => old || page); } else if (!ref || !fromAll.current) setAll(null); };
       window.addEventListener('hashchange', sync); return () => window.removeEventListener('hashchange', sync);
     }, []);
     // One home in front at a time, the next ones waiting at the sides: arrows, arrow keys or a swipe.
@@ -545,6 +550,7 @@ export function createOwnerFeed(React) {
     };
     const current = open && listings.find(l => l.reference === open);
     if (!listings.length) return null;
+    const seeAll = () => { const s = search || {}, q = queryFromSearch(s, purpose), place = normalizeLocation(s.location), at = place && listings.find(l => normalizeLocation((l.location || {}).city) === place); if (at) q.place = 'c:' + at.location.city; location.hash = hashFromQuery(q); };
     const savedHere = listings.filter(l => saved.includes(l.reference));
     const both = listings.some(l => l.purpose === 'buy') && listings.some(l => l.purpose === 'rent');
     const exact = search ? searchResults(listings, search) : [], closest = search && !exact.length ? closestHomes(listings, search, fitsSearch) : [];
@@ -605,11 +611,13 @@ export function createOwnerFeed(React) {
           both && tab('', 'All'), both && tab('buy', 'For sale'), both && tab('rent', 'For rent'),
           savedHere.length > 0 && h('button', { type: 'button', className: 'dh-chip dh-saved-chip', 'aria-pressed': savedOnly && savedHere.length > 0,
             onClick: () => setSavedOnly(v => !v) }, `♥ Saved (${savedHere.length})`)),
-        h('p', { className: 'dh-feed-count', 'aria-live': 'polite' }, slides.length > 1 ? `${front + 1} of ${slides.length} homes` : slides.length ? '1 home' : ''),
+        h('p', { className: 'dh-feed-count', 'aria-live': 'polite' }, slides.length > 1 ? `${front + 1} of ${slides.length} ${shown.length > slides.length ? 'newest ' : ''}homes` : slides.length ? '1 home' : ''),
         !preview && slides.some(l => l.sample) && h('p', { className: 'dh-feed-who' }, 'Homes marked “Sample” are examples only.')),
+      !preview && listings.length > 1 && h('div', { className: 'dh-feed-allrow' }, h('button', { type: 'button', className: 'dh-feed-all', onClick: seeAll }, 'See all homes')),
       open && !current && h('p', { className: 'dh-results-note', role: 'status' }, 'That listing is no longer available. Browse the other homes above.')),
+      all && h(AllHomes, { listings, start: all, saved, onSave: ref => setSaved(list => toggleSavedListing(list, ref)), covered: !!current, onOpen: ref => { fromAll.current = true; location.hash = 'owner-listing=' + ref; }, onClose: () => { setAll(null); history.replaceState(null, '', location.pathname + location.search); } }),
       // Outside the section, so nothing in the section can hold the full-screen page back.
       current && h(ListingPage, { listing: current, agentInfo: agentOf(current), toContact, saved: saved.includes(current.reference), onSave: () => setSaved(list => toggleSavedListing(list, current.reference)),
-        others: bestMatches(listings.filter(o => current.sample || !o.sample), current, { search, fits: fitsSearch }), onClose: () => { if (!backToAgency()) show(''); }, onOpen: show }));
+        others: bestMatches(listings.filter(o => current.sample || !o.sample), current, { search, fits: fitsSearch }), onClose: () => { if (backToAgency()) return; if (fromAll.current && all) history.back(); else show(''); }, onOpen: show }));
   };
 }
