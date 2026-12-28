@@ -31,6 +31,7 @@
       .pill:disabled { opacity: .5; cursor: default; }
       .banner { border-radius: 12px; padding: 12px 14px; margin-top: 14px; font-size: 15px; }
       .banner.warn { background: var(--warn-bg); color: var(--warn); }
+      .connect { margin-top: 18px; padding: 20px; border: 2px solid var(--brand); border-radius: 12px; } .connect h2 { margin: 0 0 6px; } .connect p { margin: 0 0 14px; } .connect .note { margin: 12px 0 0; }
       .banner.ok { background: var(--chip); color: var(--brand); }
       .day { padding: 16px 20px; }
       .day-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
@@ -92,6 +93,7 @@
             <button class="pill" id="clear" type="button">Clear this tab</button>
           </div>
           <div id="state" class="banner hidden" role="status"></div>
+          <div id="connect" class="connect hidden"><h2>One last step</h2><p id="connect-text"></p><button class="save" id="connect-go" type="button">Connect Telegram</button><p class="note">Telegram opens. Press START there, and you are done.</p></div>
           <a id="back" class="pill hidden" href="https://t.me/PropertyOwnerBot" style="display:inline-block;margin-top:12px;text-decoration:none">← Back to Telegram</a>
         </section>
         <div id="days"></div>
@@ -222,9 +224,11 @@
           $('title').textContent = r.title; $('week').textContent = weekText(r.week);
           $('soon-note').textContent = 'Times less than ' + LEAD_HOURS + ' hours away are greyed out, because you need time to answer each request.';
           $('soon-note').classList.toggle('hidden', open('0-0800'));
-          $('wait-note').textContent = r.waiting === 'check' ? 'We are still checking your listing. Buyers see these times once it is live and you are on our Telegram bot.' : 'Buyers cannot see these times yet. Open the Telegram link in the email about your live listing and press Start.';
+          $('wait-note').textContent = r.waiting === 'check' ? 'We are still checking your listing. Buyers see these times ' + (r.linked ? 'as soon as it is live.' : 'once it is live and Telegram is connected.') : 'Your listing is live, but buyers cannot see these times until Telegram is connected.';
           $('wait-note').classList.toggle('hidden', !r.waiting);
           $('loading').classList.add('hidden'); $('app').classList.remove('hidden'); $('footer').classList.remove('hidden');
+          $('connect').classList.toggle('hidden', !(r.waiting && r.linked === false && r.status === 'saved'));
+          $('connect-text').textContent = 'Viewing requests reach you on Telegram. Connect it now, and buyers can ask for your times ' + (r.waiting === 'check' ? 'as soon as your listing is live.' : 'straight away.');
           build(); refresh();
           if (!r.editable) say('warn', 'This week has passed, so these times can no longer be changed.');
           else if (r.paused) say('warn', '⏸ Viewings are paused this week. Choose times and save to open them again.');
@@ -270,7 +274,7 @@
             // Nothing new buyers can book: stay on the page with the reason, so the owner can fix it.
             if (!r.paused && data.video && !openCount('video')) { savedText(r, done(r)); mode = 'video'; build(); refresh(); window.scrollTo(0, 0); return; }
             // Opened from the website after sending a listing: stay here, and nothing is waiting in Telegram yet.
-            if (r.waiting) { say(r.paused ? 'warn' : 'ok', done(r) + ' You can close this page now.'); window.scrollTo(0, 0); return; }
+            if (r.waiting) { say(r.paused ? 'warn' : 'ok', done(r) + (r.linked === false && !r.paused ? '' : ' You can close this page now.')); if (r.linked === false && !r.paused) $('connect').scrollIntoView({ block: 'center' }); else window.scrollTo(0, 0); return; }
             say(r.paused ? 'warn' : 'ok', done(r) + (tg ? ' Returning to Telegram…' : '')); finish();
           });
         }
@@ -278,6 +282,15 @@
           var n = openCount('video');
           return n ? '✅ Saved. ' + canAsk(n) : 'Saved'; }); });
         $('same').addEventListener('click', function () { act('same', null, function (r) { return openCount('video') ? '✅ Copied last week: ' + ((r.slots || []).length + (r.visitSlots || []).length) + ' times saved.' : 'Copied last week'; }); });
+        $('connect-go').addEventListener('click', function () {
+          if (busy) return; busy = true; $('connect-go').disabled = true; $('connect-go').textContent = 'Opening Telegram…';
+          call('connect').then(function (r) {
+            busy = false; $('connect-go').disabled = false; $('connect-go').textContent = 'Connect Telegram';
+            if (r.ok && r.connect) { location.href = r.connect; return; }
+            if (r.ok && r.linked) { show(r); return; }
+            say('warn', MESSAGES[r.code] || 'Telegram could not be opened. Please try again.');
+          });
+        });
         $('mode-visit').addEventListener('click', function () { mode = 'visit'; build(); refresh(); });
         $('mode-video').addEventListener('click', function () { mode = 'video'; build(); refresh(); });
         $('pause').addEventListener('click', function () { act('pause', null, function () { return '⏸ Paused. Buyers will not see any times this week.'; }); });

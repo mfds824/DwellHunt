@@ -526,7 +526,7 @@ export function createOwnerListing(React) {
         offerTimes && h('div', { className: 'dh-owner-note dh-sent-times' }, h('strong', null, 'Choose your viewing times'),
           h('p', null, agent ? 'When can you show your homes? You do this once, and buyers see your free times on all your live listings.'
             : 'When can you show your home on a video call? It takes about a minute. Buyers can ask for these times once your listing is live.'),
-          !agent && h('p', null, 'Viewing requests come to you on Telegram. If you are not there yet, we email you a link when your listing goes live: open it and press Start. Buyers see your times after that.'),
+          !agent && h('p', null, 'Viewing requests come to you on Telegram. After you save your times, connect it with one tap.'),
           agent ? button('Choose my times', onTimes, primary)
             : h('a', { className: primary + ' inline-block', href: send.timesUrl, target: '_blank', rel: 'noopener' }, 'Choose my times'),
           h('p', { className: 'dh-owner-hint' }, agent ? 'You can also do this later, in “Times” on your dashboard.' : 'No time now? You can choose later on Telegram.')),

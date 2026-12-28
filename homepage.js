@@ -4,7 +4,7 @@ import { buyerPreview } from "./listing-preview.js?v=20261228-dv1";
 import { createAgencyPage } from "./agency-page.js?v=20261228-bm1";
 import { createAgentProfiles } from "./agent-profiles.js?v=20261228-bm1";
 import { createProjectCard } from "./project-view.js?v=20261228-bm1";
-import { AgentChip } from "./agent-chip.js?v=20261228-dv1";
+import { AgentChip } from "./agent-chip.js?v=20261228-ct1";
 import { riseWhenSeen, sized } from "./deed-art.js?v=20261223-nl1";
 import { isSampleHomePhoto, samplePhoto } from "./sample-homes.js?v=20261228-bm1";
 const homePhoto = (url, width) => isSampleHomePhoto(url) ? samplePhoto(url, width) : sized(url, width);
