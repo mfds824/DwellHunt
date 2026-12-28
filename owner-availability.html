@@ -222,7 +222,7 @@
           $('title').textContent = r.title; $('week').textContent = weekText(r.week);
           $('soon-note').textContent = 'Times less than ' + LEAD_HOURS + ' hours away are greyed out, because you need time to answer each request.';
           $('soon-note').classList.toggle('hidden', open('0-0800'));
-          $('wait-note').textContent = r.waiting === 'check' ? 'We are still checking your listing. Buyers see these times once it is live and you have joined us on Telegram.' : 'Buyers see these times once you have joined us on Telegram. The link is in the email about your live listing.';
+          $('wait-note').textContent = r.waiting === 'check' ? 'We are still checking your listing. Buyers see these times once it is live and you are on our Telegram bot.' : 'Buyers cannot see these times yet. Open the Telegram link in the email about your live listing and press Start.';
           $('wait-note').classList.toggle('hidden', !r.waiting);
           $('loading').classList.add('hidden'); $('app').classList.remove('hidden'); $('footer').classList.remove('hidden');
           build(); refresh();

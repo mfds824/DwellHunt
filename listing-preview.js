@@ -61,7 +61,7 @@ export function createListingPreview(React) {
   /** listing = previewListing(...); onPhotos opens the photo step. */
   return function ListingPreview({ listing, onPhotos }) {
     const [open, setOpen] = React.useState(false), [scene, setScene] = React.useState('card'), [device, setDevice] = React.useState('phone'), [full, setFull] = React.useState(false), [ready, setReady] = React.useState(false), [room, setRoom] = React.useState(0);
-    const box = React.useRef(null), frame = React.useRef(null), stage = React.useRef(null), rent = listing.purpose === 'rent', person = !rent ? 'buyer' : listing.rentalType === 'short-stay' ? 'guest' : 'renter', people = person + 's';
+    const box = React.useRef(null), frame = React.useRef(null), want = React.useRef('card'), stage = React.useRef(null), rent = listing.purpose === 'rent', person = !rent ? 'buyer' : listing.rentalType === 'short-stay' ? 'guest' : 'renter', people = person + 's';
     window.dhBuyerPreview = listing; // read by the frame while it loads
     React.useEffect(() => { loadDeedArt(); return () => { delete window.dhBuyerPreview; }; }, []);
     React.useEffect(() => {
@@ -75,9 +75,9 @@ export function createListingPreview(React) {
     }, [full]);
     const place = (listing.location || {}).city || (listing.location || {}).district || '';
     if (!listing.photos.length) return h('section', { className: 'bp is-empty' }, h('h3', null, 'Add a photo to see your page'), h('p', null, `Your listing page is built around your photos.`), h('button', { type: 'button', className: 'bp-gold', onClick: onPhotos }, 'Add photos'));
-    const go = next => { setScene(next); try { const w = frame.current.contentWindow; w.location.hash = next === 'page' ? 'owner-listing=' + PREVIEW_REF : 'homes'; } catch { /* still loading */ } };
+    const go = next => { want.current = next; setScene(next); if (!ready) return; try { const w = frame.current.contentWindow; w.location.hash = next === 'page' ? 'owner-listing=' + PREVIEW_REF : 'homes'; } catch { /* still loading */ } };
     // A buyer who taps the card inside the frame moves to the full page, so the buttons follow what is on screen.
-    const loaded = () => { setReady(true); try { const w = frame.current.contentWindow; const see = () => setScene(w.document.querySelector('.dh-lp') ? 'page' : 'card'); new w.MutationObserver(see).observe(w.document.body, { childList: true, subtree: true }); see(); } catch { /* not ours */ } };
+    const loaded = () => { setReady(true); try { const w = frame.current.contentWindow; const see = () => setScene(w.document.querySelector('.dh-lp') ? 'page' : 'card'); new w.MutationObserver(see).observe(w.document.body, { childList: true, subtree: true }); see(); if (want.current === 'page') w.location.hash = 'owner-listing=' + PREVIEW_REF; } catch { /* not ours */ } };
     const wide = device === 'computer' && (full || room >= 560), w = wide ? 1280 : 390, tall = wide ? 800 : 740, scale = room ? Math.min(1, room / (w + (wide ? 0 : 20))) : 1;
     const pick = (now, value, label, act) => h('button', { type: 'button', 'aria-pressed': now === value, onClick: () => act(value) }, label);
     return h('section', { className: 'bp' + (open ? ' is-open' : '') + (full ? ' is-full' : ''), 'aria-labelledby': 'bp-title', ref: stage },
@@ -96,7 +96,7 @@ export function createListingPreview(React) {
           h('div', { className: 'bp-device' + (wide ? ' is-wide' : ''), style: full ? undefined : { width: (w + (wide ? 0 : 20)) * scale, height: (tall + (wide ? 0 : 20)) * scale } },
             !ready && h('p', { className: 'bp-wait', role: 'status' }, 'Opening your page…'),
             h('iframe', { ref: frame, src: frameUrl(), title: `Your listing as ${people} see it`, onLoad: loaded, style: full ? undefined : { width: w, height: tall, transform: `scale(${scale})` } }))),
-        !rent && h('p', { className: 'bp-tip' }, 'On the live page, buyers also get a tool to plan their payments.')));
+        h('p', { className: 'bp-tip' }, `On the live page, ${people} also see ${rent ? '' : 'a tool to plan their payments, '}answers to common questions and more listings.`)));
   };
 }
 /** How complete the listing is, with a way back to what is missing. */

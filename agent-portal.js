@@ -13,7 +13,7 @@ import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uplo
 import { createDescriptionEditor } from './description-editor.js?v=20261228-bm1';
 import { createNearbyEditor } from './nearby.js?v=20261228-pr1';
 import { formatPriceInput, priceInWords } from './price-input.js?v=20261126-pw2';
-import { createStartDoors } from './start-doors.js?v=20261228-bm1';
+import { createStartDoors } from './start-doors.js?v=20261228-dv1';
 import { createPhoneField, phoneWithCode, splitPhone } from './phone-field.js?v=20261218-p1';
 
 const SESSION_KEY = 'dwellhunt_agent_session';

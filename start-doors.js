@@ -48,7 +48,7 @@ export function createStartDoors(React) {
     const actions = {
       agents: [main('Join as an agent', onAgent), h('button', { type: 'button', className: 'dh-line fd-quiet', onClick: onSignIn }, 'I already have an account')],
       agencies: [link('Register my agency', '#agency=join', 'fd-go'), link('See a sample page', '#agency=sample')],
-      developers: [link('Tell us about my project', developerChat, 'fd-go', true), link('See a sample page', './project-sample.html')],
+      developers: [link('Tell us about your project', developerChat, 'fd-go', true), link('See a sample page', './project-sample.html')],
       owners: [main('List my home', onOwner)],
     }[p.id];
     return h('div', { className: 'fd' + (going ? ' is-going' : '') },

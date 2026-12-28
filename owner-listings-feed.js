@@ -5,12 +5,12 @@ import { backToAgency, takeQuestion } from './agency-link.js?v=20261228-bm1';
 import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261228-bm1';
 import { buyerTimeZone, placeName, sameTime, localTime, zoneChoices, dayAndNight, firstGoodDay, nextGoodTime } from './time-zones.js?v=20261223-tz1';
 import { placeLine } from './place-line.js?v=20261218-n1';
-import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261228-pr1";
+import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261228-dv1";
 import { experiments, whenSeen } from './experiments.js?v=20261221-ex1';
 import { loadDeedArt, deedFrame, deedSeal, sized as cloudSized, riseWhenSeen } from './deed-art.js?v=20261223-nl1';
 import { SAMPLE_HOMES, isSampleHomePhoto, samplePhoto } from './sample-homes.js?v=20261228-bm1';
 import { filterHomeListings } from './homepage-search.js?v=20261213-li3';
-import { buyerPreview, holdPreview, previewFile } from './listing-preview.js?v=20261228-pr1';
+import { buyerPreview, holdPreview, previewFile } from './listing-preview.js?v=20261228-dv1';
 import { bestMatches, closestHomes } from './best-match.js?v=20261228-bm1';
 import { createPhoneField, phoneWithCode } from "./phone-field.js?v=20261218-p1";
 const DWELLHUNT_PHONE = '94770153678';
@@ -517,7 +517,7 @@ export function createOwnerFeed(React) {
     React.useEffect(() => { if (listings.some(l => !l.sample && !l.preview) && saved.some(ref => !listings.some(l => l.reference === ref))) setSaved(saved.filter(ref => listings.some(l => l.reference === ref))); }, [listings, saved]);
     // Public agent profiles (one request, shared with the "Verified agents" strip) give each agent card a photo and name.
     const [agents, setAgents] = React.useState({});
-    React.useEffect(() => { let live = true; loadHomes().then(list => { if (live) setListings(preview ? [preview, ...list] : list); }); return () => { live = false; }; }, []);
+    React.useEffect(() => { if (preview) return undefined; let live = true; loadHomes().then(list => { if (live) setListings(list); }); return () => { live = false; }; }, []);
     React.useEffect(() => { let live = true; loadAgents().then(list => { if (live) setAgents(Object.fromEntries(list.map(a => [a.id, a]))); }); return () => { live = false; }; }, []);
     React.useEffect(() => {
       const sync = () => { setToContact(takeQuestion()); setOpen(referenceFromHash(location.hash)); };

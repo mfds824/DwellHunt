@@ -494,13 +494,14 @@ export function createListingPage(React, d) {
             agent && isAgencyId(who && who.agencyId) && h('button', { type: 'button', className: 'dh-line', onClick: () => openAgency(who.agencyId) }, 'See the agency page')),
           !sample && h(ContactCard, { listing: l }))),
 
-        h('section', { className: 'lx-ask' }, h('div', { className: 'lx-wrap' }, h('h2', { 'data-rise': '' }, 'Good to know'),
+        // The seller's own preview ends at the enquiry form: no other homes, and no questions meant for buyers.
+        !l.preview && h('section', { className: 'lx-ask' }, h('div', { className: 'lx-wrap' }, h('h2', { 'data-rise': '' }, 'Good to know'),
           h('div', null, questions.map(([q, a]) => h('details', { key: q }, h('summary', null, q, h('i', { 'aria-hidden': 'true' })), h('p', null, a))),
             h('p', { className: 'dh-ol-diligence' }, 'DwellHunt checks who is listing a property but does not guarantee title, boundaries or approvals. Before paying any money, have a lawyer check the deed and do a title search.'),
             guideFor(l) && h('p', { className: 'dh-lp-guide' }, 'Guide: ', h('a', { href: './guides/' + guideFor(l)[0] + '.html' }, guideFor(l)[1] + ' →')),
             !sample && h(ReportListing, { key: l.reference, listing: l })))),
 
-        others.length > 0 && h('section', { className: 'lx-others' }, h('div', { className: 'lx-wrap' }, h('h2', { 'data-rise': '' }, 'More listings'),
+        !l.preview && others.length > 0 && h('section', { className: 'lx-others' }, h('div', { className: 'lx-wrap' }, h('h2', { 'data-rise': '' }, 'More listings'),
           h('div', null, others.map(({ l: o, why }) => h('button', { key: o.reference, type: 'button', className: 'dh-lp-other', onClick: () => onOpen(o.reference) },
             h('span', { className: 'lx-shot' }, h('img', { src: d.sized(d.safeImage(o.photos[0] && o.photos[0].url), 700), alt: '', loading: 'lazy' })),
             h('strong', null, titleCase(d.ownerPlace(o))), h('span', null, d.ownerPriceText(o)), h('span', null, d.ownerFacts(o).join(' · ')), why.length > 0 && h('span', { className: 'lx-why' }, why.join(' · ')))))))),
