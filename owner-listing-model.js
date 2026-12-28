@@ -1,4 +1,4 @@
-import { cleanNearby } from './nearby.js?v=20261227-nb1';
+import { cleanNearby } from './nearby.js?v=20261228-pr1';
 import { safeVideoUrl } from './video-upload.js?v=20261227-nb1';
 // Phase A owner listing model: a private owner lists ONE property; DwellHunt verifies it and stays in the middle.
 // Owner drafts never enter the marketplace's public property store. Public data is built only by publicOwnerListing().
@@ -228,6 +228,25 @@ export function publicText(value, d) {
   return text;
 }
 export const hasContactDetails = value => /(?:\d[\s().-]?){9,}/.test(String(value ?? '')) || /[^\s@]+@[^\s@]+\.[^\s@]+/.test(String(value ?? ''));
+export const MAX_OWN_FEATURES = 8, OWN_FEATURE_LENGTH = 40;
+/** Adds what the seller typed ("Cocktail bar, Wine cellar") to the ticked features. `ticks` is the list with tick boxes:
+ * a typed feature that is already there ticks its box instead. Returns { features, error }; on an error nothing is added. */
+export function addOwnFeatures(d, typed, ticks) {
+  const features = [...d.features], stop = error => ({ features: d.features, error }), same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  for (const part of String(typed || '').split(/[,;\n]/)) {
+    const text = part.replace(/\s+/g, ' ').trim(), name = text.charAt(0).toUpperCase() + text.slice(1);
+    if (!name) continue;
+    if (/\d{7}|@|https?:|www\./i.test(name.replace(/[\s().-]/g, '')) || hasContactDetails(name) || /\bwww\.|\.(com|lk|net|org)\b/i.test(name)) return stop('Please do not add phone numbers, emails or links here.');
+    if (publicText(name, d) !== name) return stop('This includes a private detail, such as your name or address. Please leave it out.');
+    if (!/\p{L}{2}/u.test(name)) return stop('Please write the feature in words, for example “Cocktail bar”.');
+    if (name.length > OWN_FEATURE_LENGTH) return stop(`Please keep each feature to ${OWN_FEATURE_LENGTH} letters or fewer.`);
+    const known = ticks.find(x => same(x, name));
+    if (features.some(x => same(x, name))) continue;
+    if (!known && features.filter(x => !ticks.includes(x)).length >= MAX_OWN_FEATURES) return stop(`You can add up to ${MAX_OWN_FEATURES} of your own features.`);
+    features.push(known || name);
+  }
+  return { features, error: '' };
+}
 /** Why this title cannot be published with the owner's current privacy choices, or an empty string. */
 export function titleProblem(d) {
   const title = String(d.title ?? ''), city = String(d.city ?? '').trim();

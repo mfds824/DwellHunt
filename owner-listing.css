@@ -138,3 +138,38 @@
 .dh-place-empty { padding: 14px; font-size: 14px; color: #47566a; }
 /* The offer to choose viewing times, on the page shown after a listing is sent. */
 .dh-sent-times { display: grid; gap: 12px; justify-items: start; text-align: left; }
+.dh-owner-pair { grid-column: 1 / -1; }
+.dh-own-add { display: flex; gap: 10px; align-items: stretch; } .dh-own-add input { flex: 1; min-width: 0; }
+.dh-own-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.dh-own-list li { display: inline-flex; align-items: center; gap: 6px; padding-left: 12px; border: 1px solid #c9d6e6; border-radius: 999px; background: #eef4fb; color: #0b2a4a; font-size: 14px; }
+.dh-own-list button { min-width: 36px; min-height: 36px; border: 0; background: none; color: inherit; cursor: pointer; }
+/* "See it as a buyer" on the last step (listing-preview.js). */
+.bp { position: relative; display: grid; scroll-margin-top: 84px; overflow: hidden; border-radius: 24px; background: #071c33; color: #fff; font-family: "Plus Jakarta Sans", Arial, sans-serif; }
+.bp > * { grid-area: 1 / 1; min-width: 0; } .bp h3, .bp-checks h3, .bp-next h3 { margin: 0; font-family: "Playfair Display", Georgia, serif; font-weight: 400; line-height: 1.2; }
+.bp button { font: inherit; cursor: pointer; } .bp :focus-visible { outline: 3px solid #d9b566; outline-offset: 2px; }
+.bp-letter { position: relative; z-index: 2; align-self: center; justify-self: center; width: min(560px, calc(100% - 32px)); margin: 48px 16px 72px; padding: 54px clamp(28px, 7vw, 64px) 84px; border: 6px solid #d9b566; box-shadow: inset 0 0 0 3px #fffdf8, inset 0 0 0 4px #b3842f, 0 24px 60px rgba(0, 0, 0, .45); background: #fffdf8; color: #0b2a4a; text-align: center; isolation: isolate; transition: opacity .5s, transform .9s cubic-bezier(.22, .7, .2, 1), visibility 0s .9s; }
+.bp-letter h3 { font-size: clamp(26px, 5vw, 38px); text-wrap: balance; } .bp-letter p { margin: 12px auto 0; max-width: 40ch; font-size: 16px; } .bp-letter .bp-over { margin: 6px 0 10px; color: #6b4a16; font: italic 400 17px/1.4 "Playfair Display", Georgia, serif; }
+.bp-letter .dh-deed-rose { width: 320px; height: 320px; opacity: .15; } .bp-letter .dh-deed-corner { width: 62px; height: 62px; } .bp-letter .is-tl, .bp-letter .is-tr { top: 16px; } .bp-letter .is-bl, .bp-letter .is-br { bottom: 16px; } .bp-letter .is-tl, .bp-letter .is-bl { left: 16px; } .bp-letter .is-tr, .bp-letter .is-br { right: 16px; }
+.bp-letter .dh-deed-crest { width: 160px; height: 30px; } .bp-letter .dh-deed-sealed { bottom: -48px; width: 112px; }
+.bp-gold { min-height: 52px; margin-top: 24px; padding: 0 30px; border: 0; background: #d9b566; color: #0b2a4a; font-size: 17px !important; font-weight: 700 !important; } .bp-gold:hover { background: #e6c67c; }
+.bp-show { padding: 22px clamp(12px, 3vw, 28px) 26px; opacity: 0; visibility: hidden; transform: translateY(26px); transition: opacity .7s .35s, transform .9s .35s cubic-bezier(.22, .7, .2, 1), visibility 0s .35s; }
+.bp:not(.is-open) .bp-show { height: 0; padding-block: 0; }
+.bp.is-open .bp-letter { height: 0; margin-block: 0; padding-block: 0; opacity: 0; visibility: hidden; transform: translateY(-60px) scale(.94); } .bp.is-open .bp-show { opacity: 1; visibility: visible; transform: none; }
+.bp-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; } .bp-tabs { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.bp-tabs button { min-height: 44px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: none; color: #dfe7f0; font-size: 16px; } .bp-tabs button[aria-pressed="true"] { border-color: #d9b566; color: #fff; font-weight: 700; } .bp-tabs.is-small button { font-size: 14px; }
+.bp-tip { margin: 10px 0 16px; color: #dfe7f0; font-size: 15px; } .bp-room { width: 100%; } .bp-room + .bp-tip { margin: 16px 0 0; }
+.bp-device { position: relative; overflow: hidden; margin: 0 auto; border: 10px solid #000; border-radius: 34px; background: #f6efe0; box-sizing: border-box; } .bp-device.is-wide { border: 0; border-radius: 10px; }
+.bp-device iframe { position: absolute; top: 0; left: 0; display: block; max-width: none; border: 0; background: #f6efe0; transform-origin: 0 0; } .bp-wait { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; margin: 0; background: #f6efe0; color: #0b2a4a; font-size: 16px; }
+.bp.is-full { position: fixed; inset: 0; margin: 0 !important; z-index: 100000; border-radius: 0; } .bp.is-full .bp-show { display: flex; flex-direction: column; padding: 8px 16px 12px; transition: none; transform: none; } .bp.is-full .bp-tip { margin: 4px 0 8px; font-size: 14px; } .bp.is-full .bp-room { flex: 1; min-height: 0; }
+.bp.is-full .bp-device { width: min(410px, 100%); height: 100%; } .bp.is-full .bp-device.is-wide { width: 100%; } .bp.is-full .bp-device iframe { width: 100%; height: 100%; } .bp.is-full .bp-room + .bp-tip { display: none; }
+.bp.is-empty { padding: 48px 24px; text-align: center; } .bp.is-empty h3 { font-size: 28px; } .bp.is-empty p { margin: 10px 0 0; font-size: 16px; } .bp.is-empty .bp-gold { justify-self: center; } .bp.is-empty > * { grid-area: auto; }
+.bp-checks, .bp-next { color: #0b2a4a; font-size: 15px; } .bp-checks h3, .bp-next h3 { font-size: 25px; } .bp-checks p { margin: 10px 0 0; max-width: 62ch; }
+.bp-meter { display: flex; gap: 6px; margin-top: 12px; } .bp-meter i { flex: 1; height: 7px; background: #dfe7f0; } .bp-meter i.is-on { background: #d9b566; }
+.bp-checks ul { margin: 12px 0 0; padding: 0; list-style: none; } .bp-checks li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 0; border-bottom: 1px solid #dfe7f0; } .bp-checks li button { min-width: 64px; min-height: 44px; border: 0; background: none; color: #0b2a4a; font: 700 15px "Plus Jakarta Sans", Arial, sans-serif; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.bp-next ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin: 18px 0 0; padding: 0; list-style: none; counter-reset: bp; } .bp-next li { padding-top: 14px; border-top: 2px solid #d9b566; counter-increment: bp; } .bp-next li::before { content: counter(bp); display: block; color: #8a6420; font: 400 26px/1 "Playfair Display", Georgia, serif; font-variant-numeric: lining-nums; } .bp-next strong { display: block; margin-top: 8px; font-size: 16px; } .bp-next li p { margin: 6px 0 0; }
+.bp-calm { margin: 20px 0 0; font-weight: 700; } @media (max-width: 700px) { .bp-next ol { grid-template-columns: 1fr; gap: 18px; } .bp-letter { padding: 44px 26px 76px; } }
+@media (prefers-reduced-motion: reduce) { .bp-letter, .bp-show { transition: none; } }
+/* Inside the frame: only the homes and the full page. */
+html.dh-preview, .dh-preview .dh-lp { scrollbar-width: none; } .dh-preview .dh-owner-feed { padding-top: 34px !important; }
+.dh-preview .dh-topbar, .dh-preview .dh-side-menu, .dh-preview footer, .dh-preview #dwellhunt-chat, .dh-preview .dh-skip, .dh-preview .dh-monthly-estimate { display: none !important; }
+.dh-preview-note { position: fixed; left: 50%; bottom: 96px; z-index: 200; margin: 0; padding: 12px 20px; background: #d9b566; color: #0b2a4a; font: 700 15px "Plus Jakarta Sans", Arial, sans-serif; white-space: nowrap; opacity: 0; transform: translate(-50%, 12px); transition: opacity .25s, transform .25s; pointer-events: none; } .dh-preview-note.is-on { opacity: 1; transform: translate(-50%, 0); }

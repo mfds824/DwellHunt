@@ -1,6 +1,6 @@
-import { OWNER_STEPS, CATEGORY_LABELS, OFFERED_TYPES, APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_TYPES, TENANT_TYPES, ANNEX_POSITIONS, KITCHEN_TYPES, TENURES, VIEWS, SALE_SCOPES, rulesFor, createOwnerDraft, validateOwnerStep,
+import { OWNER_STEPS, CATEGORY_LABELS, OFFERED_TYPES, addOwnFeatures, MAX_OWN_FEATURES, APARTMENT_TYPES, COMMERCIAL_TYPES, LAND_TYPES, TENANT_TYPES, ANNEX_POSITIONS, KITCHEN_TYPES, TENURES, VIEWS, SALE_SCOPES, rulesFor, createOwnerDraft, validateOwnerStep,
   validateOwnerDraft, publicOwnerListing, ownerSubmission, unusualFigures, floorAreaWarning, saveOwnerDraft, loadOwnerDraft, OWNER_DRAFT_KEY, combineOwnerPhone,
-  validatePhotoCount, safeUploadUrl, titleProblem, directRental } from './owner-listing-model.js?v=20261228-bm1';
+  validatePhotoCount, safeUploadUrl, titleProblem, directRental } from './owner-listing-model.js?v=20261228-pr1';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
 import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261227-nb1';
 import { placeLine } from './place-line.js?v=20261218-n1';
@@ -9,10 +9,11 @@ import { loadAgent } from './agent-profiles.js?v=20261228-bm1';
 import { createPlaceBox } from './place-box.js?v=20261228-bm1';
 import { createPhoneField } from './phone-field.js?v=20261218-p1';
 import { createPriceInput } from './price-input.js?v=20261126-pw2';
-import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261228-bm1';
-import { descriptionBlocks, listingKeyFacts } from './description-draft.js?v=20261228-bm1';
+import { suggestOwnerTitles, titleFactsKey } from './title-suggestions.js?v=20261228-pr1';
 import { createDescriptionWriter, draftListing } from './description-editor.js?v=20261228-bm1';
-import { createNearbyPicker, nearbyBoxes, publicArea } from './nearby.js?v=20261227-nb1';
+import { createListingPreview, createListingChecks, listingChecks, previewListing, nextSteps } from './listing-preview.js?v=20261228-pr1';
+import { factIcon, itemIconName } from './fact-icons.js?v=20261228-pr1';
+import { createNearbyPicker, publicArea } from './nearby.js?v=20261228-pr1';
 
 const primary = 'px-6 py-3 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-white font-bold text-xs disabled:opacity-40';
 const secondary = 'px-5 py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-700 hover:bg-stone-50';
@@ -88,6 +89,7 @@ export function createOwnerStart(React) {
 export function createOwnerListing(React) {
   const h = React.createElement;
   const PhoneField = createPhoneField(React), PlaceBox = createPlaceBox(React);
+  const ListingPreview = createListingPreview(React), ListingChecks = createListingChecks(React);
   const PriceInput = createPriceInput(React), DescriptionWriter = createDescriptionWriter(React), NearbyPicker = createNearbyPicker(React);
   const button = (label, onClick, className = secondary, rest = {}) => h('button', { type: 'button', className, onClick, ...rest }, label);
   /** agent (optional): { session, agent } of a signed-in agent; the listing is then sent to the agent route. */
@@ -99,6 +101,7 @@ export function createOwnerListing(React) {
     const [saveState, setSaveState] = React.useState('');
     const [resume, setResume] = React.useState(null);
     const [notice, setNotice] = React.useState('');
+    const [own, setOwn] = React.useState({ text: '', error: '' });
     const [fileError, setFileError] = React.useState('');
     const [titleSuggestions, setTitleSuggestions] = React.useState(null);
     const [send, setSend] = React.useState({ phase: 'idle', message: '', reference: '' });
@@ -209,7 +212,30 @@ export function createOwnerListing(React) {
         return h('label', { key: value, className: 'dh-owner-checkbox' }, h('input', { type: 'checkbox', checked: d[key].includes(value),
           onChange: e => change(key, e.target.checked ? [...d[key], value] : d[key].filter(item => item !== value)) }), text); })));
     const grid = (...children) => h('div', { className: 'grid grid-cols-1 sm:grid-cols-2 gap-4' }, ...children);
+    /** Two boxes about one thing, always on their own row: when the second is hidden, nothing else moves up beside the first. */
+    const pair = (a, b) => h('div', { className: 'dh-owner-pair grid grid-cols-1 sm:grid-cols-2 gap-4' }, a, b);
     const note = text => h('p', { className: 'dh-owner-note' }, text);
+    /** Features that have no tick box. What is typed is also added when the seller leaves the box, so nothing is lost. */
+    const ownFeatures = () => {
+      const ticks = featuresFor(d.selection.propertyCategory), mine = d.features.filter(x => !ticks.includes(x)), full = mine.length >= MAX_OWN_FEATURES;
+      const add = () => {
+        if (!own.text.trim()) return;
+        const { features, error } = addOwnFeatures(d, own.text, ticks);
+        setOwn({ text: error ? own.text : '', error });
+        if (!error) change('features', features);
+      };
+      return h('div', { key: 'own-features', className: 'dh-owner-field' },
+        h('label', { htmlFor: 'dh-owner-own-feature', className: 'block text-xs font-bold text-stone-700 mb-2' }, 'Other features (optional)'),
+        h('div', { className: 'dh-own-add' },
+          h('input', { id: 'dh-owner-own-feature', type: 'text', className: control, value: own.text, disabled: full, maxLength: 200, placeholder: 'e.g. Cocktail bar, Rooftop terrace', spellCheck: true, lang: 'en', autoComplete: 'off',
+            'aria-describedby': 'dh-owner-own-hint', 'aria-invalid': !!own.error, onChange: e => setOwn({ text: e.target.value, error: '' }), onBlur: add,
+            onKeyDown: e => { if (e.key === 'Enter') { e.preventDefault(); add(); } } }),
+          button('Add', add, secondary, { disabled: full })),
+        mine.length > 0 && h('ul', { className: 'dh-own-list', 'aria-label': 'Your other features' }, mine.map(x => h('li', { key: x }, itemIconName(x) && factIcon(h, itemIconName(x)), x,
+          h('button', { type: 'button', 'aria-label': 'Remove ' + x, onClick: () => change('features', d.features.filter(y => y !== x)) }, '✕')))),
+        h('p', { id: 'dh-owner-own-hint', className: 'dh-owner-hint' }, full ? `You have added ${MAX_OWN_FEATURES}, which is the most. Remove one to add another.` : 'Not in the list above? Add it here. Use a comma between features.'),
+        own.error && h('p', { className: 'dh-owner-error', role: 'alert' }, own.error));
+    };
 
     // Photos are kept on this device until "Send for review"; nothing is uploaded before then.
     const pickFiles = (event, kind = 'photo') => {
@@ -277,22 +303,6 @@ export function createOwnerListing(React) {
         errors.locationPrecision && h('p', { role: 'alert', className: 'text-rose-700 text-xs' }, errors.locationPrecision));
     };
     const preview = publicOwnerListing({ ...d, photos: d.photos.map(p => p.previewUrl && !p.url ? { ...p, status: 'ready', url: 'https://res.cloudinary.com/preview' } : p) });
-    const previewPhotos = d.photos.map(p => p.previewUrl || p.url).filter(Boolean);
-    const priceText = () => `${d.currency} ${d.price ? Number(d.price).toLocaleString('en-US') : '—'}${sale ? '' : shortStay ? ' / night' : d.billingPeriod === 'year' ? ' / year' : d.billingPeriod === 'quarter' ? ' / quarter' : ' / month'}`;
-    const locationText = placeLine(preview.location);
-    const keyFacts = () => h('ul', { className: 'dh-owner-key-facts' }, listingKeyFacts(d).map((fact, i) => h('li', { key: fact.label }, i > 0 && h('span', { 'aria-hidden': true }, '·'), h('span', { 'aria-hidden': true }, fact.icon), h('span', null, fact.label))));
-    const description = value => h('div', { className: 'dh-owner-description' }, descriptionBlocks(value).map((b, i) => b.type === 'list'
-      ? h('ul', { key: i, className: 'dh-owner-description-features' }, b.items.map((item, j) => h('li', { key: j }, item))) : h('p', { key: i }, b.text)));
-    const publicCard = () => h('section', { className: 'dh-owner-full-preview', 'aria-label': 'How your listing will look' },
-      previewPhotos[0] ? h('img', { className: 'dh-owner-cover', src: previewPhotos[0], alt: 'Cover photo' }) : h('div', { className: 'dh-owner-photo-placeholder' }, 'Your cover photo appears here'),
-      h('div', { className: 'dh-owner-preview-content' },
-        h('p', { className: 'text-xs font-bold text-emerald-900' }, `${sale ? 'For sale' : shortStay ? 'Short stay' : 'For rent'} · ${CATEGORY_LABELS[selection.propertyCategory]}`),
-        h('h3', { className: 'text-xl font-bold text-stone-900' }, preview.title || 'Your listing title'),
-        h('p', { className: 'font-bold text-emerald-900' }, priceText()), h('p', null, locationText || 'Location'), keyFacts(),
-        description(preview.description || 'Your description'),
-        preview.nearby && h('div', { className: 'dh-owner-near' }, h('p', { className: 'text-xs font-bold text-emerald-900' }, 'What is nearby'), nearbyBoxes(h, preview.nearby, { link: false })),
-        h('p', { className: 'dh-owner-hint' }, agent ? `Listed by ${(agent.agent && agent.agent.agency) || preview.contact.displayName} · DwellHunt Verified agent · Enquiries through DwellHunt`
-          : `Listed by ${preview.contact.displayName} · Verified by DwellHunt · ${directRental(d) ? 'Renters contact you directly' : 'Enquiries through DwellHunt'}`)));
 
     const pets = !sale && field('petsAllowed', 'Pets', { optional: true, options: [['yes', 'Pets allowed'], ['no', 'No pets'], ['ask', 'Ask first']] });
     const terms = () => sale ? h(React.Fragment, null,
@@ -309,8 +319,8 @@ export function createOwnerListing(React) {
             h(PriceInput, { value: String(d.price ?? ''), onChange: value => change('price', value), currency: d.currency, label: 'Rent', error: errors.price, className: control }),
             field('billingPeriod', 'Rent is paid', { options: [['month', 'Monthly'], ['quarter', 'Quarterly (every 3 months)'], ['year', 'Yearly']] }),
             field('minimumDuration', 'Minimum lease (months)', { type: 'number', min: 1, step: 1 }),
-            field('advanceMonths', 'Advance (months of rent)', { type: 'number', min: 0, max: 24, step: 1, hint: 'Rent paid in advance before moving in. Enter 0 if none.' }),
-            Number(d.advanceMonths) > 0 && field('firstRent', 'The first rent payment', { options: [['extra', 'Paid on top of the advance'], ['included', 'Already part of the advance']] }),
+            pair(field('advanceMonths', 'Advance (months of rent)', { type: 'number', min: 0, max: 24, step: 1, hint: 'Rent paid in advance before moving in. Enter 0 if none.' }),
+              Number(d.advanceMonths) > 0 && field('firstRent', 'The first rent payment', { options: [['extra', 'Paid on top of the advance'], ['included', 'Already part of the advance']] })),
             h(PriceInput, { id: 'dh-owner-securityDeposit', name: 'securityDeposit', required: false, value: String(d.securityDeposit ?? ''),
               onChange: value => change('securityDeposit', value), currency: d.currency, label: 'Refundable security deposit', error: errors.securityDeposit, className: control }),
             field('noticePeriod', 'Notice period (months)', { type: 'number', min: 0, step: 1, optional: true }),
@@ -342,20 +352,21 @@ export function createOwnerListing(React) {
         rules.roomOnly && field('bathroomType', 'Bathroom', { options: [['attached', 'Attached bathroom'], ['shared', 'Shared bathroom']] }),
         rules.floorArea && field('floorArea', 'Floor area', { type: 'number', min: 1, step: 'any', hint: floorAreaWarning(d) ? '⚠ ' + floorAreaWarning(d) : undefined }), rules.floorArea && field('floorUnit', 'Unit', { options: [['sqft', 'Square feet'], ['sqm', 'Square metres']] }),
         rules.land && field('landArea', 'Land area', { type: 'number', min: 0.01, step: 'any' }), rules.land && field('landUnit', 'Unit', { options: [['perches', 'Perches'], ['acres', 'Acres'], ['sqft', 'Square feet'], ['sqm', 'Square metres']] }),
-        rules.landOnly && field('landType', 'Land type', { options: LAND_TYPES }), rules.floors && field('floors', 'Number of floors', { type: 'number', min: 1, step: 1 }),
+        rules.landOnly && field('landType', 'Land type', { options: LAND_TYPES }),
         !rules.landOnly && field('furnishing', 'Furnishing', { options: [['unfurnished', 'Unfurnished'], ['semi-furnished', 'Partly furnished'], ['fully-furnished', 'Fully furnished']] }),
         !rules.landOnly && field('condition', 'Condition', { options: ['New', 'Good condition', 'Needs renovation', ...(sale ? ['Under construction'] : [])] }),
-        !rules.landOnly && !rules.roomOnly && field('parking', 'Parking spaces', { type: 'number', min: 0, step: 1 }),
-        !rules.landOnly && !rules.roomOnly && Number(d.parking) > 0 && field('parkingType', 'Parking type', { optional: true, options: [['covered', 'Covered'], ['open', 'Open'], ['street', 'On the street']] }),
+        !rules.landOnly && !rules.roomOnly && pair(field('parking', 'Parking spaces', { type: 'number', min: 0, step: 1 }),
+          Number(d.parking) > 0 && field('parkingType', 'Parking type', { optional: true, options: [['covered', 'Covered'], ['open', 'Open'], ['street', 'On the street']] })),
         rules.annex && field('annexPosition', 'Where is the annex?', { options: ANNEX_POSITIONS }),
         rules.annex && field('separateEntrance', 'Entrance', { options: [['yes', 'Own separate entrance'], ['no', 'Shared entrance with the main house']] }),
         rules.annex && field('kitchenType', 'Kitchen', { options: KITCHEN_TYPES }),
+        rules.floors && field('floors', 'Number of floors', { type: 'number', min: 1, step: 1 }),
+        rules.homeFacts && sale && field('yearBuilt', 'Year built', { type: 'number', min: 1700, step: 1, optional: true }),
         rules.annex && !sale && field('ownerOnPremises', 'Does the owner live on the same property?', { optional: true, options: [['yes', 'Yes, in the main house'], ['no', 'No']] }),
         rules.annex && sale && field('landArea', d.saleScope === 'annex-only' ? 'Land share with the annex' : 'Total land area', { type: 'number', min: 0.01, step: 'any' }),
         rules.annex && sale && field('landUnit', 'Unit', { options: [['perches', 'Perches'], ['acres', 'Acres'], ['sqft', 'Square feet'], ['sqm', 'Square metres']] }),
         rules.homeFacts && sale && field('tenure', 'Ownership', { optional: true, options: TENURES, hint: 'Buyers see this as your own statement, not as something DwellHunt has checked.' }),
         rules.homeFacts && sale && field('roadWidth', 'Road width in feet', { type: 'number', min: 3, step: 'any', optional: true }),
-        rules.homeFacts && sale && field('yearBuilt', 'Year built', { type: 'number', min: 1700, step: 1, optional: true }),
         rules.apartment && field('floorNumber', 'Floor number', { type: 'number', min: -10, step: 1, hint: '0 = ground floor.' }),
         rules.apartment && h(PriceInput, { id: 'dh-owner-maintenance', name: 'maintenance', required: false, value: String(d.maintenance ?? ''),
           onChange: value => change('maintenance', value), currency: d.currency, label: 'Maintenance charge per month', error: errors.maintenance, className: control })),
@@ -363,7 +374,8 @@ export function createOwnerListing(React) {
           checks('sharedFacilities', 'Building facilities (optional)', SHARED)),
         rules.outdoor && h(React.Fragment, null, check('garden', 'Garden'), check('pool', 'Private pool')),
         !rules.apartment && !rules.landOnly && field('view', 'View', { optional: true, options: VIEWS, hint: 'The main view from the property.' }),
-        !rules.landOnly && checks('features', 'Features (optional)', featuresFor(d.selection.propertyCategory))),
+        !rules.landOnly && checks('features', 'Features (optional)', featuresFor(d.selection.propertyCategory)),
+        !rules.landOnly && ownFeatures()),
       () => h(React.Fragment, null, terms(),
         unusualFigures(d).length > 0 && h('div', { className: 'dh-owner-note space-y-2' }, h('strong', null, 'Please double-check:'),
           h('ul', { className: 'list-disc pl-5' }, unusualFigures(d).map(w => h('li', { key: w }, w))),
@@ -412,21 +424,19 @@ export function createOwnerListing(React) {
         !agent && d.selection.listingRole !== 'agent' && h('div', { className: 'dh-owner-field' }, h('strong', null, (directRental(d) ? 'How renters view your home' : 'How buyers view your home')),
           note(directRental(d) ? 'Renters call or WhatsApp you, and you agree the time with them. You can show them the home on a video call first. DwellHunt does not take part in the dates, the rent or the payments.' : 'Every viewing starts with a 30-minute video call at times you choose each week on Telegram. DwellHunt checks each request and sends it to you to accept or decline. If you accept, DwellHunt sends you both the call link, so your phone number stays private, and you walk them through the home on your phone. After the call, buyers who want to see more can ask for a 1-hour in-person visit at your times, and you approve each one.')),
         d.title && titleProblem(d) && h('div', { role: 'alert', className: 'dh-owner-error-summary' }, h('p', null, titleProblem(d)), button('Choose a new title', () => go(4))),
-        h('h3', { className: 'font-bold text-stone-900' }, 'How your listing will look'), publicCard()),
+        note(`Next, you see your page just as ${sale ? 'buyers' : 'renters'} will see it.`)),
       () => send.phase === 'done' ? null : h(React.Fragment, null,
         validateOwnerDraft(d).map(section => h('div', { className: 'dh-owner-error-summary', key: section.step }, h('strong', null, `${OWNER_STEPS[section.step]} needs attention`),
           h('ul', null, Object.values(section.errors).map(error => h('li', { key: error }, error))), button('Fix this', () => go(section.step)))),
-        publicCard(),
+        h(ListingPreview, { listing: previewListing(d, preview, agent, publishNow), onPhotos: () => go(4) }),
+        h(ListingChecks, { checks: listingChecks(d, rules), onGo: go }),
         agent ? h('fieldset', { className: 'dh-listing-group dh-publish-choice' }, h('legend', { className: 'font-bold text-stone-900 mb-2' }, 'How do you want to publish it?'),
           [[true, 'Publish now', 'It goes live straight away for 1 month with your DwellHunt Verified badge. You can ask DwellHunt to verify it later.'],
            [false, 'Send to DwellHunt to verify first', 'Our team reviews it, usually within 1 working day. It then goes live as a “Verified property”.']]
             .map(([value, title, text]) => h('label', { key: title, className: 'dh-publish-option', 'data-selected': publishNow === value },
               h('input', { type: 'radio', name: 'dh-publish', checked: publishNow === value, onChange: () => setPublishNow(value), disabled: busy }),
               h('span', null, h('strong', null, title), h('small', null, text)))))
-        : h('div', { className: 'dh-owner-note space-y-1' }, h('strong', null, 'What happens next'),
-          h('ol', { className: 'list-decimal pl-5 space-y-1' }, h('li', null, 'You get an email with your reference number.'),
-            h('li', null, 'Within 1 working day DwellHunt calls or WhatsApps you to verify the listing. We’ll ask you to share one proof of ownership, such as a utility bill or a deed page, by WhatsApp.'),
-            h('li', null, 'Once verified, your listing goes live for 1 month. We’ll remind you before it ends so you can renew it.'))),
+        : nextSteps(h, directRental(d)),
         h('fieldset', { className: 'dh-listing-group space-y-4' }, h('legend', { className: 'font-bold text-stone-900 mb-2' }, 'Please confirm'),
           check('authorized', 'I own this property, or I have the owner’s permission to list it.'), check('accurate', 'The details are accurate to the best of my knowledge.'),
           check('photoPermission', 'The photos and any video are of this property and I have the right to use them.'),

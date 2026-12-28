@@ -5,17 +5,18 @@ import { backToAgency, takeQuestion } from './agency-link.js?v=20261228-bm1';
 import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261228-bm1';
 import { buyerTimeZone, placeName, sameTime, localTime, zoneChoices, dayAndNight, firstGoodDay, nextGoodTime } from './time-zones.js?v=20261223-tz1';
 import { placeLine } from './place-line.js?v=20261218-n1';
-import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261228-bm1";
+import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261228-pr1";
 import { experiments, whenSeen } from './experiments.js?v=20261221-ex1';
 import { loadDeedArt, deedFrame, deedSeal, sized as cloudSized, riseWhenSeen } from './deed-art.js?v=20261223-nl1';
 import { SAMPLE_HOMES, isSampleHomePhoto, samplePhoto } from './sample-homes.js?v=20261228-bm1';
 import { filterHomeListings } from './homepage-search.js?v=20261213-li3';
+import { buyerPreview, holdPreview, previewFile } from './listing-preview.js?v=20261228-pr1';
 import { bestMatches, closestHomes } from './best-match.js?v=20261228-bm1';
 import { createPhoneField, phoneWithCode } from "./phone-field.js?v=20261218-p1";
 const DWELLHUNT_PHONE = '94770153678';
 const WHATSAPP = 'https://wa.me/' + DWELLHUNT_PHONE + '?text=';
 const CATEGORY = { house: 'House', annex: 'Annex', room: 'Room', apartment: 'Apartment', villa: 'Villa', mansion: 'Mansion', commercial: 'Commercial space', land: 'Land' };
-const safeImage = url => typeof url === 'string' && (/^https:\/\/res\.cloudinary\.com\//.test(url) || isSampleHomePhoto(url)) ? url : '';
+const safeImage = url => typeof url === 'string' && (/^https:\/\/res\.cloudinary\.com\//.test(url) || isSampleHomePhoto(url) || previewFile(url)) ? url : '';
 const sized = (url, width) => isSampleHomePhoto(url) ? samplePhoto(url, width) : cloudSized(url, width);
 const number = value => Number(value).toLocaleString('en-US');
 
@@ -154,6 +155,7 @@ const slotCache = {};
 /** { phase: 'loading' | 'ready', slots, visitSlots } for a listing: the owner's free video call and in-person visit times.
  * Empty lists when booking is not open. */
 export function useOwnerSlots(React, reference) {
+  if (reference === 'PREVIEW') reference = ''; // a listing that is not sent yet has no times
   const none = { slots: [], visitSlots: [] };
   const [state, setState] = React.useState(() => slotCache[reference] ? { phase: 'ready', ...slotCache[reference] } : { phase: reference ? 'loading' : 'ready', ...none });
   React.useEffect(() => {
@@ -239,7 +241,7 @@ export function createVideoBooking(React) {
 }
 
 export function referenceFromHash(hash) {
-  const match = /^#owner-listing=(OL-\d{4}-\d{4}|SAMPLE-\d{2})$/.exec(decodeURIComponent(String(hash || '')));
+  const match = /^#owner-listing=(OL-\d{4}-\d{4}|SAMPLE-\d{2}|PREVIEW)$/.exec(decodeURIComponent(String(hash || '')));
   return match ? match[1] : '';
 }
 
@@ -366,7 +368,7 @@ export function createOwnerFeed(React) {
     const [state, setState] = React.useState({ phase: 'idle', message: '' }), [day, setDay] = React.useState(-1), [zoneOpen, setZoneOpen] = React.useState(false);
     const honeypot = React.useRef(null);
     // Split test "view-question", on agents' listings only: B asks a clear question where A (and everyone when no test runs) has the tick box.
-    const [test] = React.useState(() => owner || stay ? null : experiments.get('view-question')), viewQuestion = React.useRef(null);
+    const [test] = React.useState(() => owner || stay || l.preview ? null : experiments.get('view-question')), viewQuestion = React.useRef(null);
     React.useEffect(() => test ? whenSeen(viewQuestion.current, () => experiments.seen(test)) : undefined, []);
     // A listing with video viewings shows the owner's free times first; "Ask a question instead" and "None of these times work?"
     // come back to this form. There is no direct in-person option: visits are booked only after a video call (feedback page).
@@ -499,7 +501,9 @@ export function createOwnerFeed(React) {
         h('p', { className: 'dh-saved-note' }, 'Saved on this phone or computer only.')));
   }
   return function OwnerFeed() {
-    const [listings, setListings] = React.useState([]);
+    const [preview] = React.useState(() => buyerPreview()); // the seller's own unsent home, inside the listing form
+    const [listings, setListings] = React.useState(preview ? [preview] : []);
+    React.useEffect(() => { if (preview) holdPreview(); }, []);
     const [open, setOpen] = React.useState(() => referenceFromHash(location.hash));
     const [toContact, setToContact] = React.useState(false);
     const [saved, setSaved] = useSavedListings(React);
@@ -510,10 +514,10 @@ export function createOwnerFeed(React) {
     React.useEffect(() => { const pick = () => { setPurpose(pendingPurpose); setSearch(pendingSearch); setSavedOnly(false); }; window.addEventListener(PURPOSE_EVENT, pick); return () => window.removeEventListener(PURPOSE_EVENT, pick); }, []);
     React.useEffect(() => { const openPanel = () => { pendingOpenSaved = false; setPanel(true); }; window.addEventListener(OPEN_SAVED_EVENT, openPanel); return () => window.removeEventListener(OPEN_SAVED_EVENT, openPanel); }, []);
     // Listings that have ended drop out of the saved list once the live feed has loaded.
-    React.useEffect(() => { if (listings.some(l => !l.sample) && saved.some(ref => !listings.some(l => l.reference === ref))) setSaved(saved.filter(ref => listings.some(l => l.reference === ref))); }, [listings, saved]);
+    React.useEffect(() => { if (listings.some(l => !l.sample && !l.preview) && saved.some(ref => !listings.some(l => l.reference === ref))) setSaved(saved.filter(ref => listings.some(l => l.reference === ref))); }, [listings, saved]);
     // Public agent profiles (one request, shared with the "Verified agents" strip) give each agent card a photo and name.
     const [agents, setAgents] = React.useState({});
-    React.useEffect(() => { let live = true; loadHomes().then(list => { if (live) setListings(list); }); return () => { live = false; }; }, []);
+    React.useEffect(() => { let live = true; loadHomes().then(list => { if (live) setListings(preview ? [preview, ...list] : list); }); return () => { live = false; }; }, []);
     React.useEffect(() => { let live = true; loadAgents().then(list => { if (live) setAgents(Object.fromEntries(list.map(a => [a.id, a]))); }); return () => { live = false; }; }, []);
     React.useEffect(() => {
       const sync = () => { setToContact(takeQuestion()); setOpen(referenceFromHash(location.hash)); };
@@ -541,7 +545,6 @@ export function createOwnerFeed(React) {
     };
     const current = open && listings.find(l => l.reference === open);
     if (!listings.length) return null;
-    const anyAgent = listings.some(isAgentListing);
     const savedHere = listings.filter(l => saved.includes(l.reference));
     const both = listings.some(l => l.purpose === 'buy') && listings.some(l => l.purpose === 'rent');
     const exact = search ? searchResults(listings, search) : [], closest = search && !exact.length ? closestHomes(listings, search, fitsSearch) : [];
@@ -603,7 +606,7 @@ export function createOwnerFeed(React) {
           savedHere.length > 0 && h('button', { type: 'button', className: 'dh-chip dh-saved-chip', 'aria-pressed': savedOnly && savedHere.length > 0,
             onClick: () => setSavedOnly(v => !v) }, `♥ Saved (${savedHere.length})`)),
         h('p', { className: 'dh-feed-count', 'aria-live': 'polite' }, slides.length > 1 ? `${front + 1} of ${slides.length} homes` : slides.length ? '1 home' : ''),
-        h('p', { className: 'dh-feed-who' }, slides.some(l => !l.sample) && (anyAgent ? 'Listed by owners and DwellHunt Verified agents.' : 'Listed by owners, verified by DwellHunt.'), slides.some(l => l.sample) && ' Homes marked “Sample” are examples only.')),
+        !preview && slides.some(l => l.sample) && h('p', { className: 'dh-feed-who' }, 'Homes marked “Sample” are examples only.')),
       open && !current && h('p', { className: 'dh-results-note', role: 'status' }, 'That listing is no longer available. Browse the other homes above.')),
       // Outside the section, so nothing in the section can hold the full-screen page back.
       current && h(ListingPage, { listing: current, agentInfo: agentOf(current), toContact, saved: saved.includes(current.reference), onSave: () => setSaved(list => toggleSavedListing(list, current.reference)),

@@ -1,7 +1,7 @@
 // Places near a home: chosen by the lister, saved with the listing and shown as boxes with an icon on the listing page.
 // The names to choose from are a separate file (nearby-places.js), read only when someone writes a listing.
 import { normalizeLocation } from './homepage-search.js?v=20261126-q1';
-import { factIcon } from './fact-icons.js?v=20261227-nb1';
+import { factIcon } from './fact-icons.js?v=20261228-pr1';
 
 /** What buyers and tenants ask about most comes first. The order is the same as the lists in nearby-places.js. */
 export const NEARBY_KINDS = [['school', 'Schools', 'School', 'cap'], ['mall', 'Malls', 'Mall', 'bag'], ['market', 'Supermarkets', 'Supermarket', 'cart'],

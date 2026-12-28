@@ -3,8 +3,8 @@
 // estimate, photo wall, map, the lister beside the enquiry form, questions, and a contact bar that stays on screen. All contact still goes through DwellHunt (the agent enquiry form or DwellHunt's WhatsApp).
 import { verifiedBadge, checkMark, isChecked } from './verified-badge.js?v=20261126-sp3';
 import { videoSources } from './video-upload.js?v=20261227-nb1';
-import { factIcon, rowIconName, itemIconName } from './fact-icons.js?v=20261228-bm1';
-import { cleanNearby, nearbyBoxes } from './nearby.js?v=20261227-nb1';
+import { factIcon, rowIconName, itemIconName } from './fact-icons.js?v=20261228-pr1';
+import { cleanNearby, nearbyBoxes } from './nearby.js?v=20261228-pr1';
 import { createMoneyPlanner } from './money-planner.js?v=20261228-bm1';
 import { openAgency, isAgencyId } from './agency-link.js?v=20261228-bm1';
 const LABEL = {
@@ -361,7 +361,7 @@ export function createListingPage(React, d) {
     const [shared, setShared] = React.useState('');
     const [docked, setDocked] = React.useState(false);
     const photos = l.photos.map((p, n) => ({ url: d.safeImage(p && p.url), label: (p && p.caption) || `photo ${n + 1}` })).filter(p => p.url);
-    const plan = d.safeImage(l.floorPlan), tour = videoSources(l.tourVideo);
+    const plan = d.safeImage(l.floorPlan), tour = l.preview && d.safeImage(l.tourVideo).startsWith('blob:') ? [l.tourVideo] : videoSources(l.tourVideo);
     const gallery = plan ? [...photos, { url: plan, label: 'floor plan' }] : photos;
     const agent = d.isAgentListing(l), buy = l.purpose === 'buy', sample = l.sample === true, direct = !!ownerNumber(l);
     const lister = (l.contact && l.contact.displayName) || (agent ? 'A DwellHunt agent' : 'Private owner');
@@ -465,7 +465,7 @@ export function createListingPage(React, d) {
           h('h2', { 'data-rise': '' }, 'Floor plan'),
           h('button', { type: 'button', className: 'dh-lp-plan', onClick: () => setLightbox(gallery.length - 1), 'aria-label': 'Open floor plan' }, h('img', { src: d.sized(plan, 1400), alt: `Floor plan of ${l.title}`, loading: 'lazy' })))),
 
-        Number(l.price) > 0 && (buy || moveIn) && h('section', { className: 'lx-cost' }, h('div', { className: 'lx-wrap' }, h('div', { className: 'lx-navy', 'data-rise': '' },
+        Number(l.price) > 0 && ((buy && !l.preview) || moveIn) && h('section', { className: 'lx-cost' }, h('div', { className: 'lx-wrap' }, h('div', { className: 'lx-navy', 'data-rise': '' },
           h('h2', null, buy ? 'Plan your purchase' : 'Move-in cost'), buy ? h(MoneyPlanner, { key: l.reference, listing: l }) : h(MoveIn, { listing: l })))),
 
         photos.length > 4 && h('section', { className: 'lx-wall' }, h('div', { className: 'lx-wrap' },

@@ -1,9 +1,10 @@
 import { budgetPresets, budgetError, selectedBudgetPreset, budgetSummary, locationSuggestions, locationQuery, budgetKind } from "./homepage-search.js?v=20261126-q1";
-import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261228-bm1";
+import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261228-pr1";
+import { buyerPreview } from "./listing-preview.js?v=20261228-pr1";
 import { createAgencyPage } from "./agency-page.js?v=20261228-bm1";
 import { createAgentProfiles } from "./agent-profiles.js?v=20261228-bm1";
 import { createProjectCard } from "./project-view.js?v=20261228-bm1";
-import { AgentChip } from "./agent-chip.js?v=20261228-bm1";
+import { AgentChip } from "./agent-chip.js?v=20261228-pr1";
 import { riseWhenSeen, sized } from "./deed-art.js?v=20261223-nl1";
 import { isSampleHomePhoto, samplePhoto } from "./sample-homes.js?v=20261228-bm1";
 const homePhoto = (url, width) => isSampleHomePhoto(url) ? samplePhoto(url, width) : sized(url, width);
@@ -412,5 +413,7 @@ export function createHomepage(
       h("small", { className: "dh-footer-note" }, "DwellHunt checks who is listing a property but does not guarantee title, boundaries or approvals. Before paying any money, have a lawyer check the deed and do a title search.")),
     );
   }
-  return { Header, Home, Footer };
+  // Inside the listing form's frame only the homes are shown, with the seller's own one in front (listing-preview.js).
+  const FramedHome = () => h("div", { id: "dh-home", className: "dh-home" }, h(OwnerFeed));
+  return { Header, Home: buyerPreview() ? FramedHome : Home, Footer };
 }

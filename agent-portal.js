@@ -11,7 +11,7 @@ import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
 import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261227-nb1';
 import { createDescriptionEditor } from './description-editor.js?v=20261228-bm1';
-import { createNearbyEditor } from './nearby.js?v=20261227-nb1';
+import { createNearbyEditor } from './nearby.js?v=20261228-pr1';
 import { formatPriceInput, priceInWords } from './price-input.js?v=20261126-pw2';
 import { createStartDoors } from './start-doors.js?v=20261228-bm1';
 import { createPhoneField, phoneWithCode, splitPhone } from './phone-field.js?v=20261218-p1';
