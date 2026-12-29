@@ -412,7 +412,11 @@ export function createHomepage(
         h("a", { href: "https://www.youtube.com/@DwellHunt", target: "_blank", rel: "noopener noreferrer", "aria-label": "DwellHunt on YouTube" },
           h("svg", { viewBox: "0 0 24 24", width: 18, height: 18, "aria-hidden": "true", fill: "none", stroke: "currentColor", strokeWidth: 2 },
             h("rect", { x: 2, y: 5, width: 20, height: 14, rx: 4 }), h("path", { d: "M10 9l5 3-5 3z", fill: "currentColor", stroke: "none" })),
-          "YouTube")),
+          "YouTube"),
+        h("a", { href: "https://www.tiktok.com/@dwellhunt", target: "_blank", rel: "noopener noreferrer", "aria-label": "DwellHunt on TikTok" },
+          h("svg", { viewBox: "0 0 24 24", width: 18, height: 18, "aria-hidden": "true", fill: "none", stroke: "currentColor", strokeWidth: 2.4, strokeLinecap: "round", strokeLinejoin: "round" },
+            h("path", { d: "M13.5 3v12.5a4 4 0 1 1-4-4M13.5 3c.3 3 2.4 5 5.5 5.2" })),
+          "TikTok")),
       h("small", { className: "dh-footer-note" }, "DwellHunt checks who is listing a property but does not guarantee title, boundaries or approvals. Before paying any money, have a lawyer check the deed and do a title search.", h("br"), h("br"),
         "© 2026 DwellHunt. All rights reserved.", h("br"), h("a", { href: "./about.html#copyright", style: { textDecoration: "underline" } }, "Copyright and photos"))),
     );
