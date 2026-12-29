@@ -272,7 +272,7 @@ export function createAgencyPage(React) {
     state === 'offline' && h('div', { role: 'status', className: cx('status') }, h('h2', null, 'We could not open this page'), h('p', null, 'Please check your internet and try again.'), h('button', { type: 'button', className: cx('btn'), onClick: () => setTries(tries + 1) }, 'Try again')),
     agency && h(Page, { key: agency.id, agency, open: (hash, question) => sample ? setNote({ text: agency.note(hash), at: Date.now() }) : leaveAgency(id, hash, question) }),
     sample && h('section', { className: cx('in', 'join-ask') }, h('h2', null, 'Want a page like this?'), h('p', null, 'Free for now, with no commission on your deals.'), h('button', { type: 'button', className: cx('btn'), onClick: () => { location.hash = 'agency=join'; } }, 'Register your agency')),
-    agency && h('footer', { className: cx('foot') }, h('div', { className: cx('foot-in') }, h('span', { className: cx('logo') }, h(Icon, { n: 'home' }), 'DwellHunt'), h('p', null, 'DwellHunt never collects deposits or payments. Visit the home and check the papers before you pay anyone.'), sample && h('p', null, agency.credit))),
+    agency && h('footer', { className: cx('foot') }, h('div', { className: cx('foot-in') }, h('span', { className: cx('logo') }, h(Icon, { n: 'home' }), 'DwellHunt'), h('p', null, 'DwellHunt never collects deposits or payments. Visit the home and check the papers before you pay anyone.'), h('p', null, '© 2026 DwellHunt. All rights reserved. ', h('a', { href: './about.html#copyright', style: { textDecoration: 'underline' } }, 'Copyright and photos')), sample && h('p', null, agency.credit))),
     agency && h(PhoneBar, { agency }));
   };
 }

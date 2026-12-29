@@ -1,7 +1,7 @@
 import { budgetPresets, budgetError, selectedBudgetPreset, budgetRows, locationSuggestions, locationQuery, budgetKind } from "./homepage-search.js?v=20261228-al2";
-import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261229-sm1";
+import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261229-cr1";
 import { buyerPreview } from "./listing-preview.js?v=20261228-dv1";
-import { createAgencyPage } from "./agency-page.js?v=20261229-sm1";
+import { createAgencyPage } from "./agency-page.js?v=20261229-cr1";
 import { createAgentProfiles } from "./agent-profiles.js?v=20261229-sm1";
 import { createProjectCard } from "./project-view.js?v=20261228-bm1";
 import { AgentChip } from "./agent-chip.js?v=20261229-sm1";
@@ -409,7 +409,8 @@ export function createHomepage(
           h("svg", { viewBox: "0 0 24 24", width: 18, height: 18, "aria-hidden": "true", fill: "currentColor" },
             h("path", { d: "M13.5 21v-7.5h2.5l.4-3h-2.9V8.6c0-.9.3-1.5 1.5-1.5h1.5V4.4c-.3 0-1.2-.1-2.2-.1-2.2 0-3.7 1.3-3.7 3.8v2.4H8.1v3h2.5V21h2.9z" })),
           "Facebook")),
-      h("small", { className: "dh-footer-note" }, "DwellHunt checks who is listing a property but does not guarantee title, boundaries or approvals. Before paying any money, have a lawyer check the deed and do a title search.")),
+      h("small", { className: "dh-footer-note" }, "DwellHunt checks who is listing a property but does not guarantee title, boundaries or approvals. Before paying any money, have a lawyer check the deed and do a title search.", h("br"), h("br"),
+        "© 2026 DwellHunt. All rights reserved.", h("br"), h("a", { href: "./about.html#copyright", style: { textDecoration: "underline" } }, "Copyright and photos"))),
     );
   }
   // Inside the listing form's frame only the homes are shown, with the seller's own one in front (listing-preview.js).

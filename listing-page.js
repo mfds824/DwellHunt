@@ -502,8 +502,9 @@ export function createListingPage(React, d) {
         // The seller's own preview ends at the enquiry form: no other homes, and no questions meant for buyers.
         !l.preview && h('section', { className: 'lx-ask' }, h('div', { className: 'lx-wrap' }, h('h2', { 'data-rise': '' }, 'Good to know'),
           h('div', null, questions.map(([q, a]) => h('details', { key: q }, h('summary', null, q, h('i', { 'aria-hidden': 'true' })), h('p', null, a))),
-            h('p', { className: 'dh-ol-diligence' }, 'DwellHunt checks who is listing a property but does not guarantee title, boundaries or approvals. Before paying any money, have a lawyer check the deed and do a title search.'),
+            h('p', { className: 'dh-ol-diligence' }, example ? '' : `The ${agent ? 'agent' : 'owner'} gave us these details and photos. Check them yourself before you decide. `, 'DwellHunt checks who is listing a property but does not guarantee title, boundaries or approvals. Before paying any money, have a lawyer check the deed and do a title search.'),
             guideFor(l) && h('p', { className: 'dh-lp-guide' }, 'Guide: ', h('a', { href: './guides/' + guideFor(l)[0] + '.html' }, guideFor(l)[1] + ' →')),
+            h('p', { className: 'dh-lp-guide', style: { fontWeight: 400, fontSize: 14 } }, '© 2026 DwellHunt. All rights reserved. ', h('a', { href: './about.html#copyright', target: '_blank', rel: 'noopener', style: { fontWeight: 400, textDecoration: 'underline' } }, 'Copyright and photos')),
             !example && h(ReportListing, { key: l.reference, listing: l })))),
 
         !l.preview && others.length > 0 && h('section', { className: 'lx-others' }, h('div', { className: 'lx-wrap' }, h('h2', { 'data-rise': '' }, 'More listings'),
