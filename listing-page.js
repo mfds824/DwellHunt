@@ -486,7 +486,7 @@ export function createListingPage(React, d) {
             h('button', { type: 'button', className: 'dh-line', onClick: onClose }, 'Back to the homes'))
           : h('div', { 'data-rise': '' }, h('p', { className: 'lx-over' }, agent ? 'Meet the agent' : 'Listed by'),
             h('h2', { className: whoName.length > 18 ? 'is-long' : '' }, whoName),
-            h('p', null, agent ? 'Enquiries go through DwellHunt' : direct ? '✓ Verified owner · Rents this home out directly' : '✓ Verified owner · DwellHunt handles every enquiry'),
+            h('p', null, agent ? `Your enquiry goes straight to ${whoName}` : direct ? '✓ Verified owner · Rents this home out directly' : '✓ Verified owner · DwellHunt handles every enquiry'),
             !direct && (ways.chat || ways.call) && h('div', { className: 'dh-lp-ways' },
               ways.call && h('a', { className: 'dh-button dh-call-button', href: ways.call }, icon('call'), `Call ${ways.name}`),
               ways.chat && h('a', { className: 'dh-button dh-wa-button', href: ways.chat, target: '_blank', rel: 'noopener noreferrer' }, icon('wa'), `WhatsApp ${ways.name}`)),

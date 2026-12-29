@@ -5,7 +5,7 @@ import { backToAgency, takeQuestion } from './agency-link.js?v=20261228-bm1';
 import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261228-bm1';
 import { buyerTimeZone, placeName, sameTime, localTime, zoneChoices, dayAndNight, firstGoodDay, nextGoodTime } from './time-zones.js?v=20261223-tz1';
 import { placeLine } from './place-line.js?v=20261218-n1';
-import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261228-dv1";
+import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261229-ck1";
 import { experiments, whenSeen } from './experiments.js?v=20261221-ex1';
 import { loadDeedArt, deedFrame, deedSeal, sized as cloudSized, riseWhenSeen } from './deed-art.js?v=20261223-nl1';
 import { SAMPLE_HOMES, isSampleHomePhoto, samplePhoto } from './sample-homes.js?v=20261228-bm1';
@@ -599,7 +599,7 @@ export function createOwnerFeed(React) {
           h('h3', { className: 'dh-calm-place', title: l.title }, ownerPlace(l) || l.title),
           h('p', { className: 'dh-price' }, ownerPriceText(l)),
           l.purpose === 'buy' && (l.currency || 'LKR') === 'LKR' && Number(l.price) > 0 &&
-            h('p', { className: 'dh-monthly-estimate', title: 'Based on an 80% loan at 12% over 20 years' }, `≈ LKR ${shortLkr(monthlyPayment(Number(l.price) * 0.8, 12, 20))} a month with a loan`),
+            h('p', { className: 'dh-monthly-estimate', title: 'If you pay 25% yourself: a 75% loan at 12% over 20 years' }, `≈ LKR ${shortLkr(monthlyPayment(Number(l.price) * 0.75, 12, 20))} a month with a loan`),
           factPairs(l).length > 0 && h('dl', { className: 'dh-calm-facts' }, factPairs(l).map(([k, v]) => h('div', { key: k }, h('dt', null, k), h('dd', null, v)))),
           lister(l),
           h('button', { type: 'button', className: 'dh-calm-open', onClick: () => show(l.reference), 'aria-label': 'View home: ' + l.title }, 'View home →'),
