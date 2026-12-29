@@ -128,3 +128,5 @@
 .dh-ap-speaks { margin: 0; color: #0f1e33; font-size: 14px; font-weight: 600; }
 .dh-ap-bio .dh-ap-link { font-size: 14px; }
 .dh-ap-edit { margin-left: auto; margin-right: 10px; border: 0; border-radius: 999px; background: #0b2a4a; color: #fff; font-weight: 800; font-size: 13px; padding: 10px 16px; cursor: pointer; }
+/* Our own example agents: the label stays in sight. */
+.dh-ap-example { margin: 0; padding: 8px 16px; background: #f3d58a; color: #0b2a4a; font-size: 15px; line-height: 1.45; text-align: center; }

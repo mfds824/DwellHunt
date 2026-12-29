@@ -5,7 +5,7 @@ import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
 import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261227-nb1';
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { spellingFixes, applySpellingFixes } from './spelling.js?v=20261218-s1';
-import { loadAgent } from './agent-profiles.js?v=20261228-bm1';
+import { loadAgent } from './agent-profiles.js?v=20261229-sm1';
 import { createPlaceBox } from './place-box.js?v=20261228-bm1';
 import { createPhoneField } from './phone-field.js?v=20261218-p1';
 import { createPriceInput } from './price-input.js?v=20261126-pw2';
@@ -342,7 +342,7 @@ export function createOwnerListing(React) {
       () => h(React.Fragment, null, note('Your street address stays private. You choose what the public sees in the Visibility step.'), grid(
         field('district', 'District', { options: DISTRICTS }), field('city', 'City / area', { placeholder: 'e.g. Colombo 05, Nugegoda, Kandy', place: true }),
         !rules.landOnly && field('street', 'Street address', { autoComplete: 'street-address' }),
-        rules.building && field('building', 'Apartment project name', { placeholder: 'e.g. Prime Residencies' }), rules.building && field('unit', 'Unit / apartment number', { optional: true }),
+        rules.building && field('building', 'Apartment project name', { placeholder: 'e.g. Silver Fern Court' }), rules.building && field('unit', 'Unit / apartment number', { optional: true }),
         rules.apartment && field('apartmentType', 'Apartment type', { optional: true, options: APARTMENT_TYPES }),
         rules.commercial && field('commercialType', 'Type of space', { optional: true, options: COMMERCIAL_TYPES }))),
       () => h(React.Fragment, null,

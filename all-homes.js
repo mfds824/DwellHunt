@@ -1,6 +1,7 @@
 /* The "All homes" page (#homes). The search is one sentence a visitor completes, and the prices are a street at night:
  * every house stands at its price, and the houses that fit have their lights on. The address keeps the whole search, so it
  * can be sent to family. Homes come in the order the visitor chooses; nothing is mixed in between them. */
+import { isExample } from './demo-homes.js?v=20261229-sm1';
 import { comparisonPriceLKR } from './homepage-search.js?v=20261228-al2';
 
 export const PAGE = 24, STEPS = 28;
@@ -53,7 +54,7 @@ export function look(all, q) {
   const houses = Array(STEPS).fill(0); if (road) list.filter(l => fits(l, 'price')).forEach(l => { const p = priceOf(l); if (p) houses[road.step(p)]++; });
   const time = l => Date.parse(l.publishedAt || '') || 0, value = l => priceOf(l) ?? (q.sort === 'low' ? Infinity : -Infinity);
   // Real homes always come before samples, whatever the order.
-  const found = list.filter(l => fits(l)).map((l, i) => ({ l, i })).sort((a, b) => !!a.l.sample - !!b.l.sample || (q.sort === 'new' ? time(b.l) - time(a.l) : q.sort === 'low' ? value(a.l) - value(b.l) : value(b.l) - value(a.l)) || a.i - b.i).map(x => x.l);
+  const found = list.filter(l => fits(l)).map((l, i) => ({ l, i })).sort((a, b) => isExample(a.l) - isExample(b.l) || !!a.l.sample - !!b.l.sample || (q.sort === 'new' ? time(b.l) - time(a.l) : q.sort === 'low' ? value(a.l) - value(b.l) : value(b.l) - value(a.l)) || a.i - b.i).map(x => x.l);
   const places = {}; list.filter(l => fits(l, 'place')).forEach(l => { const { district, city } = l.location || {}; if (!district) return; const d = places[district] ||= { n: 0, cities: {} }; d.n++; if (city && city !== district) d.cities[city] = (d.cities[city] || 0) + 1; });
   return { found, road, houses, places, types: Object.fromEntries(TYPES.map(([k]) => [k, count('type', l => l.category === k)])), anyType: count('type', () => true), anyPlace: count('place', () => true), beds: [0, 1, 2, 3, 4, 5, 6].map(n => count('beds', l => beds(l) >= n)), deals: Object.fromEntries(DEALS.map(([k]) => [k, all.filter(l => deal(l) === k).length])) };
 }
@@ -82,12 +83,12 @@ export function createAllHomes(React, { sized, safeImage, ownerPriceText, ownerP
     const more = () => { const first = shown; setShown(n => n + PAGE); setTimeout(() => grid.current?.children[first]?.querySelector('button')?.focus({ preventScroll: true }), 60); };
     const end = (which, step) => change(which === 'from' ? { from: Math.min(step, q.to - 1) } : { to: Math.max(step, q.from + 1) });
     const unit = { buy: '', rent: ' a month', stay: ' a night' }[q.deal], price = step => road ? 'LKR ' + sign(road.at(step)) : '', filtered = hashFromQuery({ ...q, deal: 'buy', sort: 'new' }) !== 'homes';
-    const card = l => { const isSaved = saved.includes(l.reference), fresh = !l.sample && Date.now() - Date.parse(l.publishedAt || '') < 7 * 864e5;
+    const card = l => { const isSaved = saved.includes(l.reference), fresh = !isExample(l) && Date.now() - Date.parse(l.publishedAt || '') < 7 * 864e5;
       return h('li', { key: l.reference, className: 'ah-card' },
         h('button', { type: 'button', className: 'ah-open-home', onClick: () => onOpen(l.reference), 'aria-label': `${ownerPriceText(l)}, ${l.title}` },
-          h('span', { className: 'ah-photo' }, h('img', { src: sized(safeImage(l.photos[0].url), 800), alt: '', loading: 'lazy', width: 800, height: 600 }), (l.sample || l.underOffer || fresh) && h('em', null, l.sample ? 'Sample' : l.underOffer ? 'Under offer' : 'New this week')),
+          h('span', { className: 'ah-photo' }, h('img', { src: sized(safeImage(l.photos[0].url), 800), alt: '', loading: 'lazy', width: 800, height: 600 }), (isExample(l) || l.underOffer || fresh) && h('em', null, isExample(l) ? 'Sample' : l.underOffer ? 'Under offer' : 'New this week')),
           h('strong', null, ownerPriceText(l)), h('span', { className: 'ah-place' }, ownerPlace(l) || l.title), h('span', null, ownerFacts(l).join(' · ')),
-          h('small', null, l.sample ? 'An example, not for sale' : (isAgentListing(l) ? 'Verified agent' : 'Verified owner') + (offersVideo(l) ? ' · See it on video first' : ''))),
+          h('small', null, isExample(l) ? `An example, not for ${l.purpose === 'buy' ? 'sale' : 'rent'}` : (isAgentListing(l) ? 'Verified agent' : 'Verified owner') + (offersVideo(l) ? ' · See it on video first' : ''))),
         h('button', { type: 'button', className: 'ah-heart', 'aria-pressed': isSaved, 'aria-label': (isSaved ? 'Remove from saved: ' : 'Save ') + l.title, onClick: () => onSave(l.reference) }, line('M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.2C20 15 12 20 12 20z'))); };
 
     return h('div', { className: 'ah', ref: page, tabIndex: -1, role: 'dialog', 'aria-modal': !covered, 'aria-labelledby': 'ah-title', inert: covered },

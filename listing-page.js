@@ -1,6 +1,7 @@
 // Full-page listing view for verified owner and agent listings (opened from the homepage feed at #owner-listing=OL-…).
 // Layout: the home's name over a photo slider, about and key facts, facts & features beside the terms as a gold deed, cost
 // estimate, photo wall, map, the lister beside the enquiry form, questions, and a contact bar that stays on screen. All contact still goes through DwellHunt (the agent enquiry form or DwellHunt's WhatsApp).
+import { isExample } from './demo-homes.js?v=20261229-sm1';
 import { verifiedBadge, checkMark, isChecked } from './verified-badge.js?v=20261126-sp3';
 import { videoSources } from './video-upload.js?v=20261227-nb1';
 import { factIcon, rowIconName, itemIconName } from './fact-icons.js?v=20261228-pr1';
@@ -363,7 +364,7 @@ export function createListingPage(React, d) {
     const photos = l.photos.map((p, n) => ({ url: d.safeImage(p && p.url), label: (p && p.caption) || `photo ${n + 1}` })).filter(p => p.url);
     const plan = d.safeImage(l.floorPlan), tour = l.preview && d.safeImage(l.tourVideo).startsWith('blob:') ? [l.tourVideo] : videoSources(l.tourVideo);
     const gallery = plan ? [...photos, { url: plan, label: 'floor plan' }] : photos;
-    const agent = d.isAgentListing(l), buy = l.purpose === 'buy', sample = l.sample === true, direct = !!ownerNumber(l);
+    const agent = d.isAgentListing(l), buy = l.purpose === 'buy', sample = l.sample === true, example = isExample(l), direct = !!ownerNumber(l);
     const lister = (l.contact && l.contact.displayName) || (agent ? 'A DwellHunt agent' : 'Private owner');
     // The directory has no numbers; the agent's own profile request carries them when the agent switched them on.
     const [full, setFull] = React.useState(null);
@@ -375,7 +376,7 @@ export function createListingPage(React, d) {
     // The listing brings the agent's name, photo and numbers with it; the full profile follows a few seconds later.
     const who = agent ? full || l.agentContact || agentInfo : null;
     const whoName = (who && who.name) || lister, first = String(whoName).split(/\s+/)[0];
-    const ways = sample ? {} : contactWays(l, who);
+    const ways = example ? {} : contactWays(l, who);
     const video = agent ? !!(who && who.videoViewings === true) : l.videoViewing === true;
     const place = titleCase(d.ownerPlace(l, true)), at = l.location || {};
     const name = titleCase(at.building || at.city || d.CATEGORY[l.category] || l.title);
@@ -416,9 +417,9 @@ export function createListingPage(React, d) {
     const questions = [
       ['Is it furnished?', { 'fully-furnished': 'Yes, it is fully furnished.', 'semi-furnished': 'It is partly furnished.', unfurnished: 'No, it is unfurnished.' }[l.furnishing]],
       buy ? ['Is the price negotiable?', l.negotiable && `Yes. The ${agent ? 'agent' : 'owner'} is open to offers.`] : ['Are pets allowed?', { yes: 'Yes, pets are allowed.', no: 'No, pets are not allowed.' }[l.petsAllowed]],
-      sample && ['Is this a real home?', 'No. It is a sample that shows how a listing looks on DwellHunt. You cannot buy or rent it.'],
+      example && ['Is this a real home?', 'No. It is a sample that shows how a listing looks on DwellHunt. You cannot buy or rent it.'],
       ['Can I see it by video call?', video && (agent ? `Yes. ${first} can show you the home on a video call.` : 'Yes. The owner shows you the home on a video call first. After the call you can book a visit.')],
-      !sample && [agent ? 'What does “verified agent” mean?' : 'What does “verified owner” mean?', agent ? 'DwellHunt verified this agent’s details before approving their account. ' + (isChecked(l) ? 'Our team also reviewed this listing before it went live.'
+      !example && [agent ? 'What does “verified agent” mean?' : 'What does “verified owner” mean?', agent ? 'DwellHunt verified this agent’s details before approving their account. ' + (isChecked(l) ? 'Our team also reviewed this listing before it went live.'
         : 'Listings marked “Verified property” were also reviewed by our team.') + ' This is not a legal title check.'
         : 'DwellHunt spoke to the owner by phone and saw one proof of ownership, such as a utility bill, rates notice or deed page. This is not a legal title check.'],
     ].filter(q => q && q[1]);
@@ -432,6 +433,7 @@ export function createListingPage(React, d) {
           h('button', { type: 'button', className: 'dh-line', onClick: share }, 'Share'),
           onSave && h('button', { type: 'button', className: 'lx-save', onClick: onSave, 'aria-pressed': saved, 'aria-label': (saved ? 'Remove from saved: ' : 'Save ') + l.title }, line('M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.2C20 15 12 20 12 20z')),
           h('button', { type: 'button', onClick: onClose, 'aria-label': 'Close listing', className: 'dh-lp-x' }, '×'))),
+      example && h('p', { className: 'dh-ap-example' }, h('b', null, 'Sample home. '), `An example, not for ${buy ? 'sale' : 'rent'}.`),
       h('main', { className: 'dh-lp-main' },
         h('section', { className: 'lx-top' }, h('div', { className: 'lx-wrap' },
           h(Cover, { key: l.reference, name, title: l.title, photos, count: gallery.length, video, onOpen: setLightbox, onContact: toForm }),
@@ -441,7 +443,7 @@ export function createListingPage(React, d) {
             h('p', { className: 'dh-lp-status' }, h('span', null, buy ? 'For sale' : 'For rent'),
               l.underOffer === true && h('span', { className: 'dh-lp-pill is-offer', title: 'Someone has made an offer. You can still ask about it.' }, 'Under offer'),
               l.negotiable && h('span', null, 'Price negotiable'),
-              sample ? h('span', { className: 'dh-lp-pill is-offer' }, 'Sample home') : agent ? [verifiedBadge(h, 'sm', 'badge'), checkMark(h, l, 'check')] : h('span', null, '✓ Verified owner'))))),
+              example ? h('span', { className: 'dh-lp-pill is-offer' }, 'Sample home') : agent ? [verifiedBadge(h, 'sm', 'badge'), checkMark(h, l, 'check')] : h('span', null, '✓ Verified owner'))))),
 
         h('section', { className: 'lx-about' }, h('div', { className: 'lx-wrap' },
           h('h2', { 'data-rise': '' }, 'About this home'), h(About, { key: l.reference, description: l.description, title: l.title }),
@@ -484,6 +486,9 @@ export function createListingPage(React, d) {
           sample ? h('div', { id: 'dh-lp-contact', className: 'lx-sample', 'data-rise': '' }, h('p', { className: 'lx-over' }, 'Sample home'), h('h2', { className: 'is-long' }, 'This home is an example'),
             h('p', null, 'It shows how a listing looks on DwellHunt. You cannot buy or rent it, so there is no enquiry form here.'),
             h('button', { type: 'button', className: 'dh-line', onClick: onClose }, 'Back to the homes'))
+          : example ? h('div', { className: 'lx-sample', 'data-rise': '' }, h('p', { className: 'lx-over' }, 'Sample home'), h('h2', { className: 'is-long' }, 'This home is an example'),
+            h('p', null, 'You cannot buy or rent it. You can try the form to see how DwellHunt works.'),
+            h('button', { type: 'button', className: 'dh-line', onClick: onClose }, 'Back to the homes'))
           : h('div', { 'data-rise': '' }, h('p', { className: 'lx-over' }, agent ? 'Meet the agent' : 'Listed by'),
             h('h2', { className: whoName.length > 18 ? 'is-long' : '' }, whoName),
             h('p', null, agent ? `Your enquiry goes straight to ${whoName}` : direct ? '✓ Verified owner · Rents this home out directly' : '✓ Verified owner · DwellHunt handles every enquiry'),
@@ -499,7 +504,7 @@ export function createListingPage(React, d) {
           h('div', null, questions.map(([q, a]) => h('details', { key: q }, h('summary', null, q, h('i', { 'aria-hidden': 'true' })), h('p', null, a))),
             h('p', { className: 'dh-ol-diligence' }, 'DwellHunt checks who is listing a property but does not guarantee title, boundaries or approvals. Before paying any money, have a lawyer check the deed and do a title search.'),
             guideFor(l) && h('p', { className: 'dh-lp-guide' }, 'Guide: ', h('a', { href: './guides/' + guideFor(l)[0] + '.html' }, guideFor(l)[1] + ' →')),
-            !sample && h(ReportListing, { key: l.reference, listing: l })))),
+            !example && h(ReportListing, { key: l.reference, listing: l })))),
 
         !l.preview && others.length > 0 && h('section', { className: 'lx-others' }, h('div', { className: 'lx-wrap' }, h('h2', { 'data-rise': '' }, 'More listings'),
           h('div', null, others.map(({ l: o, why }) => h('button', { key: o.reference, type: 'button', className: 'dh-lp-other', onClick: () => onOpen(o.reference) },

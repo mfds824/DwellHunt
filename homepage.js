@@ -1,10 +1,10 @@
 import { budgetPresets, budgetError, selectedBudgetPreset, budgetRows, locationSuggestions, locationQuery, budgetKind } from "./homepage-search.js?v=20261228-al2";
-import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261229-ck1";
+import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261229-sm1";
 import { buyerPreview } from "./listing-preview.js?v=20261228-dv1";
-import { createAgencyPage } from "./agency-page.js?v=20261228-bm1";
-import { createAgentProfiles } from "./agent-profiles.js?v=20261228-bm1";
+import { createAgencyPage } from "./agency-page.js?v=20261229-sm1";
+import { createAgentProfiles } from "./agent-profiles.js?v=20261229-sm1";
 import { createProjectCard } from "./project-view.js?v=20261228-bm1";
-import { AgentChip } from "./agent-chip.js?v=20261228-al1";
+import { AgentChip } from "./agent-chip.js?v=20261229-sm1";
 import { riseWhenSeen, sized } from "./deed-art.js?v=20261223-nl1";
 import { isSampleHomePhoto, samplePhoto } from "./sample-homes.js?v=20261228-bm1";
 const homePhoto = (url, width) => isSampleHomePhoto(url) ? samplePhoto(url, width) : sized(url, width);
@@ -309,7 +309,7 @@ export function createHomepage(
         h("div", { className: "dh-hero-content" },
           h("div", { className: "dh-hero-title" },
             h("h1", { id: "dh-motto" }, h("span", null, h("b", null, "A Higher")), " ", h("span", null, h("b", null, "Way Home"))),
-            h("p", { className: "dh-intro" }, "Verified apartments and homes in Sri Lanka, starting with Colombo.")),
+            h("p", { className: "dh-intro" }, "Apartments and homes in Sri Lanka, starting with Colombo.")),
           h("form", { className: "dh-home-search", onSubmit: search, "aria-label": "Find a home" },
             h("div", { className: "dh-mode", role: "group", "aria-label": "Buy or rent" },
               ["buy", "rent"].map((mode) => button(mode === "buy" ? "Buy" : "Rent", () => {

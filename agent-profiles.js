@@ -1,6 +1,7 @@
 /* Public agent profiles and posts (homepage "Verified agents" strip + "#agent=AG-…" profile page).
  * Data comes from the Worker's read-only /agents/public routes; agent email and phone are never public.
  * Buyers enquire from each listing (through DwellHunt); the profile itself has no contact form. */
+import { isExample, isDemoAgent } from './demo-homes.js?v=20261229-sm1';
 import { placeLine } from './place-line.js?v=20261218-n1';
 import { verifiedBadge, checkMark } from './verified-badge.js?v=20261126-sp3';
 import { openAgency, isAgencyId, backToAgency } from './agency-link.js?v=20261228-bm1';
@@ -102,10 +103,10 @@ function feature(h, key, icon, label, title) {
  * or DwellHunt confirmed (registered agency). */
 export function profileBadges(h, agent) {
   const areas = (agent.areas || []).filter(Boolean);
-  return [verifiedBadge(h, 'sm', 'v'),
+  return [isDemoAgent(agent.id) ? null : verifiedBadge(h, 'sm', 'v'),
     agent.videoViewings === true && feature(h, 'video', 'video', 'Video viewings', 'This agent can show the property on a live video call.'),
     areas.length > 0 && feature(h, 'area', 'area', 'Specialises in ' + areas.slice(0, 2).join(', ') + (areas.length > 2 ? ` +${areas.length - 2}` : ''), areas.join(', ')),
-    agent.registeredAgency === true && feature(h, 'agency', 'agency', 'Registered agency', 'This agency is registered with DwellHunt.'),
+    agent.registeredAgency === true && !isDemoAgent(agent.id) && feature(h, 'agency', 'agency', 'Registered agency', 'This agency is registered with DwellHunt.'),
   ].filter(Boolean);
 }
 
@@ -137,13 +138,13 @@ export function createAgentProfiles(React) {
     return h('button', { type: 'button', className: 'dh-ap-card', onClick: () => onOpen(l.reference) },
       h('span', { className: 'dh-ap-card-photo' },
         photo ? h('img', { src: photo, alt: '', loading: 'lazy' }) : h('span', { className: 'dh-ap-card-nophoto', 'aria-hidden': 'true' }),
-        h('span', { className: 'dh-ap-card-purpose' }, l.purpose === 'buy' ? 'For sale' : 'For rent')),
+        h('span', { className: 'dh-ap-card-purpose' }, isExample(l) ? 'Sample' : l.purpose === 'buy' ? 'For sale' : 'For rent')),
       h('span', { className: 'dh-ap-card-body' },
         h('span', { className: 'dh-ap-card-price' }, price(l)),
         h('span', { className: 'dh-ap-card-facts' }, [TYPE_LABELS[l.category], facts].filter(Boolean).join(' · ')),
         h('strong', null, l.title),
         place && h('span', { className: 'dh-ap-card-place' }, place),
-        checkMark(h, l)));
+        isExample(l) ? null : checkMark(h, l)));
   }
 
   /** Active properties with All / Rent / Sale, a type filter and a sort order. */
@@ -224,10 +225,11 @@ export function createAgentProfiles(React) {
         h('button', { type: 'button', className: 'dh-ap-topbar-back', onClick: close }, from ? '← Back to listing' : '← Back to DwellHunt'),
         isOwnProfile(id) && h('button', { type: 'button', className: 'dh-ap-edit', onClick: () => openAgentDashboard('profile') }, 'Edit my profile'),
         h('button', { type: 'button', className: 'dh-ap-close', onClick: close, 'aria-label': from ? 'Close and go back to the listing' : 'Close' }, '×')),
+      isDemoAgent(id) && h('p', { className: 'dh-ap-example' }, h('b', null, 'Sample page. '), 'This agent and the homes are examples.'),
       state === 'loading' && h('p', { role: 'status', className: 'dh-ap-full-status' }, 'Loading profile…'),
       state === 'missing' && h('p', { role: 'status', className: 'dh-ap-full-status' }, 'This agent profile is not available.'),
       agent && h('div', { className: 'dh-ap-full-inner' },
-        h('div', { className: 'dh-ap-cover', 'aria-hidden': 'true' }, h('span', null, 'DwellHunt Verified agent')),
+        h('div', { className: 'dh-ap-cover', 'aria-hidden': 'true' }, h('span', null, isDemoAgent(id) ? 'Sample agent' : 'DwellHunt Verified agent')),
         h('header', { className: 'dh-ap-hero' },
           avatar(agent, 'xl'),
           h('div', { className: 'dh-ap-hero-text' },
@@ -243,7 +245,7 @@ export function createAgentProfiles(React) {
               languageLine(agent.languages) && h('p', { className: 'dh-ap-speaks' }, languageLine(agent.languages)),
               h('dl', { className: 'dh-ap-facts' },
                 [['Agency', hasAgency(agent) ? agent.agency : 'Works independently'], ['Specialises in', areas.join(', ')],
-                 ['Video viewings', agent.videoViewings ? 'Available on a live video call' : ''], ['Verification', 'DwellHunt Verified agent']]
+                 ['Video viewings', agent.videoViewings ? 'Available on a live video call' : ''], ['Verification', isDemoAgent(id) ? '' : 'DwellHunt Verified agent']]
                   .filter(([, v]) => v).flatMap(([k, v]) => [h('dt', { key: k + 't' }, k), h('dd', { key: k + 'd' }, v)]))),
             h('section', { className: 'dh-ap-box' }, h('h3', null, 'Active properties'), agent.part ? h('p', { role: 'status', className: 'dh-ap-muted' }, 'Loading the homes…') : h(ProfileListings, { listings, onOpen: openListing })),
             agent.posts && agent.posts.length > 0 && h('section', { className: 'dh-ap-box' }, h('h3', null, 'Posts'),

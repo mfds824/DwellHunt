@@ -2,8 +2,9 @@
  * the agency's details (kept by DwellHunt) and its linked agents' live homes, posts and 24-hour stories.
  * A part with nothing to show is left out. No sample photos, names or numbers are ever used here.
  * The one exception is "#agency=sample" (agency-sample.js): made up from start to end, and it says so at the top all the time. */
+import { isExample, isDemoAgency } from './demo-homes.js?v=20261229-sm1';
 import { agencyFromHash, loadAgency, agencyOpenedFrom, leaveAgency, keepPlace, placeOn, isSamplePhoto } from './agency-link.js?v=20261228-bm1';
-import { initials, timeAgo, listingPlace, price, languageLine, POST_TOPIC_LABELS } from './agent-profiles.js?v=20261228-bm1';
+import { initials, timeAgo, listingPlace, price, languageLine, POST_TOPIC_LABELS } from './agent-profiles.js?v=20261229-sm1';
 import { createAgencyJoin } from './agency-join.js?v=20261228-bm1';
 import { createSocial } from './social-links.js?v=20261228-bm1';
 import { sized as cloudSized } from './deed-art.js?v=20261223-nl1';
@@ -102,7 +103,7 @@ export function createAgencyPage(React) {
   function Home({ l, big, open, still }) {
     const photo = safe(((l.photos || [])[0] || {}).url), beds = Number(l.bedrooms), baths = Number(l.bathrooms), area = Number(l.floorArea);
     return h('a', { className: cx('home'), href: '#owner-listing=' + l.reference, onClick: e => { e.preventDefault(); open('owner-listing=' + l.reference); }, 'data-ag-rise': still ? undefined : '' },
-      h('span', { className: cx('home-pic') }, photo && h('img', { src: sized(photo, big ? 1200 : 700), alt: '', loading: 'lazy' }), h('em', null, l.purpose === 'buy' ? 'For sale' : 'For rent')),
+      h('span', { className: cx('home-pic') }, photo && h('img', { src: sized(photo, big ? 1200 : 700), alt: '', loading: 'lazy' }), h('em', null, isExample(l) ? 'Sample' : l.purpose === 'buy' ? 'For sale' : 'For rent')),
       h('span', { className: cx('home-text') }, h('strong', null, l.title), h('span', null, listingPlace(l)), h('b', null, price(l)),
         h('span', { className: cx('facts') }, beds > 0 && h('span', null, h(Icon, { n: 'bed' }), `${beds} ${many(beds, 'bed', 'beds')}`), baths > 0 && h('span', null, h(Icon, { n: 'bath' }), `${baths} ${many(baths, 'bath', 'baths')}`),
           area > 0 && h('span', null, h(Icon, { n: 'size' }), `${area.toLocaleString('en-US')} ${l.floorUnit || 'sqft'}`))));
@@ -263,7 +264,7 @@ export function createAgencyPage(React) {
       onKeyDown: e => { if (e.key === 'Escape' && !e.defaultPrevented && !shell.current.querySelector('dialog[open]')) close(); } },
     h('header', { className: cx('bar') }, h('button', { type: 'button', className: cx('back'), onClick: close, 'aria-label': back }, h(Icon, { n: 'left' }), h('span', null, back)),
       h('span', { className: cx('logo') }, h(Icon, { n: 'home' }), 'DwellHunt'), state === 'join' ? h('span') : h('button', { type: 'button', className: cx('share'), onClick: share, 'aria-live': 'polite' }, shared || 'Share')),
-    sample && h('p', { className: cx('sample') }, h('b', null, 'Sample page'), h('span', null, 'The homes and agents are made up.'), h('span', { className: cx('sample-more') }, 'Yours could look like this.')),
+    (sample || isDemoAgency(id)) && h('p', { className: cx('sample') }, h('b', null, 'Sample page'), h('span', null, 'The homes and agents are made up.'), h('span', { className: cx('sample-more') }, 'Yours could look like this.')),
     note && h('p', { ref: noteBox, key: note.at, className: cx('sample-note'), role: 'status', popover: 'manual' }, note.text),
     id === 'join' && h(AgencyJoin, { onClose: close }),
     state === 'loading' && h('p', { role: 'status', className: cx('status') }, 'Opening the agency’s page…'),

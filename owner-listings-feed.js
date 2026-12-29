@@ -1,17 +1,18 @@
 // Verified owner and agent listings on the homepage. Data comes from the Worker's read-only feed; contact always goes through DwellHunt.
 // Agent listings (listedBy "agent") get an enquiry form: the lead is saved and scored by DwellHunt and emailed to the agent.
+import { isExample, isDemoHome, asExample } from './demo-homes.js?v=20261229-sm1';
 import { isChecked, VERIFIED_MEANING } from './verified-badge.js?v=20261126-sp3';
 import { backToAgency, takeQuestion } from './agency-link.js?v=20261228-bm1';
-import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261228-bm1';
+import { loadAgent, loadAgents, initials } from './agent-profiles.js?v=20261229-sm1';
 import { buyerTimeZone, placeName, sameTime, localTime, zoneChoices, dayAndNight, firstGoodDay, nextGoodTime } from './time-zones.js?v=20261223-tz1';
 import { placeLine } from './place-line.js?v=20261218-n1';
-import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261229-ck1";
+import { createListingPage, monthlyPayment } from "./listing-page.js?v=20261229-sm1";
 import { experiments, whenSeen } from './experiments.js?v=20261221-ex1';
 import { loadDeedArt, deedFrame, deedSeal, sized as cloudSized, riseWhenSeen } from './deed-art.js?v=20261223-nl1';
 import { SAMPLE_HOMES, isSampleHomePhoto, samplePhoto } from './sample-homes.js?v=20261228-bm1';
 import { filterHomeListings, normalizeLocation } from './homepage-search.js?v=20261228-al2';
 import { buyerPreview, holdPreview, previewFile } from './listing-preview.js?v=20261228-dv1';
-import { createAllHomes, queryFromHash, hashFromQuery, queryFromSearch } from './all-homes.js?v=20261228-al2';
+import { createAllHomes, queryFromHash, hashFromQuery, queryFromSearch } from './all-homes.js?v=20261229-sm1';
 import { bestMatches, closestHomes } from './best-match.js?v=20261228-bm1';
 import { createPhoneField, phoneWithCode } from "./phone-field.js?v=20261218-p1";
 const DWELLHUNT_PHONE = '94770153678';
@@ -54,12 +55,12 @@ export function ownerEnquiryUrl(l, kind = 'enquiry') {
     : `Hi DwellHunt, I am interested in ${l.title} (ref ${l.reference}). `;
   return WHATSAPP + encodeURIComponent(text);
 }
-/** Keeps only well-formed listings from the feed, newest first. */
+/** Keeps only well-formed listings from the feed, newest first; our own examples come after every real home. */
 export function cleanFeed(body) {
   const list = body && body.ok === true && Array.isArray(body.listings) ? body.listings : [];
   return list.filter(l => l && typeof l.reference === 'string' && /^OL-\d{4}-\d{4}$/.test(l.reference) && typeof l.title === 'string' &&
     Array.isArray(l.photos) && l.photos.some(p => safeImage(p && p.url)))
-    .sort((a, b) => String(b.publishedAt || '').localeCompare(String(a.publishedAt || '')));
+    .sort((a, b) => isDemoHome(a) - isDemoHome(b) || String(b.publishedAt || '').localeCompare(String(a.publishedAt || ''))).map(asExample);
 }
 export const isAgentListing = l => !!l && l.listedBy === 'agent';
 export function listerLabel(l) { return `Listed by ${(l.contact && l.contact.displayName) || 'Private owner'} · ✓ Verified ${isAgentListing(l) ? 'agent' : 'owner'}`; }
@@ -537,7 +538,7 @@ export function createOwnerFeed(React) {
     const agentOf = l => isAgentListing(l) && l.agentId ? agents[l.agentId] || l.agentContact || null : null;
     // One line: small photo or house icon, "Kasun · Parakrama ✓ Verified" or "Private owner ✓ Verified".
     const lister = l => {
-      if (l.sample) return h('div', { className: 'dh-card-lister dh-calm-lister' }, h('span', { className: 'dh-card-avatar is-owner', 'aria-hidden': 'true' }, HOUSE_ICON), h('span', { className: 'dh-calm-who' }, h('span', null, 'Sample home')));
+      if (isExample(l)) return h('div', { className: 'dh-card-lister dh-calm-lister' }, h('span', { className: 'dh-card-avatar is-owner', 'aria-hidden': 'true' }, HOUSE_ICON), h('span', { className: 'dh-calm-who' }, h('span', null, 'Sample home')));
       const a = agentOf(l), agent = isAgentListing(l) && l.agentId;
       const name = (a && a.name) || (l.contact && l.contact.displayName) || (agent ? 'Verified agent' : 'Private owner');
       const who = agent && a && a.agency && a.agency !== name ? name + ' · ' + a.agency : name;
@@ -585,7 +586,7 @@ export function createOwnerFeed(React) {
         h('div', { className: 'dh-property-photo' },
           h('button', { type: 'button', className: 'dh-photo-open', onClick: () => show(l.reference), 'aria-label': 'Open ' + l.title },
             h('img', { src: sized(safeImage(l.photos[0].url), 1800), alt: l.title, loading: 'lazy', draggable: false, width: 1000, height: 600 })),
-          l.sample ? h('span', { className: 'dh-offer-badge' }, 'Sample') : l.underOffer === true && h('span', { className: 'dh-offer-badge' }, 'Under offer'),
+          isExample(l) ? h('span', { className: 'dh-offer-badge' }, 'Sample') : l.underOffer === true && h('span', { className: 'dh-offer-badge' }, 'Under offer'),
           h('div', { className: 'dh-photo-actions' },
             h('button', { type: 'button', className: 'dh-icon-button', 'aria-pressed': isSaved, title: isSaved ? 'Saved on this browser' : 'Save',
               'aria-label': (isSaved ? 'Remove from saved: ' : 'Save ') + l.title, onClick: () => setSaved(list => toggleSavedListing(list, l.reference)) }, isSaved ? '♥' : '♡')),
@@ -612,12 +613,12 @@ export function createOwnerFeed(React) {
           savedHere.length > 0 && h('button', { type: 'button', className: 'dh-chip dh-saved-chip', 'aria-pressed': savedOnly && savedHere.length > 0,
             onClick: () => setSavedOnly(v => !v) }, `♥ Saved (${savedHere.length})`)),
         h('p', { className: 'dh-feed-count', 'aria-live': 'polite' }, slides.length > 1 ? `${front + 1} of ${slides.length} ${shown.length > slides.length ? 'newest ' : ''}homes` : slides.length ? '1 home' : ''),
-        !preview && slides.some(l => l.sample) && h('p', { className: 'dh-feed-who' }, 'Homes marked “Sample” are examples only.')),
+        !preview && slides.some(isExample) && h('p', { className: 'dh-feed-who' }, 'Homes marked “Sample” are examples only.')),
       !preview && listings.length > 1 && h('div', { className: 'dh-feed-allrow' }, h('button', { type: 'button', className: 'dh-feed-all', onClick: seeAll }, 'See all homes')),
       open && !current && h('p', { className: 'dh-results-note', role: 'status' }, 'That listing is no longer available. Browse the other homes above.')),
       all && h(AllHomes, { listings, start: all, saved, onSave: ref => setSaved(list => toggleSavedListing(list, ref)), covered: !!current, onOpen: ref => { fromAll.current = true; location.hash = 'owner-listing=' + ref; }, onClose: () => { setAll(null); history.replaceState(null, '', location.pathname + location.search); } }),
       // Outside the section, so nothing in the section can hold the full-screen page back.
       current && h(ListingPage, { listing: current, agentInfo: agentOf(current), toContact, saved: saved.includes(current.reference), onSave: () => setSaved(list => toggleSavedListing(list, current.reference)),
-        others: bestMatches(listings.filter(o => current.sample || !o.sample), current, { search, fits: fitsSearch }), onClose: () => { if (backToAgency()) return; if (fromAll.current && all) history.back(); else show(''); }, onOpen: show }));
+        others: bestMatches(listings.filter(o => isExample(current) || !isExample(o)), current, { search, fits: fitsSearch }), onClose: () => { if (backToAgency()) return; if (fromAll.current && all) history.back(); else show(''); }, onOpen: show }));
   };
 }

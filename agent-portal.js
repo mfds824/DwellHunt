@@ -6,7 +6,7 @@ import { createLeadInbox, createLeadStore } from './agent-leads.js?v=20261228-bm
 import { createAgentCrm } from './agent-crm.js?v=20261228-bm1';
 import { createAgentAnalytics } from './agent-analytics.js?v=20261228-bm1';
 import { createAgentTimes } from './agent-times.js?v=20261223-nl1';
-import { hasAgency, agencyText } from './agent-profiles.js?v=20261228-bm1';
+import { hasAgency, agencyText } from './agent-profiles.js?v=20261229-sm1';
 import { verifiedBadge } from './verified-badge.js?v=20261126-sp3';
 import { uploadPropertyFile, validatePropertyFile } from './property-upload.js';
 import { VIDEO_ACCEPT, VIDEO_HINT, VIDEO_PRIVACY, checkVideo, safeVideoUrl, uploadVideoFile, videoProgress } from './video-upload.js?v=20261227-nb1';
