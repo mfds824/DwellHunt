@@ -7,6 +7,7 @@ import { videoSources } from './video-upload.js?v=20261227-nb1';
 import { factIcon, rowIconName, itemIconName } from './fact-icons.js?v=20261228-pr1';
 import { cleanNearby, nearbyBoxes } from './nearby.js?v=20261228-pr1';
 import { createMoneyPlanner } from './money-planner.js?v=20261228-bm1';
+import { createWalk } from './walk-card.js?v=20261231-wk5';
 import { openAgency, isAgencyId } from './agency-link.js?v=20261228-bm1';
 const LABEL = {
   furnishing: { unfurnished: 'Unfurnished', 'semi-furnished': 'Partly furnished', 'fully-furnished': 'Fully furnished' },
@@ -231,6 +232,7 @@ export function createListingPage(React, d) {
   }
 
   const MoneyPlanner = createMoneyPlanner(React);
+  const { WalkPart } = createWalk(React);
   function MoveIn({ listing: l }) {
     const c = moveInCost(l);
     if (!c.total) return null;
@@ -460,6 +462,9 @@ export function createListingPage(React, d) {
           photos.length > 2 && h('div', { className: 'lx-pair' }, shot(2, 1100), photos[3] && shot(3, 800)),
           h('div', { className: 'lx-panel', 'data-rise': '' }, perks.map(([title, items]) => h('div', { key: title }, h('h2', null, title),
             h('ul', null, items.map(f => h('li', { key: f }, itemIconName(f) ? factIcon(h, itemIconName(f)) : line('M5 12.5l4.5 4.5L19 7.5'), f)))))))),
+
+        // A home with a 360 tour: choose a room on the plan, then the tour opens there.
+        l.walk && h(WalkPart, { key: 'walk' }),
 
         tour.length > 0 && h(Tour, { key: 'tour-' + l.reference, sources: tour, poster: photos[0] ? d.sized(photos[0].url, 1400) : undefined, title: l.title }),
 

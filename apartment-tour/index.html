@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Walk through a sample apartment | DwellHunt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0b1f3a;--champ:#f5eddd;--gold:#c9a24d;--sans:"Plus Jakarta Sans",system-ui,sans-serif;--serif:"Playfair Display",Georgia,serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--navy);color:#fff;font:500 16px/1.4 var(--sans)}
+button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:8px;min-height:44px;padding:0 16px;background:var(--navy);touch-action:manipulation}
+button:focus-visible,canvas:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+#stage{position:fixed;inset:0}
+canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+.sample{position:absolute;inset:0 0 auto;padding:calc(7px + env(safe-area-inset-top)) 12px 7px;background:var(--navy);text-align:center;font-size:14px}
+.sample a{color:inherit;margin-left:6px}
+.top{position:absolute;top:calc(48px + env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none}
+.top button{pointer-events:auto}
+.foot{position:absolute;inset:auto 0 0;padding:70px 16px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(11,31,58,.82));display:flex;align-items:flex-end;justify-content:space-between;gap:12px;pointer-events:none}
+.foot h1{font:500 clamp(24px,5.5vw,38px)/1.1 var(--serif);margin:0 0 4px}
+.foot p{margin:0;font-size:15px}
+.foot button{pointer-events:auto;background:var(--gold);color:var(--navy);font-weight:600;white-space:nowrap}
+.spot{position:absolute;left:0;top:0;padding:0;min-height:44px;width:44px;margin:-22px 0 0 -22px;background:none;border-radius:50%;will-change:transform}
+.spot i{position:absolute;inset:9px;border-radius:50%;background:var(--navy);border:3px solid #fff}
+.spot.go i{background:var(--gold)}
+.spot.done i{background:#fff}
+.spot b{position:absolute;top:42px;left:50%;transform:translateX(-50%);white-space:nowrap;font-weight:500;font-size:14px;background:var(--navy);padding:4px 10px;border-radius:6px;opacity:0;transition:opacity .25s}
+.spot.near b,.spot:hover b,.spot:focus-visible b{opacity:1}
+.hint{position:absolute;left:50%;top:27%;transform:translateX(-50%);background:var(--navy);padding:9px 18px;border-radius:8px;white-space:nowrap;transition:opacity .5s}
+.hint.off{opacity:0}
+.panel{position:fixed;inset:0;background:rgba(11,31,58,.55);display:flex;align-items:flex-end;justify-content:center;z-index:5}
+.card{background:var(--champ);color:var(--navy);width:min(460px,100%);max-height:88%;overflow:auto;border-radius:16px 16px 0 0;padding:22px 20px calc(20px + env(safe-area-inset-bottom))}
+.card h2{font:500 27px/1.15 var(--serif);margin:0 0 6px}
+.card p{margin:0 0 14px}
+.card ul{list-style:none;margin:0 0 14px;padding:0}
+.card li{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #d9ccb2;padding:6px 0}
+.card li small{display:block;color:#51617a;font-size:13px}
+.card button{color:#fff}
+.card li button,.card .quiet{background:none;color:var(--navy);text-decoration:underline;padding:0 8px}
+.card li>div{min-width:0;overflow-wrap:anywhere}
+#own{border-top:1px solid #d9ccb2;padding:12px 0 14px}
+#own label{display:block;margin-bottom:6px}
+#own div{display:flex;gap:8px}
+#own input{flex:1;min-width:0;min-height:44px;font:inherit;color:var(--navy);background:#fffdf8;border:1px solid #7c8798;border-radius:8px;padding:0 12px}
+#own input:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.plan{width:100%;height:auto;display:block;margin:0 0 12px}
+.plan .ready{cursor:pointer}
+.plan .ready:focus-visible{outline:3px solid var(--gold)}
+@media(min-width:700px){.panel{align-items:center}.card{border-radius:16px}}
+/* clear glass: the room shows softly through the card; plain card where a browser or person does not want it */
+@supports((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){@media not (prefers-reduced-transparency:reduce){
+.panel{background:rgba(11,31,58,.16)}
+.card{background:rgba(245,237,221,.6);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);border:1px solid rgba(255,255,255,.55);box-shadow:0 18px 50px rgba(11,31,58,.28)}
+.night .card{background:rgba(245,237,221,.78)}
+.card li,#own{border-top-color:rgba(11,31,58,.2)}.card li small{color:var(--navy)}
+#own input{background:rgba(255,253,248,.62);border-color:rgba(11,31,58,.55)}
+}}
+/* phone keyboard open: the card stands on the keyboard, only the questions scroll, the writing box always shows */
+.typing .card{max-height:calc(100% - 8px);display:flex;flex-direction:column;overflow:hidden;padding:14px 20px 12px}
+.typing .card h2{font-size:22px;margin:0 0 4px}
+.typing #items{flex:0 1 auto;min-height:0;max-height:176px;overflow:auto;overscroll-behavior:contain;margin:0}
+.typing #own{padding:8px 0 0}
+.typing #list-note,.typing #list-empty,.typing .row{display:none}
+.typing #copied{margin:6px 0 0!important;font-size:14px}
+.typing #copied:empty{display:none}
+.typing.tight h2,.typing.tight #items{display:none}
+.typing.tight #own{border-top:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="stage">
+  <canvas id="view" tabindex="0" role="img" aria-label="360 degree picture of a sample apartment"></canvas>
+  <div id="spots"></div>
+  <div class="sample">Sample home. Drawn pictures, not photos. <a href="../#owner-listing=SAMPLE-14">Go back</a></div>
+  <div class="top"><button id="plan-open">Floor plan</button><button id="light">See it at night</button></div>
+  <div class="hint" id="hint" role="status">Opening the home…</div>
+  <div class="foot"><div><h1 id="room">Living room</h1><p id="size"></p></div><button id="list-open">My visit list</button></div>
+</main>
+<div class="panel" id="list" hidden role="dialog" aria-modal="true" aria-labelledby="list-h"><div class="card">
+  <h2 id="list-h">My visit list</h2><p id="list-empty">Tap a round mark in a room to add a question, or write your own below.</p><ul id="items"></ul>
+  <form id="own"><label for="own-text">Your own question or note</label><div><input id="own-text" maxlength="200" autocomplete="off" enterkeyhint="done"><button>Add</button></div></form>
+  <p id="list-note">This is a sample. Nothing is saved or sent. Pictures © 2026 Ophiola. All rights reserved.</p>
+  <div class="row"><button id="copy">Copy my list</button><button class="quiet" data-close>Close</button></div><p role="status" id="copied" style="margin:10px 0 0"></p>
+</div></div>
+<div class="panel" id="plan" hidden role="dialog" aria-modal="true" aria-labelledby="plan-h"><div class="card">
+  <h2 id="plan-h">Floor plan</h2><p>Tap a gold room to go there.</p><div id="plan-box"></div>
+  <button class="quiet" data-close>Close</button>
+</div></div>
+<script>
+'use strict';
+/* A 360 walk through one home. Each stop is one 360 picture; its middle looks toward the sea.
+   Places are in metres on the floor plan, so every mark is worked out from the plan and not by eye. */
+const HOME = {
+  entrance: { name: 'Entrance', size: '2.0 x 3.4 m', at: [4.8, 1.7, 1.5], look: [0, -6], spots: [
+    { go: 'living', to: [4.8, 3.4, 1.15], label: 'Go to the living room' },
+    { go: 'kitchen', to: [5.8, 1.85, 1.2], label: 'Go to the kitchen' },
+    { go: 'study', to: [3.8, 1.55, 1.2], label: 'Go to the study' },
+    { ask: 'How is the building kept safe, and who can come up?', label: 'Ask about safety', to: [4.8, .1, 1.45] } ] },
+  living: { name: 'Living and dining', size: '4.2 x 5.8 m', at: [6, 6.2, 1.5], look: [-8, -8], night: true, spots: [
+    { go: 'balcony', to: [5.45, 9.2, 1.25], label: 'Go to the balcony' },
+    { go: 'bedroom', to: [8, 4.2, 1.2], label: 'Go to the main bedroom' },
+    { go: 'passage', to: [3.8, 4.25, 1.2], label: 'Go to the passage' },
+    { go: 'entrance', to: [4.75, 3.4, 1.3], label: 'Go to the entrance', face: 180 },
+    { ask: 'Does the AC stay with the home?', label: 'Ask about the AC', to: [7.8, 5.3, 2.35] },
+    { ask: 'Which furniture stays with the home?', label: 'Ask about the furniture', to: [4.5, 7.5, .62] },
+    { ask: 'How old is the building, and are any repairs due?', label: 'Ask about repairs', to: [6.72, 3.47, 2.4] } ] },
+  balcony: { name: 'Balcony', size: '4.2 x 1.6 m', at: [5.5, 9.95, 1.5], look: [0, -9], night: true, spots: [
+    { go: 'living', to: [4.55, 9.2, 1.2], label: 'Go back inside', face: 175 },
+    { ask: 'Which way does the balcony face?', label: 'Ask about the view', to: [9, 60, 4] },
+    { ask: 'How noisy is the street at night?', label: 'Ask about noise', to: [3, 40, -14] } ] },
+  kitchen: { name: 'Kitchen', size: '3.8 x 3.4 m', at: [7.3, 1.75, 1.5], look: [14, -12], spots: [
+    { go: 'entrance', to: [5.8, 1.7, 1.2], label: 'Go to the entrance', face: -80 },
+    { ask: 'Is the cooker gas or electric?', label: 'Ask about the cooker', to: [7.55, 3.03, .91] },
+    { ask: 'Does the fridge stay with the home?', label: 'Ask about the fridge', to: [9.05, .72, 1.4] },
+    { ask: 'Is there space for a washing machine in the laundry room?', label: 'Ask about the laundry', to: [9.6, 1.6, 1.45] } ] },
+  bedroom: { name: 'Main bedroom', size: '3.6 x 4.0 m', at: [9.0, 6.3, 1.5], look: [42, -12], spots: [
+    { go: 'bathroom', to: [9.2, 4.2, 1.05], label: 'Go to the main bathroom' },
+    { go: 'living', to: [8, 4.25, 1.45], label: 'Go to the living room', face: -20 },
+    { ask: 'Does the afternoon sun come in here?', label: 'Ask about the sun', to: [9.9, 9.0, 1.55] },
+    { ask: 'Do the wardrobes stay with the home?', label: 'Ask about the wardrobes', to: [10.35, 5.84, 1.5] } ] },
+  bathroom: { name: 'Main bathroom', size: '2.4 x 1.8 m', at: [9.6, 4.25, 1.5], look: [48, -14], spots: [
+    { go: 'bedroom', to: [9.2, 4.2, 1.2], label: 'Go to the main bedroom', face: 10 },
+    { ask: 'How is the water pressure, and is there hot water?', label: 'Ask about the water', to: [11.3, 4.3, 1.5] },
+    { ask: 'Are there any leaks or repairs in the bathrooms?', label: 'Ask about leaks', to: [9.91, 4.9, .95] } ] },
+  passage: { name: 'Passage', size: '1.4 x 2.2 m', at: [3.1, 4.62, 1.5], look: [-16, -10], spots: [
+    { go: 'bedroom2', to: [3.1, 5.6, 1.25], label: 'Go to bedroom 2' },
+    { go: 'bathroom2', to: [2.4, 4.5, 1.25], label: 'Go to bathroom 2' },
+    { go: 'living', to: [3.8, 4.25, 1.25], label: 'Go to the living room', face: 60 } ] },
+  bedroom2: { name: 'Bedroom 2', size: '3.8 x 3.6 m', at: [2.72, 6.85, 1.5], look: [-42, -12], spots: [
+    { go: 'passage', to: [3.1, 5.6, 1.25], label: 'Go to the passage', face: 114 },
+    { ask: 'Is the wardrobe built in, and does it stay?', label: 'Ask about the wardrobe', to: [1.2, 6.22, 1.4] },
+    { ask: 'Does this room get noise from the neighbours?', label: 'Ask about noise', to: [.1, 7.35, 2.15] } ] },
+  bathroom2: { name: 'Bathroom 2', size: '2.4 x 2.2 m', at: [1.72, 4.55, 1.5], look: [-98, -12], spots: [
+    { go: 'passage', to: [2.4, 4.5, 1.25], label: 'Go to the passage', face: 114 },
+    { ask: 'When was this bathroom last repaired?', label: 'Ask about repairs', to: [1.55, 5.38, 1.02] } ] },
+  study: { name: 'Study', size: '3.8 x 3.4 m', at: [2.45, 1.75, 1.5], look: [-126, -10], spots: [
+    { go: 'entrance', to: [3.8, 1.65, 1.2], label: 'Go to the entrance', face: 60 },
+    { ask: 'How is the internet here, and which lines reach the home?', label: 'Ask about the internet', to: [1.77, .4, .92] },
+    { ask: 'Can this room be used as a third bedroom?', label: 'Ask about this room', to: [2.1, 3.34, 2.2] } ] }
+};
+const $ = id => document.getElementById(id), rad = Math.PI / 180, canvas = $('view'), hint = $('hint');
+const gl = canvas.getContext('webgl', { antialias: false }), calmly = matchMedia('(prefers-reduced-motion: reduce)');
+const start = location.hash.slice(1).split('-'); // for example #kitchen or #living-night
+let place = Object.hasOwn(HOME, start[0]) ? start[0] : 'living', time = start[1] === 'night' ? 'night' : 'day', busy = true, now, next, mix = 0, list = [], marks = [], opener;
+const aim = { y: 0, p: 0, z: 1 }, eye = { y: 0, p: 0, z: 1 };
+
+function program() {
+  const make = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+  const p = gl.createProgram();
+  gl.attachShader(p, make(gl.VERTEX_SHADER, 'attribute vec2 p;varying vec2 q;void main(){q=p;gl_Position=vec4(p,0.,1.);}'));
+  gl.attachShader(p, make(gl.FRAGMENT_SHADER, `precision highp float;varying vec2 q;uniform sampler2D a,b;uniform vec2 f,e;uniform float m,px;
+    vec2 at(vec2 k){vec3 d=normalize(vec3(k*f,-1.));float c=cos(e.y),s=sin(e.y);d=vec3(d.x,d.y*c-d.z*s,d.y*s+d.z*c);
+      return vec2(fract((atan(d.x,-d.z)+e.x)/6.2831853+.5),.5-asin(clamp(d.y,-1.,1.))/3.14159265);}
+    vec3 one(vec2 o){vec2 u=at(q+o*px);return mix(texture2D(a,u).rgb,texture2D(b,u).rgb,m);}
+    void main(){gl_FragColor=vec4((one(vec2(.5,.17))+one(vec2(-.17,.5))+one(vec2(-.5,-.17))+one(vec2(.17,-.5)))*.25,1.);}`));
+  gl.linkProgram(p); gl.useProgram(p);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const i = gl.getAttribLocation(p, 'p'); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 2, gl.FLOAT, false, 0, 0);
+  const u = {}; for (const n of ['a', 'b', 'f', 'e', 'm', 'px']) u[n] = gl.getUniformLocation(p, n);
+  gl.uniform1i(u.a, 0); gl.uniform1i(u.b, 1); return u;
+}
+const U = gl && program();
+const ready = {}, kept = [], big = gl && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= (matchMedia('(pointer:coarse)').matches ? 8192 : 6144);
+const file = (p, t) => 'pictures/' + p + '-' + (HOME[p].night ? t : 'day') + (big ? '-big' : '') + '.webp';
+function picture(p, t) {
+  const n = p + '-' + (HOME[p].night ? t : 'day');
+  const i = kept.indexOf(n); if (i >= 0) kept.splice(i, 1); kept.push(n);
+  while (kept.length > 3) { const o = kept.shift(); ready[o]?.then(x => { if (x !== now && x !== next) gl.deleteTexture(x); }, () => {}); delete ready[o]; }
+  return ready[n] ||= new Promise((ok, no) => {
+    const im = new Image();
+    im.onload = () => {
+      const x = gl.createTexture(), max = gl.getParameter(gl.MAX_TEXTURE_SIZE); let src = im;
+      if (im.naturalWidth > max) { src = document.createElement('canvas'); src.width = max; src.height = max / 2; src.getContext('2d').drawImage(im, 0, 0, max, max / 2); }
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, x);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src);
+      for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      ok(x);
+    };
+    im.onerror = () => { delete ready[n]; no(new Error('picture')); };
+    im.src = file(p, t);
+  });
+}
+function lens() {
+  const w = canvas.width, h = canvas.height, t = Math.tan((w < h ? 1.62 : 1.18) / 2) * (w < h ? 1 : Math.min(1, 1.6 * h / w)) / eye.z;
+  return [t * w / h, t];
+}
+function draw() {
+  if (!now) return;
+  const d = Math.min(devicePixelRatio || 1, 2), w = Math.round(canvas.clientWidth * d), h = Math.round(canvas.clientHeight * d);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  gl.viewport(0, 0, w, h); const f = lens();
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, now);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, next || now);
+  gl.uniform2f(U.f, ...f); gl.uniform2f(U.e, eye.y, eye.p); gl.uniform1f(U.m, next ? mix : 0); gl.uniform1f(U.px, 2 / h);
+  gl.drawArrays(gl.TRIANGLES, 0, 3); pin(f);
+}
+let going = false, last = 0;
+function move() { if (!going && now) { going = true; last = performance.now(); requestAnimationFrame(step); } }
+function step(t) {
+  const k = calmly.matches ? 1 : 1 - Math.exp(-Math.min(.05, (t - last) / 1000 || .016) * 6); last = t;
+  for (const q of 'ypz') eye[q] += (aim[q] - eye[q]) * k;
+  draw();
+  if (Math.abs(aim.y - eye.y) + Math.abs(aim.p - eye.p) + Math.abs(aim.z - eye.z) > .0005) requestAnimationFrame(step); else going = false;
+}
+const fade = ms => new Promise(ok => {
+  if (calmly.matches) { mix = 1; draw(); return ok(); }
+  let t0; requestAnimationFrame(function f(t) { t0 ??= t; const u = Math.min(1, (t - t0) / ms); mix = u * u * (3 - 2 * u); draw(); u < 1 ? requestAnimationFrame(f) : ok(); });
+});
+function angles(s) { const a = HOME[place].at, d = s.to.map((v, i) => v - a[i]); return [Math.atan2(d[0], d[1]), Math.atan2(d[2], Math.hypot(d[0], d[1]))]; }
+function build() {
+  const r = HOME[place]; $('spots').textContent = '';
+  marks = r.spots.map(s => {
+    const b = document.createElement('button'), l = document.createElement('b'), [lon, lat] = angles(s);
+    b.className = 'spot' + (s.go ? ' go' : '') + (list.some(q => q.ask === s.ask && s.ask) ? ' done' : '');
+    l.textContent = b.className.includes('done') ? 'On your list' : s.label; b.append(document.createElement('i'), l);
+    b.addEventListener('click', () => { if (!moved) act(s); });
+    b.addEventListener('focus', () => { if (b.matches(':focus-visible')) { aim.y += turn(lon - aim.y); aim.p = Math.max(-.7, Math.min(.5, lat * .8)); move(); } });
+    hold(b); $('spots').append(b); return { b, lon, lat };
+  });
+  $('room').textContent = r.name; $('size').textContent = r.size; $('light').hidden = !r.night; document.body.classList.toggle('night', r.night && time === 'night');
+  $('light').textContent = time === 'day' ? 'See it at night' : 'See it by day';
+  canvas.setAttribute('aria-label', `360 degree picture: ${r.name}, ${time === 'day' || !r.night ? 'by day' : 'at night'}. Use the arrow keys to look around.`);
+}
+const turn = d => ((d + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+function pin(f) {
+  const w = canvas.clientWidth, h = canvas.clientHeight, c = Math.cos(eye.p), n = Math.sin(eye.p);
+  const walls = [...document.querySelectorAll('.top button:not([hidden]),.foot h1,.foot p,.foot button,.sample')].map(e => e.getBoundingClientRect());
+  for (const m of marks) {
+    const r = m.lon - eye.y, x = Math.sin(r) * Math.cos(m.lat), y0 = Math.sin(m.lat), z0 = -Math.cos(r) * Math.cos(m.lat), y = y0 * c + z0 * n, z = -y0 * n + z0 * c;
+    const px = (x / -z / f[0] + 1) * w / 2, py = (1 - y / -z / f[1]) * h / 2;
+    const seen = !busy && z < -.05 && px > 24 && px < w - 24 && py > 24 && py < h - 24 && walls.every(q => px + 22 < q.left || px - 22 > q.right || py + 22 < q.top || py - 22 > q.bottom);
+    m.b.style.transform = seen ? `translate(${px.toFixed(1)}px,${py.toFixed(1)}px)` : 'translate(-300px,-300px)';
+    m.b.classList.toggle('near', seen && Math.abs(px - w / 2) < w * .27 && px > 95 && px < w - 95);
+  }
+}
+function tell(t, ms) { hint.textContent = t; hint.classList.remove('off'); clearTimeout(tell.t); if (ms) tell.t = setTimeout(() => hint.classList.add('off'), ms); }
+async function change(p, t, look) {
+  if (busy) return; busy = true; draw(); const wait = setTimeout(() => tell('Opening…'), 300);
+  try {
+    const x = await picture(p, t); clearTimeout(wait); hint.classList.add('off');
+    if (look) { // step toward the door first, then arrive looking the same way
+      aim.y += turn(look.lon - aim.y); aim.p = look.lat * .5; aim.z = 1.45; move();
+      await new Promise(ok => setTimeout(ok, calmly.matches ? 0 : 520));
+    }
+    next = x; mix = 0; await fade(look ? 650 : 1000);
+    now = x; next = null; place = p; time = t;
+    if (look) { eye.z = 1.12; aim.z = 1; const l = HOME[p].look; aim.y += turn((look.face ?? l[0]) * rad - aim.y); aim.p = l[1] * rad; }
+    build();
+  } catch { clearTimeout(wait); tell('That picture did not open. Please try again.', 5000); }
+  busy = false; draw(); move(); near();
+}
+function near() { for (const s of HOME[place].spots) if (s.go) new Image().src = file(s.go, time); } // so the next room opens at once
+function act(s) {
+  if (busy) return;
+  if (s.go) { const [lon, lat] = angles(s); return change(s.go, time, { lon, lat, face: s.face }); }
+  if (list.some(q => q.ask === s.ask)) return open($('list'));
+  list.push({ ask: s.ask, room: HOME[place].name }); show(); build(); draw(); tell('Added to your visit list', 2200);
+}
+function show() {
+  $('list-open').textContent = list.length ? `My visit list (${list.length})` : 'My visit list';
+  $('list-empty').hidden = !!list.length; $('copy').hidden = !list.length; $('items').textContent = '';
+  list.forEach((q, i) => {
+    const li = document.createElement('li'), d = document.createElement('div'), sm = document.createElement('small'), x = document.createElement('button');
+    sm.textContent = q.room; d.append(q.ask, sm); x.textContent = 'Remove'; x.setAttribute('aria-label', 'Remove: ' + q.ask);
+    x.addEventListener('click', () => { list.splice(i, 1); show(); build(); draw(); $('list').querySelector('button:not([hidden])').focus(); }); li.append(d, x); $('items').append(li);
+  });
+}
+function open(p) { opener = document.activeElement; $('copied').textContent = ''; p.hidden = false; $('stage').inert = true; [...p.querySelectorAll('button')].find(b => !b.hidden).focus(); }
+function shut() { for (const p of document.querySelectorAll('.panel')) p.hidden = true; $('stage').inert = false; (opener && opener.isConnected ? opener : canvas).focus({ preventScroll: true }); }
+for (const p of document.querySelectorAll('.panel')) {
+  p.addEventListener('click', e => { if (e.target === p && closing) return void (closing = false); if (e.target === p || e.target.hasAttribute('data-close')) shut(); });
+  p.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.stopPropagation(); shut(); }
+    if (e.key === 'Tab') { const f = [...p.querySelectorAll('button,input,[tabindex="0"]')].filter(b => !b.hidden), i = f.indexOf(document.activeElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f.at(-1).focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); } }
+  });
+}
+$('list-open').addEventListener('click', () => open($('list')));
+$('own').addEventListener('submit', e => {
+  e.preventDefault(); const i = $('own-text'), t = i.value.trim().replace(/\s+/g, ' ');
+  if (t && list.some(q => q.ask.toLowerCase() === t.toLowerCase())) $('copied').textContent = 'That is already on your list.';
+  else if (t) { list.push({ ask: t, room: HOME[place].name }); i.value = ''; show(); build(); draw(); $('copied').textContent = 'Added to your visit list.'; }
+  if (!t && $('list').classList.contains('typing')) return i.blur(); // nothing written: put the keyboard away
+  i.focus(); if (t) { $('items').scrollTop = 1e6; i.scrollIntoView({ block: 'nearest' }); }
+});
+/* ---- phone keyboard ---- */
+const vv = window.visualViewport, tallest = {};
+let closing = false; // a tap beside the card while writing only puts the keyboard away
+function keyboard() {
+  const p = $('list'), h = vv.height; if (vv.scale > 1.05) return;
+  tallest[innerWidth] = Math.max(tallest[innerWidth] || 0, innerHeight, h);
+  const on = !p.hidden && document.activeElement === $('own-text') && tallest[innerWidth] - h > 120;
+  p.classList.toggle('typing', on); p.classList.toggle('tight', on && h < 230);
+  p.style.cssText = on ? `top:${vv.offsetTop}px;bottom:auto;height:${h}px` : '';
+  if (on) $('items').scrollTop = 1e6; else if (scrollY) scrollTo(0, 0);
+}
+if (vv) {
+  for (const n of ['resize', 'scroll']) vv.addEventListener(n, keyboard);
+  $('own-text').addEventListener('focus', keyboard); $('own-text').addEventListener('blur', () => setTimeout(keyboard, 60));
+  $('list').addEventListener('mousedown', e => {
+    const on = $('list').classList.contains('typing'); closing = on && e.target === $('list');
+    if (on && e.target.closest('button')) e.preventDefault(); // Add and Remove work without the keyboard jumping
+  });
+  keyboard();
+}
+$('copy').addEventListener('click', async () => {
+  const t = 'My visit list:\n' + list.map((q, i) => `${i + 1}. ${q.ask} (${q.room})`).join('\n');
+  try { await navigator.clipboard.writeText(t); $('copied').textContent = 'Copied. You can paste it into a message.'; } catch { $('copied').textContent = 'Copying is blocked here. Please write the questions down.'; }
+});
+$('light').addEventListener('click', () => change(place, time === 'day' ? 'night' : 'day'));
+
+/* ---- floor plan ---- */
+const ROOMS = [['balcony', 'Balcony', 3.8, 9.2, 8, 10.8], ['living', 'Living and dining', 3.8, 3.4, 8, 9.2], ['bedroom', 'Main bedroom', 8, 5.2, 11.6, 9.2], ['bathroom', 'Bath', 9.2, 3.4, 11.6, 5.2], ['', '', 8, 3.4, 9.2, 5.2],
+  ['bedroom2', 'Bedroom 2', 0, 5.6, 3.8, 9.2], ['bathroom2', 'Bath', 0, 3.4, 2.4, 5.6], ['passage', 'Passage', 2.4, 3.4, 3.8, 5.6], ['study', 'Study', 0, 0, 3.8, 3.4], ['entrance', 'Entrance', 3.8, 0, 5.8, 3.4], ['kitchen', 'Kitchen', 5.8, 0, 9.6, 3.4], ['', 'Laundry', 9.6, 0, 11.6, 3.4]];
+$('plan-open').addEventListener('click', () => {
+  $('plan-box').innerHTML = '<svg class="plan" viewBox="-.1 -.1 11.8 11" role="group" aria-label="Floor plan">' + ROOMS.map(([k, n, a, b, c, d]) =>
+    `<g ${k ? `class="ready" tabindex="0" role="button" data-room="${k}" aria-label="${n}${k === place ? ', you are here' : ''}"` : ''}><rect x="${a}" y="${10.8 - d}" width="${c - a}" height="${d - b}" fill="${k ? '#e6cf98' : '#fffdf8'}" stroke="#0b1f3a" stroke-width=".09"/>` +
+    (k === place ? `<circle cx="${(a + c) / 2}" cy="${10.8 - (b + d) / 2 - (k === 'balcony' ? .3 : .65)}" r=".2" fill="#0b1f3a"/>` : '') +
+    `<text x="${(a + c) / 2}" y="${10.8 - (b + d) / 2 + (k === 'balcony' ? .42 : .12)}" text-anchor="middle" font-size="${c - a < 1.5 ? .33 : n.length > 9 && c - a < 3 ? .36 : .42}" fill="${k ? '#0b1f3a' : '#51617a'}">${n}</text></g>`).join('') + '</svg>';
+  for (const g of $('plan-box').querySelectorAll('.ready')) {
+    const go = () => { const r = g.dataset.room; shut(); if (r !== place) change(r, time).then(() => { aim.y += turn(HOME[r].look[0] * rad - aim.y); aim.p = HOME[r].look[1] * rad; move(); }); };
+    g.addEventListener('click', go); g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+  }
+  open($('plan'));
+});
+
+/* ---- looking around ---- */
+const fingers = {}; let gap = 0, moved = false, from;
+function hold(el) {
+  el.addEventListener('pointerdown', e => { if (el === canvas) el.setPointerCapture(e.pointerId); fingers[e.pointerId] = [e.clientX, e.clientY]; if (Object.keys(fingers).length === 1) { from = [e.clientX, e.clientY]; moved = false; } });
+}
+hold(canvas);
+addEventListener('pointermove', e => {
+  const o = fingers[e.pointerId]; if (!o) return; const k = Object.keys(fingers); fingers[e.pointerId] = [e.clientX, e.clientY];
+  if (Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 8) { moved = true; hint.classList.add('off'); }
+  if (busy) return;
+  if (k.length === 2) { const [a, b] = k.map(i => fingers[i]), d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) aim.z *= d / gap; gap = d; }
+  else { const s = 2 * lens()[1] / canvas.clientHeight; aim.y -= (e.clientX - o[0]) * s; aim.p += (e.clientY - o[1]) * s; }
+  limit(); move();
+});
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { delete fingers[e.pointerId]; gap = 0; });
+const limit = () => { aim.p = Math.max(-1.3, Math.min(1.2, aim.p)); aim.z = Math.max(.85, Math.min(2.4, aim.z)); };
+$('stage').addEventListener('wheel', e => { e.preventDefault(); if (busy) return; aim.z *= Math.exp(-e.deltaY * .0011); limit(); move(); }, { passive: false });
+canvas.addEventListener('keydown', e => {
+  const k = { ArrowLeft: ['y', -.26], ArrowRight: ['y', .26], ArrowUp: ['p', .16], ArrowDown: ['p', -.16], '+': ['z', .15], '=': ['z', .15], '-': ['z', -.15] }[e.key];
+  if (!k || busy || e.ctrlKey || e.metaKey) return; e.preventDefault(); aim[k[0]] += k[1]; limit(); move();
+});
+addEventListener('resize', draw);
+canvas.addEventListener('webglcontextlost', () => tell('The picture stopped. Please refresh the page.'));
+
+if (!gl) tell('This browser cannot show the 360 picture.');
+else picture(place, time).then(x => {
+  now = x; const l = HOME[place].look; aim.y = eye.y = l[0] * rad; aim.p = eye.p = l[1] * rad; build(); show(); busy = false; draw(); tell('Drag to look around', 4500);
+  near();
+}).catch(() => tell('The picture did not open. Please refresh the page.'));
+window.tour = { aim, eye, draw, state: () => ({ place, time, busy, list: list.length }) };
+</script>
+</body>
+</html>

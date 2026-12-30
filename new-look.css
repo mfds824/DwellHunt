@@ -301,3 +301,23 @@ body.dh-lp-open #dwellhunt-chat { display: none !important; }
 .lx-meet .dh-lp-contact.dh-lp-direct .dh-lp-ways { display: flex; margin: 6px 0; } .lx-meet .dh-lp-direct .dh-lp-ways a { flex: 1 1 200px; font-size: 16px; }
 /* The vision follows a light part of the page, so it needs its own room at the top. */
 .dh-home .dh-pros + .dh-vision { padding-top: clamp(64px, 7vw, 110px); }
+/* The 360 walk (walk-card.js). Two calm colours and one bright one: --pop is only for the line and the button to tap. */
+.dh-walk { --one: #0b2a4a; --on: #f5eddd; --two: #f5eddd; --ontwo: #0b2a4a; --title: #fff; --pop: #d8b25f; --onpop: #0b1f3a; background: var(--one); color: var(--on); }
+.dh-walk.dh-feature::after { content: none; } .dh-walk-pic { position: absolute; inset: 0; overflow: hidden; } .dh-feature .dh-walk-pic { bottom: 176px; }
+.dh-walk-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 42%; }
+.dh-walk-pic .dh-walk-night { clip-path: inset(0 0 0 100%); transition: clip-path 1.6s cubic-bezier(.6, 0, .3, 1); } .dh-walk-pic.is-night .dh-walk-night { clip-path: inset(0); }
+.dh-walk-pic i { position: absolute; top: 0; bottom: 0; left: calc(100% + 4px); width: 4px; background: var(--pop); transition: left 1.6s cubic-bezier(.6, 0, .3, 1); } .dh-walk-pic.is-night i { left: -4px; }
+.dh-walk-time { position: absolute; left: 16px; top: 16px; display: flex; padding: 3px; border-radius: 26px; background: var(--one); }
+.dh-walk-time button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 23px; background: none; color: var(--on); font: 600 14px/1 "Plus Jakarta Sans", sans-serif; cursor: pointer; } .dh-walk-time [aria-pressed="true"] { background: var(--two); color: var(--ontwo); }
+.dh-feature .dh-walk-words { position: absolute; inset: auto 0 0; height: 176px; padding: 20px 22px 0; }
+.dh-how .dh-walk-words h3 { margin: 0 0 5px; font: 500 26px/1.1 "Playfair Display", Georgia, serif; color: var(--title); } .dh-how .dh-walk-words p { margin: 0; font-size: 14.5px; line-height: 1.4; color: var(--on); }
+.dh-walk-words a { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px; border-radius: 24px; background: var(--pop); color: var(--onpop); font-weight: 700; text-align: center; text-decoration: none; } .dh-feature .dh-walk-words a { position: absolute; left: 22px; right: 22px; bottom: 20px; }
+.dh-walk button:focus-visible, .dh-walk a:focus-visible { outline: 3px solid var(--on); outline-offset: 2px; }
+.dh-walk-wide { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); overflow: hidden; border-radius: 18px; } .dh-walk-view { position: relative; min-height: 640px; }
+.dh-walk-wide .dh-walk-words { display: flex; flex-direction: column; padding: clamp(24px, 3vw, 40px); } .dh-lp .dh-walk-wide h2 { margin: 0 0 8px; color: var(--title); } .dh-lp .dh-walk-wide p { margin: 0 0 18px; font-size: 17px; color: var(--on); }
+.dh-walk-plan { display: block; width: 100%; max-width: 420px; height: auto; margin: auto; } .dh-walk-plan rect { fill: none; stroke: var(--on); stroke-width: .05; stroke-opacity: .45; } .dh-walk-plan text { stroke: none; fill: var(--on); fill-opacity: .8; font-family: "Plus Jakarta Sans", sans-serif; }
+.dh-walk-plan .is-room { cursor: pointer; } .dh-walk-plan .is-room rect { fill: var(--on); fill-opacity: .12; stroke-opacity: 1; } .dh-walk-plan .is-room text { fill-opacity: 1; font-weight: 600; } .dh-walk-plan .is-room:hover rect { fill-opacity: .24; }
+.dh-walk-plan .is-here rect, .dh-walk-plan .is-here:hover rect { fill: var(--two); fill-opacity: 1; } .dh-walk-plan .is-here text { fill: var(--ontwo); } .dh-walk-plan .is-room:focus-visible { outline: none; } .dh-walk-plan .is-room:focus-visible rect { stroke: var(--pop); stroke-width: .16; }
+.dh-walk-wide .dh-walk-words a { margin-top: 22px; } .dh-walk-wide small { margin-top: 12px; font-size: 13px; text-align: center; }
+@media (max-width: 860px) { .dh-walk-wide { grid-template-columns: minmax(0, 1fr); } .dh-walk-view { min-height: 0; aspect-ratio: 4 / 3; } }
+@media (prefers-reduced-motion: reduce) { .dh-walk-pic * { transition: none !important; } }

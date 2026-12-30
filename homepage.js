@@ -1,12 +1,13 @@
 import { budgetPresets, budgetError, selectedBudgetPreset, budgetRows, locationSuggestions, locationQuery, budgetKind } from "./homepage-search.js?v=20261228-al2";
-import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261229-cr1";
+import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261231-wk5";
 import { buyerPreview } from "./listing-preview.js?v=20261228-dv1";
 import { createAgencyPage } from "./agency-page.js?v=20261229-cr1";
 import { createAgentProfiles } from "./agent-profiles.js?v=20261229-sm1";
+import { createWalk } from "./walk-card.js?v=20261231-wk5";
 import { createProjectCard } from "./project-view.js?v=20261228-bm1";
 import { AgentChip } from "./agent-chip.js?v=20261229-sm1";
 import { riseWhenSeen, sized } from "./deed-art.js?v=20261223-nl1";
-import { isSampleHomePhoto, samplePhoto } from "./sample-homes.js?v=20261228-bm1";
+import { isSampleHomePhoto, samplePhoto } from "./sample-homes.js?v=20261231-wk5";
 const homePhoto = (url, width) => isSampleHomePhoto(url) ? samplePhoto(url, width) : sized(url, width);
 // Homepage presentation only. Marketplace state, routes and integrations remain in app.js.
 /** Whether an agent sign-in is saved in this browser (agent-portal.js owns the value). */
@@ -29,6 +30,7 @@ export function createHomepage(
   const { AgentProfileOverlay } = createAgentProfiles(React);
   const AgencyPage = createAgencyPage(React);
   const ProjectCard = createProjectCard(React);
+  const { WalkCard } = createWalk(React);
   const labels = {
     apartment: "Apartments and condominiums", annex: "Annexes", villa: "Villas", mansion: "Mansions",
   };
@@ -158,6 +160,7 @@ export function createHomepage(
         h("div", null, h("h2", { id: "dh-how-title" }, "See the home before you travel"), h("p", null, "Visit only the homes you like.")),
         h("div", { className: "dh-how-arrows" }, arrow(-1, "Previous card", "back", ends.start), arrow(1, "Next card", "next", ends.end))),
       h("ul", { className: "dh-how-row", ref: row, tabIndex: 0, "aria-label": "What DwellHunt gives you" },
+        h(WalkCard, { key: "walk" }),
         card("video",
           h("span", { className: "dh-feature-call", "aria-hidden": "true" }, ["mic", "camera", "end"].map(key => h("span", { key, className: "is-" + key }, icon(CALL_ICONS[key])))),
           "Look around on a live video call", "Get comfortable at home while the owner or agent walks you through."),

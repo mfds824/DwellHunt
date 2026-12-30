@@ -1,11 +1,15 @@
 /* Sample homes: made-up homes in the same shape as a real listing, so they use the same card, page and search.
  * Each one carries sample: true. A sample is never called verified, has no agent or owner, and has no enquiry form.
- * Real homes always come first. Take a sample out of this list when it is no longer needed. Photos: Unsplash. */
+ * Real homes always come first. Take a sample out of this list when it is no longer needed. Photos: Unsplash,
+ * and for the home with a tour (walk) our own drawn pictures in assets/apartment, each in two sizes. */
 const home = (n, title, purpose, category, price, city, district, facts, photos, description, features) => ({
   reference: 'SAMPLE-' + String(n).padStart(2, '0'), sample: true, title, purpose, category, price, currency: 'LKR', billingPeriod: purpose === 'rent' ? 'month' : '', floorUnit: 'sqft', landUnit: 'perches',
-  location: { city, district }, ...facts, photos: photos.map(id => ({ url: 'https://images.unsplash.com/photo-' + id })), description, features });
+  location: { city, district }, ...facts, photos: photos.map(id => facts.drawn ? { url: './assets/apartment/' + id + '.webp', caption: id.replace('-night', ' at night').replace('-', ' ') } : { url: 'https://images.unsplash.com/photo-' + id }), description, features });
 
 export const SAMPLE_HOMES = [
+  home(14, '2-Bedroom Apartment with Sea View and Study for Sale in Mount Lavinia', 'buy', 'apartment', 68000000, 'Mount Lavinia', 'Colombo', { bedrooms: 2, bathrooms: 2, floorArea: 1150, floorNumber: 12, parking: 1, parkingType: 'covered', furnishing: 'fully-furnished', view: 'sea', balcony: true, walk: './apartment-tour/', drawn: true },
+    ['living', 'balcony', 'kitchen', 'bedroom', 'living-night', 'dining', 'bathroom', 'bedroom-2', 'study', 'balcony-night'],
+    'A furnished apartment on the 12th floor. The living room opens to a balcony over the rooftops, with the sea behind them. There is a study as well as the two bedrooms. The pictures are drawn by computer, not photos.', ['Sea view', 'Air conditioning', 'Balcony', 'Study']),
   home(10, '2-Bedroom Annex with Separate Entrance for Rent in Nugegoda', 'rent', 'annex', 85000, 'Nugegoda', 'Colombo', { bedrooms: 2, bathrooms: 1, floorArea: 850, parking: 1, parkingType: 'covered', furnishing: 'fully-furnished',
     rentalType: 'long-term', minimumLeaseMonths: 12, advanceMonths: 3, firstRent: 'extra', securityDeposit: 85000, noticePeriodMonths: 1, tenantTypes: ['family', 'professionals'], petsAllowed: 'ask', separateMeters: 'yes', includedUtilities: ['Internet'],
     annexPosition: 'upstairs', separateEntrance: 'yes', kitchenType: 'own', ownerOnPremises: 'yes' },
@@ -43,5 +47,6 @@ export const SAMPLE_HOMES = [
     'A hill-country villa on a large garden plot. There is space for a big family and for staff.', ['Fireplace', 'Garden', 'Staff rooms']),
 ];
 /** A sample photo at the size it is shown. Any other address is returned as it is. */
-export const isSampleHomePhoto = url => /^https:\/\/images\.unsplash\.com\/photo-[\w-]+$/.test(String(url || ''));
-export const samplePhoto = (url, width) => isSampleHomePhoto(url) ? `${url}?auto=format&fit=crop&q=75&w=${width}` : url;
+const DRAWN = /^\.\/assets\/apartment\/[\w-]+\.webp$/;
+export const isSampleHomePhoto = url => DRAWN.test(String(url || '')) || /^https:\/\/images\.unsplash\.com\/photo-[\w-]+$/.test(String(url || ''));
+export const samplePhoto = (url, width) => DRAWN.test(String(url || '')) ? (width > 900 ? url : url.replace('.webp', '-900.webp')) : isSampleHomePhoto(url) ? `${url}?auto=format&fit=crop&q=75&w=${width}` : url;
