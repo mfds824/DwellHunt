@@ -1,7 +1,7 @@
 // The night building beside the enquiry form. Tap it to choose a floor.
 // After sending, a light goes up the lift, the windows light up and show the developer's logo, or the buyer's first letter when there is no logo.
 import { project } from './project.js';
-const F = project.floors, COLS = 9, H = 9.6, Y = f => 415 - f * H;
+const F = project.floors, COLS = 9, H = 384 / F.total, Y = f => 415 - f * H;
 // 5 by 7 letters, one number per row
 const ABC = { A: [14,17,17,31,17,17,17], B: [30,17,17,30,17,17,30], C: [14,17,16,16,16,17,14], D: [30,17,17,17,17,17,30], E: [31,16,16,30,16,16,31], F: [31,16,16,30,16,16,16], G: [14,17,16,23,17,17,14], H: [17,17,17,31,17,17,17], I: [31,4,4,4,4,4,31], J: [7,2,2,2,2,18,12], K: [17,18,20,24,20,18,17], L: [16,16,16,16,16,16,31], M: [17,27,21,21,17,17,17], N: [17,25,25,21,19,19,17], O: [14,17,17,17,17,17,14], P: [30,17,17,30,16,16,16], Q: [14,17,17,17,21,18,13], R: [30,17,17,30,20,18,17], S: [15,16,16,14,1,1,30], T: [31,4,4,4,4,4,4], U: [17,17,17,17,17,17,14], V: [17,17,17,17,17,10,4], W: [17,17,17,21,21,27,17], X: [17,17,10,4,10,17,17], Y: [17,17,10,4,4,4,4], Z: [31,1,2,4,8,16,31] };
 const HOUSE = [4, 14, 31, 31, 27, 27, 27];
@@ -11,8 +11,8 @@ export function nightTower(svg, { reduced, onPick }) {
   let sent = false, runs = [], logo = null;
   if (project.logo) { const im = new Image(); im.onload = () => { logo = project.logo; }; im.src = project.logo; }
   svg.innerHTML = Array.from({ length: F.total }, (_, i) => {
-    const f = i + 1, w = half(f), step = (w * 2 - 6) / COLS, y = Y(f), homes = f >= F.first && f <= F.last;
-    return `<g data-f="${f}"${homes ? '' : ' class="plain"'}><rect class="slab" x="${100 - w}" y="${y}" width="${w * 2}" height="${H + .3}"/>${Array.from({ length: COLS }, (_, c) => `<rect class="win${(f * 7 + c * 5 + f * c) % 11 === 0 ? ' home' : ''}" x="${(103 - w + c * step + 1).toFixed(1)}" y="${(y + 2).toFixed(1)}" width="${(step - 2).toFixed(1)}" height="6"/>`).join('')}</g>`;
+    const f = i + 1, w = half(f), step = (w * 2 - 6) / COLS, y = Y(f), homes = f >= F.first && f <= F.last && !F.skip?.includes(f);
+    return `<g data-f="${f}"${homes ? '' : ' class="plain"'}><rect class="slab" x="${100 - w}" y="${y}" width="${w * 2}" height="${H + .3}"/>${Array.from({ length: COLS }, (_, c) => `<rect class="win${(f * 7 + c * 5 + f * c) % 11 === 0 ? ' home' : ''}" x="${(103 - w + c * step + 1).toFixed(1)}" y="${(y + 2).toFixed(1)}" width="${(step - 2).toFixed(1)}" height="${H - 3.6}"/>`).join('')}</g>`;
   }).join('') + `<path class="roof" d="M52 31c2-9 12-9 14-2 3-8 14-8 16 0 4-10 15-9 17 0 3-7 13-7 15 0 3-9 14-9 17 0 3-6 13-5 15 2Z"/><path class="ground" d="M0 415h200"/><g class="tag"><path d="M166 0h8"/><text x="178" y="4"></text></g><rect class="lift" x="95" y="406" width="10" height="7" rx="1"/><g class="sign"></g>`;
   const sign = svg.querySelector('.sign');
   const rows = [...svg.querySelectorAll('g[data-f]')], tag = svg.querySelector('.tag'), lift = svg.querySelector('.lift');
@@ -28,7 +28,7 @@ export function nightTower(svg, { reduced, onPick }) {
   // resolves when the letter is on
   async function send(name, floor) {
     clear(); sent = true; const letter = name.trim().normalize('NFD')[0].toUpperCase(), mark = ABC[letter] || HOUSE;
-    const top = !floor ? 29 : floor > 21 ? 20 : 37, stop = floor || top - 13;
+    const top = F.total < 40 ? (floor > F.total - 12 ? F.total - 12 : F.total - 1) : !floor ? 29 : floor > 21 ? 20 : 37, stop = floor || top - 13;
     const board = () => {                                                  // twelve floors of windows light up, then become one lit sign
       for (let r = 0; r < 12; r++) rows[top - r - 1].querySelectorAll('.win').forEach((w, c) => { if (!c || c === 8) return; w.style.setProperty('--w', (11 - r) * 45 + Math.abs(c - 4) * 40 + 'ms'); w.classList.add('letter'); });
       const y = Y(top) + 3, h = 12 * H - 6; sign.innerHTML = `<rect x="46" y="${y}" width="108" height="${h}" rx="3"/><image x="54" y="${y + 7}" width="92" height="${h - 14}"/>`;

@@ -246,7 +246,7 @@ export function createHomepage(
         h("div", { className: "dh-pros-gets" }, h("h4", null, "What you get"),
           h("ul", null, c.gets.map(([name, text]) => h("li", { key: text }, icon(CLIENT_ICONS[name]), text)))),
         c.id === "developers" && h("a", { className: "dh-pros-page", href: "./project-sample.html" },
-          h("img", { src: "./assets/project-sample.webp", alt: "Open the sample project page: a 3D apartment tower with prices and a floor to choose", width: 1600, height: 862, loading: "lazy" }))));
+          h("img", { src: "./assets/project-sample.webp?v=20261231-ku1", alt: "Open the sample page of Kumbuk: a lit tower at night, above shops, a pool and a garden", width: 1600, height: 862, loading: "lazy" }), h("span", null, "Kumbuk, a sample project. © 2026 Ophiola"))));
   }
   function Home() {
     const store = useMarketplace();

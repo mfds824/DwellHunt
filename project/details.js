@@ -15,9 +15,11 @@ all('[data-fact]').forEach(e => { e.textContent = facts[e.dataset.fact]; });
 put('list', Object.entries(L), ([k, l]) => `<article${l.left ? '' : ' class="sold"'}><h3>${l.beds} bedrooms</h3><p>Type ${k}, ${l.baths} bathrooms, ${num(l.sqft)} sq ft</p>
   <p class="price">${l.left ? `<small>From</small> ${million(l.price)}` : 'Sold out'}</p><p>${l.left ? `${l.left} left, on floors ${l.from} to ${l.to}` : 'Every home of this type is sold.'}</p>
   ${l.left ? `<div class="acts"><button class="solid" data-ask="${k}">Ask about this home</button><button class="ghost only3d" data-home="${k}">See it in 3D</button></div>` : ''}</article>`);
-$('built').innerHTML = Array.from({ length: project.floors.total }, (_, i) => `<i${project.floors.total - i <= project.built ? ' class="up"' : ''}></i>`).join('');
-$('builttext').textContent = `${project.built} of ${project.floors.total} floors are up`;
-put('steps', project.progress, ([d, t]) => `<li><b>${t}</b><span>${d}</span></li>`);
+if (project.progress) { // a project that has not started yet has no progress part
+  $('built').innerHTML = Array.from({ length: project.floors.total }, (_, i) => `<i${project.floors.total - i <= project.built ? ' class="up"' : ''}></i>`).join('');
+  $('builttext').textContent = `${project.built} of ${project.floors.total} floors are up`;
+  put('steps', project.progress, ([d, t]) => `<li><b>${t}</b><span>${d}</span></li>`);
+}
 /* the live site's icons, drawn as plain markup here */
 const tag = (name, props, ...kids) => `<${name} ${Object.entries(props).map(([k, v]) => `${k === 'className' ? 'class' : k === 'viewBox' ? k : k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${v}"`).join(' ')}>${kids.join('')}</${name}>`, icon = name => factIcon(tag, name);
 $('shared').innerHTML = boxes(project.shared); $('special').innerHTML = boxes(project.special, true);
@@ -33,15 +35,16 @@ const drawPhone = () => bar.render(window.React.createElement(PhoneField, { id: 
 drawPhone();
 
 /* the enquiry: only homes for sale, and only floors that have them */
+const skip = project.floors.skip || [], above = project.floors.at || (f => Math.round((f - 1) * project.floors.height));
 function floors(keep) {
   const l = L[$('home').value];
-  $('level').innerHTML = '<option value="">Any floor</option>' + Array.from({ length: l.to - l.from + 1 }, (_, i) => `<option>${l.from + i}</option>`).join('');
+  $('level').innerHTML = '<option value="">Any floor</option>' + Array.from({ length: l.to - l.from + 1 }, (_, i) => l.from + i).filter(f => !skip.includes(f)).map(f => `<option>${f}</option>`).join('');
   if (keep >= l.from && keep <= l.to) $('level').value = keep;
 }
-const night = nightTower($('windows'), { reduced, onPick: f => { const l = L[$('home').value]; $('level').value = Math.min(l.to, Math.max(l.from, f)); look(); } });
+const night = nightTower($('windows'), { reduced, onPick: f => { const l = L[$('home').value]; f = Math.min(l.to, Math.max(l.from, f)); $('level').value = skip.includes(f) ? f + 1 : f; look(); } });
 function look() {
   const k = $('home').value, l = L[k], f = +$('level').value; night.show(l.from, l.to, f);
-  $('floorsay').innerHTML = `<b>${f ? 'Floor ' + f : 'Any floor'}</b><span>Type ${k}, ${l.beds} bedrooms</span>${f ? `<span>About ${Math.round((f - 1) * project.floors.height)} m above the ground</span><span>${f <= project.built ? 'This floor is already built.' : 'This floor is not built yet.'}</span>` : `<span>On floors ${l.from} to ${l.to}</span>`}<small>Tap the building to choose a floor.</small>`;
+  $('floorsay').innerHTML = `<b>${f ? 'Floor ' + f : 'Any floor'}</b><span>Type ${k}, ${l.beds} bedrooms</span>${f ? `<span>About ${above(f)} m above the ground</span>${project.built ? `<span>${f <= project.built ? 'This floor is already built.' : 'This floor is not built yet.'}</span>` : ''}` : `<span>On floors ${l.from} to ${l.to}</span>`}<small>Tap the building to choose a floor.</small>`;
 }
 put('quick', ['Which floors are still free?', 'Which side has the best view?', 'How much is the monthly fee?', 'Can I pay from abroad?'], q => `<label><input type="checkbox" name="quick" value="${q}"><span>${q}</span></label>`);
 put('reach', ['Any time', 'Morning', 'Afternoon', 'Evening'], (t, i) => `<label><input type="radio" name="reach" value="${t}"${i ? '' : ' checked'}><span>${t}</span></label>`);

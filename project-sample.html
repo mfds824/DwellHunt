@@ -3,95 +3,62 @@
 <head>
     <script>/* The first address of this site: go to the same page on dwellhunt.lk. */ if (location.hostname === 'mfds824.github.io') location.replace('https://dwellhunt.lk' + location.pathname.replace(/^\/DwellHunt/, '') + location.search + location.hash);</script>
 <meta charset="utf-8">
-<title>Sample project page | DwellHunt</title>
+<title>Kumbuk, sample project | DwellHunt</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="project/style.css?v=20261228-bm1">
-<link rel="stylesheet" href="project/phone.css?v=20261228-bm1">
-<link rel="stylesheet" href="project/details.css?v=20261228-bm1">
-<link rel="stylesheet" href="project/pay.css?v=20261228-bm1">
-<link rel="stylesheet" href="project/ask.css?v=20261228-bm1">
+<link rel="stylesheet" href="project/style.css?v=20261231-ku1">
+<link rel="stylesheet" href="project/phone.css?v=20261231-ku1">
+<link rel="stylesheet" href="project/details.css?v=20261231-ku1">
+<link rel="stylesheet" href="project/pay.css?v=20261231-ku1">
+<link rel="stylesheet" href="project/ask.css?v=20261231-ku1">
+<link rel="stylesheet" href="project/kumbuk.css?v=20261231-ku1">
 <script defer src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"}}</script>
+
 </head>
-<body>
+<body data-project="kumbuk">
 <p class="sample">Sample page. This project and its prices are made up. <a href="./#dh-pros">Back to DwellHunt</a></p>
 <main>
-<section id="stage" class="stage" data-mode="overview" aria-label="Interactive 3D view of Sample Residences">
-  <canvas id="view" tabindex="0" aria-label="3D view. Drag to look around."></canvas>
-  <div class="shade" aria-hidden="true"></div>
-
-  <header class="bar">
-    <a class="brand" href="./">DwellHunt</a>
-    <nav><a href="#homes">Homes and prices</a><a href="#work">Progress</a><a href="#paying">Payments</a></nav>
-    <button id="enquire" class="ghost">Send an enquiry</button>
-  </header>
-
-  <div class="panel top" data-for="overview">
-    <h1>Sample Residences</h1>
-    <p>New apartments in Rajagiriya</p>
+<section id="stage" class="khero" data-time="night" aria-label="Kumbuk">
+  <picture data-pic="day"><source media="(max-aspect-ratio:1/1)" srcset="assets/kumbuk/tall-day.webp"><img src="assets/kumbuk/wide-day.webp" alt="" loading="lazy"></picture>
+  <picture data-pic="evening"><source media="(max-aspect-ratio:1/1)" srcset="assets/kumbuk/tall-evening.webp"><img src="assets/kumbuk/wide-evening.webp" alt="" loading="lazy"></picture>
+  <picture data-pic="night"><source media="(max-aspect-ratio:1/1)" srcset="assets/kumbuk/tall-night.webp"><img src="assets/kumbuk/wide-night.webp" alt="Kumbuk: a tower of bronze glass with curved white floors, above a mall and a garden"></picture>
+  <header class="kbar"><a class="brand" href="./">DwellHunt</a><nav><a href="#ideas">The building</a><a href="#homes">Homes and prices</a><a href="#paying">Payments</a></nav></header>
+  <div class="ktitle"><h1>Kumbuk</h1><p>New homes above a garden, and shops around a street of water.</p></div>
+  <div class="kfoot">
+    <div class="ktime" role="group" aria-label="Time of day"><button data-time="day" aria-pressed="false">Day</button><button data-time="evening" aria-pressed="false">Evening</button><button data-time="night" aria-pressed="true">Night</button></div>
+    <div class="kact"><button class="solid" data-go3d="all"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>Walk around it in 3D</button><a class="ghost" href="#homes">Homes from <b data-fact="price"></b></a></div>
   </div>
-  <div class="panel foot" data-for="overview">
-    <div class="pair"><p>From<b data-fact="price"></b></p><p>Ready in<b data-fact="finish"></b></p></div>
-    <div class="row"><button id="rise" class="ghost">Watch it rise</button><button id="choose" class="solid">Choose a floor</button></div>
-    <a class="more" href="#homes">See homes and prices</a>
-  </div>
-
-  <div class="panel top" data-for="floor">
-    <button class="back" data-go="overview"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Choose a floor<small>Sample Residences, Rajagiriya</small></span></button>
-  </div>
-  <div class="panel mid" data-for="floor">
-    <output id="num" class="num" aria-live="polite">24</output>
-    <p><b id="here"></b><span id="beds"></span><br><span id="up"></span></p>
-    <div class="steps"><button id="fdown" aria-label="One floor down"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button><button id="fup" aria-label="One floor up"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button></div>
-  </div>
-  <div class="panel foot" data-for="floor">
-    <label class="sr" for="frange">Floor</label><input id="frange" type="range" min="6" max="38" value="24">
-    <button id="open" class="solid wide">Open floor 24</button>
-    <small class="hint">Drag up or down on the tower</small>
-  </div>
-
-  <div class="panel top" data-for="plan">
-    <button class="back" data-go="floor"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span><span data-t="floor">Floor 24</span><small data-t="home"></small></span></button>
-    <button id="save" class="heart" aria-pressed="false" aria-label="Save this home"><svg viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.300 4.300 4.300 0 0 1 19.500 10C19.500 15.400 12 20 12 20z"/></svg></button>
-  </div>
-  <div class="panel foot" data-for="plan">
-    <div id="tabs" class="tabs" role="group" aria-label="Home on this floor"></div>
-    <p class="light"><label for="time">Light at <output id="clock">4:35 PM</output></label></p>
-    <div class="sun"><svg viewBox="0 0 280 44" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40Q124 -30 236 40"/><path d="M0 40H280"/></svg><i id="orb"></i><input id="time" type="range" min="6" max="20" step="0.0833333"></div>
-    <div class="row three"><button id="walk" class="ghost">Walk inside</button><button id="spin" class="ghost">Turn plan</button><button id="request" class="solid">Ask</button></div>
-  </div>
-
-  <div class="panel top" data-for="inside">
-    <button class="back" data-go="plan"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span><span data-t="floor">Floor 24</span><small data-t="home"></small></span></button>
-    <button id="night" class="heart" aria-pressed="false" aria-label="Switch between day and evening"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.500 1.500M16.900 16.900l1.500 1.500M5.600 18.400l1.500-1.500M16.900 7.100l1.500-1.500"/></svg></button>
-  </div>
-  <div class="panel side" data-for="inside">
-    <button id="lights" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900c.6.500.9 1.200.9 2.100h5.200c0-.9.300-1.600.9-2.100A6 6 0 0 0 12 3z"/></svg>Lights</button>
-    <div><button id="iup" aria-label="One floor up"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button><span>Floor<b id="inum">24</b></span><button id="idown" aria-label="One floor down"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button></div>
-  </div>
-  <div class="panel foot" data-for="inside">
-    <div class="where"><p><b id="rname">Living</b><span id="rup"></span></p><div id="map" class="map"></div></div>
-    <div id="rooms" class="rooms" role="group" aria-label="Room"></div>
-  </div>
-
-  <p id="nogl" hidden>Your browser can’t show the 3D tower. Everything else is below.</p>
+  <span class="mark1">© 2026 Ophiola</span>
 </section>
 
+<section class="band kfacts"><dl><div><dt>Homes</dt><dd>144</dd></div><div><dt>Homes on each floor</dt><dd>6</dd></div><div><dt>Height</dt><dd>113 m</dd></div><div><dt>Ready in</dt><dd data-fact="finish"></dd></div></dl></section>
 
-<section id="homes" class="band">
+<section id="ideas" class="band">
+  <h2>A building that works like a kumbuk tree</h2>
+  <p class="lead">Kumbuk trees grow beside water in Sri Lanka. This building keeps the rain, gives shade and holds gardens high above the street.</p>
+  <div class="kideas">
+  <article class="big"><figure><img src="assets/kumbuk/street.webp" width="1900" height="1069" loading="lazy" alt="Shops and a café on both sides of a long pool of water, open to the sky"><span class="mark1">© 2026 Ophiola</span></figure>
+    <div><h3>A street of water</h3><p>You walk in from the road beside the water. The shops are on both sides, and you can see the sky above you.</p><button class="ghost" data-go3d="street"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>Stand beside the water</button></div></article>
+  <article class=""><figure><img src="assets/kumbuk/garden.webp" width="1500" height="844" loading="lazy" alt="Swimming pool, umbrellas and lawn on the roof of the mall"><span class="mark1">© 2026 Ophiola</span></figure>
+    <div><h3>A garden on floor 4</h3><p>The pool, gym, party hall and play area are above the shops. They are for the people who live here.</p><button class="ghost" data-go3d="garden"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>Go to the garden</button></div></article>
+  <article class=""><figure><img src="assets/kumbuk/balconies.webp" width="1500" height="844" loading="lazy" alt="Glass balconies and curved floors at night, each with a line of warm light"><span class="mark1">© 2026 Ophiola</span></figure>
+    <div><h3>Glass, bronze and light</h3><p>Each floor curves like a wave and gives shade below. Your balcony has clear glass, so you see more of the view. At night, a warm line of light runs along every floor.</p><button class="ghost" data-go3d="tower"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>See the balconies</button></div></article>
+  <article class=""><figure><img src="assets/kumbuk/floor.webp" width="1500" height="844" loading="lazy" alt="One floor of homes with the roof lifted off, seen from above"><span class="mark1">© 2026 Ophiola</span></figure>
+    <div><h3>Open any floor</h3><p>Lift the tower at your floor and look into all six homes. Tap one to stand on its balcony.</p><button class="ghost" data-go3d="floor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>Open floor 18</button></div></article>
+  <article class=""><figure><img src="assets/kumbuk/rain.webp" width="1408" height="792" loading="lazy" alt="The building drawn in lines of light, with the path of the rain water"><span class="mark1">© 2026 Ophiola</span></figure>
+    <div><h3>Follow the rain</h3><p>Rain from the roof is cleaned, kept in a tank under the building and sent to the street of water.</p><button class="ghost" data-go3d="rain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>Follow the rain</button></div></article>
+  </div>
+</section>
+
+<section id="homes" class="band khomes">
   <h2>Homes and prices</h2>
   <p class="lead"><span data-fact="left"></span> left. The developer last updated this on <span data-fact="updated"></span>.</p>
   <div id="list" class="homes"></div>
-</section>
-
-<section id="work" class="band work">
-  <div id="built" class="built" aria-hidden="true"></div>
-  <div><h2 id="builttext"></h2><ol id="steps" class="steps-done"></ol></div>
+  <p class="paynote">Sizes are the space inside the home, without the balcony. Green in the plan is the balcony.</p>
 </section>
 
 <section id="paying" class="band deep">
@@ -106,7 +73,7 @@
     </div>
     <div class="deedbox"><div id="deed" class="deed" aria-hidden="true">
       <small>Example, not a real deed</small><h3>Deed of your home</h3>
-      <p class="ink" id="deedhome"></p><p class="ink">Sample Residences, Rajagiriya</p><p class="ink owner">Owner: <i>You</i></p>
+      <p class="ink" id="deedhome"></p><p class="ink">Kumbuk, Colombo</p><p class="ink owner">Owner: <i>You</i></p>
       <svg class="seal" viewBox="0 0 80 80"><circle cx="40" cy="40" r="37"/><circle cx="40" cy="40" r="30"/><path d="M24 41 40 27l16 14M29 38v16h22V38M37 54V44h6v10"/></svg>
     </div></div>
   </div>
@@ -119,7 +86,7 @@
 <section class="band two">
   <div><h2>For everyone who lives here</h2><ul id="shared" class="facs"></ul><h3 class="spec">Special in this building</h3><ul id="special" class="facs"></ul></div>
   <div><h2>Near the building</h2><ul id="near" class="plain near2 icons"></ul></div>
-  <div class="mapbox" id="map-area"><h2>On the map</h2><p>This sample building is made up, so the map shows the area only.</p>
+  <div class="mapbox" id="map-area"><h2>On the map</h2><p>Kumbuk is a made-up project, so the map shows the city only.</p>
     <iframe id="gmap" title="Google map of the area" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
   </div>
 </section>
@@ -137,7 +104,7 @@
       <p class="wide1"><label for="question">Or write your own question</label><textarea id="question" name="question" rows="2" maxlength="500"></textarea></p>
       <fieldset><legend>Best time to reach you, in your time</legend><div id="reach" class="chips"></div></fieldset>
       <p id="err" role="alert"></p>
-      <button class="solid">Try the enquiry</button>
+      <button class="solid">Send enquiry</button>
     </form>
     <div id="sent" class="askform" tabindex="-1" hidden>
       <svg class="dawn" viewBox="0 0 320 150" aria-hidden="true"><defs><linearGradient id="dawnsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9cc0cf"/><stop offset=".6" stop-color="#f6dcb0"/><stop offset="1" stop-color="#ffc77d"/></linearGradient></defs><rect width="320" height="150" fill="url(#dawnsky)"/><circle class="sun" cx="206" cy="84" r="25" fill="#fff3d6"/><path d="M0 112c40-14 70-8 104-2s62-16 104-10 74 4 112-8v58H0z" fill="#5f8580"/><path d="M0 128h320v22H0z" fill="#0f3a3d"/><path d="M106 0v150M214 0v150M0 46h320" fill="none" stroke="#0f3a3d" stroke-width="6"/></svg>
@@ -148,11 +115,12 @@
     </div>
   </div>
 </section>
-<footer class="band end"><b>DwellHunt</b><p>The 3D tower, floor plans, rooms and heights are pictures to help you choose. The finished building can be different.<br>This project is made up. It shows how a project page looks on DwellHunt.</p><p>© 2026 DwellHunt. All rights reserved. <a href="./about.html#copyright">Copyright and photos</a></p><p><a href="https://wa.me/94770153678?text=Hi%20DwellHunt%2C%20I%27m%20a%20property%20developer.%20I%27d%20like%20to%20talk%20about%20my%20project." target="_blank" rel="noopener noreferrer">Are you a developer? Talk to us on WhatsApp</a></p></footer>
+<footer class="band end"><b>DwellHunt</b><p>The 3D building, floor plans and heights are pictures to help you choose. The finished building can be different.<br>Kumbuk is a design concept, not a real project. It shows how a project page looks on DwellHunt.</p><p>Design, 3D and pictures © 2026 Ophiola. Website © 2026 DwellHunt. All rights reserved. <a href="./about.html#copyright">Copyright and photos</a></p><p><a href="https://wa.me/94770153678?text=Hi%20DwellHunt%2C%20I%27m%20a%20property%20developer.%20I%27d%20like%20to%20talk%20about%20my%20project." target="_blank" rel="noopener noreferrer">Are you a developer? Talk to us on WhatsApp</a></p></footer>
 </main>
 <canvas id="party" aria-hidden="true"></canvas>
 <div id="buybar" class="buybar"><p>From<b data-fact="price"></b></p><a class="solid" href="#ask">Send an enquiry</a></div>
-<script type="module" src="project/app.js?v=20261228-bm1"></script>
+<dialog id="world" class="world" aria-label="Kumbuk in 3D"><button id="leave" class="solid" aria-label="Close the 3D building"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Close</button><p id="loading">Opening the building</p></dialog>
+<script type="module" src="project/kumbuk.js?v=20261231-ku1"></script>
 <script type="module" src="project/pay.js"></script>
 </body>
 </html>

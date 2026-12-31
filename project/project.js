@@ -1,23 +1,18 @@
-// Everything about one project lives here. This one is made up. Only the page's look and 3D tower are real work.
+// Everything about one project lives here.
+// Our own mixed project, drawn by us from the ground up. Prices, dates and the number of homes left are made up.
 export const project = {
-  name: 'Sample Residences', place: 'Rajagiriya', map: 'Rajagiriya, Sri Lanka', // a real project uses its exact pin: 'latitude,longitude'
-  developer: 'Sample Developer', logo: 'assets/sample-developer-logo.svg', // no logo: the building shows the buyer's first letter
-  floors: { total: 40, first: 6, last: 38, start: 24, height: 3.2 },
-  finish: 'December 2027', built: 22, updated: '12 December 2026',
-  // from/to: the floors that have this home. price: lowest price in LKR. left: homes still for sale.
+  name: 'Kumbuk', place: 'Colombo', map: 'Colombo, Sri Lanka', developer: 'Sample Developer', logo: 'assets/sample-developer-logo.svg',
+  // skip: open garden floors with no homes. at(floor): metres above the ground
+  floors: { total: 30, first: 5, last: 30, start: 18, height: 3.3, skip: [14, 24], at: f => Math.round(23.2 + (f - 5) * 3.3) },
+  finish: 'December 2029', updated: '31 December 2026',
   layouts: {
-    A: { beds: 3, baths: 2, sqft: 2240, from: 6, to: 38, price: 92000000, left: 6 },
-    B: { beds: 3, baths: 2, sqft: 1980, from: 6, to: 24, price: 74000000, left: 3 },
-    C: { beds: 4, baths: 3, sqft: 2240, from: 25, to: 38, price: 118000000, left: 2 },
-    D: { beds: 3, baths: 3, sqft: 1980, from: 6, to: 38, price: 76000000, left: 0 },
+    A: { beds: 3, baths: 3, sqft: 1399, from: 5, to: 30, price: 98000000, left: 14 },
+    B: { beds: 2, baths: 2, sqft: 1023, from: 5, to: 30, price: 71000000, left: 9 },
+    C: { beds: 2, baths: 2, sqft: 861, from: 5, to: 30, price: 59000000, left: 11 },
   },
-  progress: [['December 2026', 'Floor 22 is finished'], ['October 2026', 'Floor 18 is finished'], ['June 2026', 'Floor 9 is finished'], ['November 2025', 'Work on the ground is finished']],
   payments: [['When you book', 10], ['When you sign the agreement', 20], ['During construction', 50], ['When you get your keys', 20]],
-  // places that are not only for the people who live here. other: in another building. opens: 'now' or a year
-  mixed: [{ name: 'Shopping mall', from: 1, to: 2, opens: 2028 }, { name: 'Food court', from: 3, to: 3, opens: 2028 }, { name: 'Medical centre', from: 4, to: 4, opens: 2029 }, { name: 'Offices', other: true, opens: 'now' }],
-  shared: [['Swimming pool', 'waves'], ['Children’s pool', 'ring'], ['Gym', 'dumbbell'], ['Function hall', 'people'], ['Two parking spaces for each home', 'car'], ['24-hour security', 'shield'], ['Backup power', 'battery'], ['Garden', 'tree']],
-  special: [['Mini golf'], ['Cinema room'], ['Lakeside walking path']], // the developer's own words; the symbol is found from them
-  nearby: [['Lake Road Supermarket', 'Supermarket', .6, 'cart'], ['Lakeside School', 'School', 1.4, 'cap'], ['Hill View Hospital', 'Hospital', 2.1, 'hospital'], ['Market Square', 'Town centre', 2.8, 'building']],
+  mixed: [{ name: 'Shopping mall', from: 0, to: 3, opens: 2029 }, { name: 'Food court', from: 3, to: 3, opens: 2029 }, { name: 'Cinema', from: 3, to: 3, opens: 2029 }],
+  shared: [['Swimming pool', 'waves'], ['Children\u2019s play area', 'swing'], ['Gym', 'dumbbell'], ['Party hall', 'people'], ['A parking space for each home', 'car'], ['Lifts only for the homes', 'lift']],
+  special: [['Quiet garden on floor 4', 'leaf'], ['Street of water', 'waves'], ['Open garden floors at 14 and 24', 'tree'], ['Homes made for a wheelchair', 'wheelchair']],
+  nearby: [['Station Road Market', 'Market', .5, 'cart'], ['Palm Grove School', 'School', 1.1, 'cap'], ['City Side Hospital', 'Hospital', 1.8, 'hospital'], ['Sea Front Walk', 'Beach', 2.4, 'waves']],
 };
-export const homeOn = (id, floor) => { const l = project.layouts[id]; return l.left < 1 ? 'Sold out' : floor < l.from || floor > l.to ? `Only on floors ${l.from}\u00a0to\u00a0${l.to}` : ''; };
-export const homesOn = floor => Object.keys(project.layouts).filter(id => !homeOn(id, floor));
