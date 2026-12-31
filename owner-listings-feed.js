@@ -209,8 +209,8 @@ export function createVideoBooking(React) {
     };
     if (state.phase === 'done') return h('div', { className: 'dh-ol-enquiry dh-ol-enquiry-done dh-confirm-done', role: 'status' },
       h('strong', null, visit ? 'Visit requested' : 'Video viewing requested'),
-      h('p', null, visit ? `You asked to visit on ${when(f.slot)}. The owner will answer within 12 hours. If they accept, we will email you the address and directions. We've emailed you a confirmation. Can't find it? Please check your Spam folder.`
-        : `You asked for ${when(f.slot)}. The owner will answer within 12 hours, and we will email you the video call link if they accept. We've emailed you a confirmation. Can't find it? Please check your Spam folder.`));
+      h('p', null, visit ? `You asked to visit on ${when(f.slot)}. The owner will answer within 12 hours. If they accept, we will email you the address and directions. We’ve emailed you a confirmation. Our emails come from contact@dwellhunt.lk. Can’t find one? Please look in Promotions, Updates and Spam.`
+        : `You asked for ${when(f.slot)}. The owner will answer within 12 hours, and we will email you the video call link if they accept. We’ve emailed you a confirmation. Our emails come from contact@dwellhunt.lk. Can’t find one? Please look in Promotions, Updates and Spam.`));
     const current = days[Math.min(day, days.length - 1)];
     return h('form', { className: 'dh-ol-enquiry dh-vb', onSubmit: submit, noValidate: true, 'aria-labelledby': 'dh-vb-title' },
       h('h3', { id: 'dh-vb-title' }, visit ? 'Book an in-person visit' : 'Book a video viewing'),
@@ -406,7 +406,7 @@ export function createOwnerFeed(React) {
         setState({ phase: 'done', message: '', mailed: !(result.duplicate || result.status === 'follow-up') });
       } catch (error) { setState({ phase: 'error', message: securityCheckMessage(error, suggesting ? 'request' : 'enquiry') || (error.message === 'busy' ? `DwellHunt is busy for a moment, so your ${suggesting ? 'request' : 'enquiry'} was not sent. Please press ${suggesting ? 'Send my request' : 'Send enquiry'} again.` : `Your ${suggesting ? 'request' : 'enquiry'} could not be sent. Please try again, or use WhatsApp.`) }); }
     };
-    const mail = state.mailed ? 'We’ve emailed you a confirmation. Can’t find it? Please check your Spam folder.' : 'We have added this to your earlier enquiry.';
+    const mail = state.mailed ? 'A confirmation email is on its way. Our emails come from contact@dwellhunt.lk. Can’t find one? Please look in Promotions, Updates and Spam.' : 'We have added this to your earlier enquiry.';
     if (state.phase === 'done') return h('div', { className: 'dh-ol-enquiry dh-ol-enquiry-done dh-confirm-done', role: 'status' },
       h('strong', null, suggesting ? 'Request sent' : 'Enquiry sent'), h('p', null, owner
         ? suggesting ? 'DwellHunt will ask the owner about another time, then contact you. ' + mail
