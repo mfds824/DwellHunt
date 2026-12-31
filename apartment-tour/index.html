@@ -25,6 +25,8 @@ canvas:active{cursor:grabbing}
 .foot{position:absolute;inset:auto 0 0;padding:70px 16px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(11,31,58,.82));display:flex;align-items:flex-end;justify-content:space-between;gap:12px;pointer-events:none}
 .foot h1{font:500 clamp(24px,5.5vw,38px)/1.1 var(--serif);margin:0 0 4px}
 .foot p{margin:0;font-size:15px}
+.side{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.mark{font-size:13px;line-height:1;white-space:nowrap;padding:7px 11px;border-radius:8px;color:var(--navy);background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.6);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
 .foot button{pointer-events:auto;background:var(--gold);color:var(--navy);font-weight:600;white-space:nowrap}
 .spot{position:absolute;left:0;top:0;padding:0;min-height:44px;width:44px;margin:-22px 0 0 -22px;background:none;border-radius:50%;will-change:transform}
 .spot i{position:absolute;inset:9px;border-radius:50%;background:var(--navy);border:3px solid #fff}
@@ -82,7 +84,7 @@ canvas:active{cursor:grabbing}
   <div class="sample">Sample home. Drawn pictures, not photos. <a href="../#owner-listing=SAMPLE-14">Go back</a></div>
   <div class="top"><button id="plan-open">Floor plan</button><button id="light">See it at night</button></div>
   <div class="hint" id="hint" role="status">Opening the home…</div>
-  <div class="foot"><div><h1 id="room">Living room</h1><p id="size"></p></div><button id="list-open">My visit list</button></div>
+  <div class="foot"><div><h1 id="room">Living room</h1><p id="size"></p></div><div class="side"><span class="mark">© 2026 Ophiola</span><button id="list-open">My visit list</button></div></div>
 </main>
 <div class="panel" id="list" hidden role="dialog" aria-modal="true" aria-labelledby="list-h"><div class="card">
   <h2 id="list-h">My visit list</h2><p id="list-empty">Tap a round mark in a room to add a question, or write your own below.</p><ul id="items"></ul>
@@ -233,7 +235,7 @@ function build() {
 const turn = d => ((d + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
 function pin(f) {
   const w = canvas.clientWidth, h = canvas.clientHeight, c = Math.cos(eye.p), n = Math.sin(eye.p);
-  const walls = [...document.querySelectorAll('.top button:not([hidden]),.foot h1,.foot p,.foot button,.sample')].map(e => e.getBoundingClientRect());
+  const walls = [...document.querySelectorAll('.top button:not([hidden]),.foot h1,.foot p,.foot button,.mark,.sample')].map(e => e.getBoundingClientRect());
   for (const m of marks) {
     const r = m.lon - eye.y, x = Math.sin(r) * Math.cos(m.lat), y0 = Math.sin(m.lat), z0 = -Math.cos(r) * Math.cos(m.lat), y = y0 * c + z0 * n, z = -y0 * n + z0 * c;
     const px = (x / -z / f[0] + 1) * w / 2, py = (1 - y / -z / f[1]) * h / 2;
