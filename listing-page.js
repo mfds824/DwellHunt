@@ -7,7 +7,7 @@ import { videoSources } from './video-upload.js?v=20261227-nb1';
 import { factIcon, rowIconName, itemIconName } from './fact-icons.js?v=20261228-pr1';
 import { cleanNearby, nearbyBoxes } from './nearby.js?v=20261228-pr1';
 import { createMoneyPlanner } from './money-planner.js?v=20261228-bm1';
-import { createWalk } from './walk-card.js?v=20261231-wk5';
+import { createWalk } from './walk-card.js?v=20261231-pl1';
 import { openAgency, isAgencyId } from './agency-link.js?v=20261228-bm1';
 const LABEL = {
   furnishing: { unfurnished: 'Unfurnished', 'semi-furnished': 'Partly furnished', 'fully-furnished': 'Fully furnished' },

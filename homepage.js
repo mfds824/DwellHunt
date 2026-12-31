@@ -1,9 +1,9 @@
 import { budgetPresets, budgetError, selectedBudgetPreset, budgetRows, locationSuggestions, locationQuery, budgetKind } from "./homepage-search.js?v=20261228-al2";
-import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261231-wk5";
+import { createOwnerFeed, createSavedButton, showListings, searchHomes, loadHomes, scrollToSection, openSaved } from "./owner-listings-feed.js?v=20261231-pl1";
 import { buyerPreview } from "./listing-preview.js?v=20261228-dv1";
 import { createAgencyPage } from "./agency-page.js?v=20261229-cr1";
 import { createAgentProfiles } from "./agent-profiles.js?v=20261229-sm1";
-import { createWalk } from "./walk-card.js?v=20261231-wk5";
+import { createWalk } from "./walk-card.js?v=20261231-pl1";
 import { createProjectCard } from "./project-view.js?v=20261228-bm1";
 import { AgentChip } from "./agent-chip.js?v=20261229-sm1";
 import { riseWhenSeen, sized } from "./deed-art.js?v=20261223-nl1";
@@ -246,7 +246,7 @@ export function createHomepage(
         h("div", { className: "dh-pros-gets" }, h("h4", null, "What you get"),
           h("ul", null, c.gets.map(([name, text]) => h("li", { key: text }, icon(CLIENT_ICONS[name]), text)))),
         c.id === "developers" && h("a", { className: "dh-pros-page", href: "./project-sample.html" },
-          h("img", { src: "./assets/project-sample.webp?v=20261231-ku1", alt: "Open the sample page of Kumbuk: a lit tower at night, above shops, a pool and a garden", width: 1600, height: 862, loading: "lazy" }), h("span", null, "Kumbuk, a sample project. © 2026 Ophiola"))));
+          h("img", { src: "./assets/project-sample.webp?v=20261231-pl1", alt: "Open the sample page of Kumbuk: a lit tower at night, above shops, a pool and a garden", width: 1600, height: 862, loading: "lazy" }), h("span", null, "Kumbuk, a sample project. © 2026 Ophiola"))));
   }
   function Home() {
     const store = useMarketplace();
