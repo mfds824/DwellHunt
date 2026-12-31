@@ -1062,29 +1062,35 @@
   overflow: hidden;
 }
 
-/* Human-check dialog shown when an enquiry is sent. */
+/* Safety-check card shown while an enquiry is sent. margin: auto keeps it in the middle (style.css sets every margin to 0). */
 .dh-lead-verification {
+  margin: auto;
   border: 0;
-  border-radius: 18px;
-  padding: 24px;
-  max-width: min(420px, calc(100vw - 32px));
-  box-shadow: 0 18px 50px #17372c40;
+  border-radius: 20px;
+  padding: 26px 24px 16px;
+  width: min(360px, calc(100vw - 32px));
+  max-width: none;
+  background: #fff;
+  text-align: center;
+  box-shadow: 0 18px 50px rgba(11, 42, 74, .28);
   font-family: "Plus Jakarta Sans", Arial, sans-serif;
   color: #0f1e33;
 }
-.dh-lead-verification::backdrop { background: #0b2a2066; }
-.dh-lead-verification h2 { margin: 0 0 6px; font-size: 18px; color: #0b2a4a; }
-.dh-lead-verification p { margin: 0 0 14px; font-size: 13px; color: #4b535d; }
-.dh-lead-verification button {
-  margin-top: 14px;
-  border: 1px solid #b9c2cc;
-  background: #eceff3;
-  color: #0b2a4a;
-  border-radius: 999px;
-  padding: 8px 18px;
-  font-weight: 700;
-  cursor: pointer;
-}
+.dh-lead-verification[open] { animation: dh-lv-in .25s ease-out both; }
+.dh-lead-verification::backdrop { background: rgba(11, 42, 74, .45); }
+.dh-lv-house svg { display: block; margin: 0 auto 14px; }
+.dh-lv-house .line { fill: none; stroke: #0b2a4a; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.dh-lv-house .lit { fill: #e3b95b; stroke: #0b2a4a; stroke-width: 1.5; animation: dh-lv-light 2.4s ease-in-out infinite; }
+.dh-lv-house .lit:nth-of-type(2) { animation-delay: .35s; }
+.dh-lv-house .lit:nth-of-type(3) { animation-delay: .7s; }
+.dh-lead-verification h2 { margin: 0 0 6px; font-family: "Playfair Display", Georgia, serif; font-size: 22px; font-weight: 600; color: #0b2a4a; }
+.dh-lead-verification p { margin: 0; font-size: 14px; line-height: 1.5; color: #4b535d; }
+.dh-lv-box { display: flex; justify-content: center; margin: 12px -8px 0; }
+.dh-lead-verification button { margin-top: 4px; min-height: 44px; border: 0; background: none; color: #3d4d61; padding: 8px 18px; font: inherit; font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* The Cloudflare box needs 300px. */ @media (max-width: 340px) { .dh-lead-verification { width: calc(100vw - 12px); padding-inline: 4px; } .dh-lv-box { margin-inline: 0; } }
+@keyframes dh-lv-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes dh-lv-light { 0%, 15% { fill: #e9edf2; } 35%, 80% { fill: #e3b95b; } 100% { fill: #e9edf2; } }
+@media (prefers-reduced-motion: reduce) { .dh-lead-verification[open], .dh-lv-house .lit { animation: none; } }
 
 /* Header agency badge: shorten to "by Ophiola" on narrow phones so the Menu button stays on the same row. */
 @media (max-width: 479px) {

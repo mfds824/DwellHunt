@@ -20,6 +20,11 @@
     return loader;
   }
 
+  /** A small house at dusk: its windows light up one by one while the check runs (homepage.css). */
+  const HOUSE = '<svg viewBox="0 0 120 84" width="120" height="84" aria-hidden="true" focusable="false">'
+    + '<path class="line" d="M6 78h108M22 78V40M98 78V40M14 44 60 10l46 34M54 78V58h12v20"/>'
+    + [[32, 48], [76, 48], [54, 32]].map(([x, y]) => `<rect class="lit" x="${x}" y="${y}" width="12" height="14" rx="1.5"/>`).join('') + '</svg>';
+
   function verifyLead(kind = LEAD) {
     if (!config.turnstileSiteKey) return Promise.reject(new Error('Lead submission is awaiting staging verification setup.'));
     return new Promise((resolve, reject) => {
@@ -31,11 +36,16 @@
       heading.textContent = kind.title;
       const message = document.createElement('p');
       message.textContent = kind.message;
+      message.setAttribute('role', 'status');
+      const house = document.createElement('div');
+      house.className = 'dh-lv-house';
+      house.innerHTML = HOUSE;
       const widgetHost = document.createElement('div');
+      widgetHost.className = 'dh-lv-box';
       const cancel = document.createElement('button');
       cancel.type = 'button';
       cancel.textContent = 'Cancel';
-      dialog.append(heading, message, widgetHost, cancel);
+      dialog.append(house, heading, message, widgetHost, cancel);
       let widget;
       let settled = false;
       let timer;
@@ -58,6 +68,10 @@
         widget = api.render(widgetHost, {
           sitekey: config.turnstileSiteKey,
           action: kind.action,
+          theme: 'light',
+          // The Cloudflare box stays hidden unless it needs a tap from the buyer. The check itself always runs.
+          appearance: 'interaction-only',
+          'before-interactive-callback': () => { heading.textContent = 'One quick tap'; message.textContent = 'Please tick the box below to send it.'; },
           callback: token => finish(null, token),
           'error-callback': () => finish(failed('human', 'Verification failed. Please retry.')),
           'expired-callback': () => { message.textContent = 'Verification expired. Please close and retry your enquiry.'; }
@@ -66,9 +80,10 @@
     });
   }
 
-  const LEAD = { action: 'lead', title: 'Verify your enquiry', message: 'Complete the security check to send your enquiry.' };
-  const REPORT = { action: 'listing_report', title: 'Verify your report', message: 'Complete the security check to send your report.' };
-  const VIEWING = { action: 'viewing_request', title: 'Verify your request', message: 'Complete the security check to send your video viewing request.' };
+  const SHORT = 'A quick safety check first. Please keep this page open.';
+  const LEAD = { action: 'lead', title: 'Sending your enquiry', message: SHORT };
+  const REPORT = { action: 'listing_report', title: 'Sending your report', message: SHORT };
+  const VIEWING = { action: 'viewing_request', title: 'Sending your request', message: SHORT };
   const allowed = (value, path) => {
     try {
       const url = new URL(value);
