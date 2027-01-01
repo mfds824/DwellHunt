@@ -1,14 +1,14 @@
 // The "living window" on the homepage: short clips of the Light Wall Villa, a design concept by Ophiola. Each tab plays one clip and
 // then opens the next; on Light the visitor slides the sun. The villa itself (villa/) is only on dwellhunt.lk.
 const VILLA = 'https://dwellhunt.lk/villa/';
-const ASK = 'https://wa.me/94770153678?text=' + encodeURIComponent('Hi DwellHunt, I saw the Light Wall Villa by Ophiola. I would like to talk about my own villa.');
+const ASK = 'https://wa.me/94770153678?text=' + encodeURIComponent('Hi DwellHunt, I saw the Light Wall Villa by Ophiola. I would like to show my villa in 3D. It is (for sale / for rent / a new design).');
 const TAG = '20270101-vc1';
 const SCENES = [
-  ['light', 'Light', 'Slide the sun from morning to night.', 'The front of the villa. A tree shadow crosses the tall wall as evening comes.'],
-  ['rain', 'Rain', 'In heavy rain, roof water runs down bronze chains.', 'Heavy rain on the pool, then water running down a bronze chain.'],
-  ['air', 'Air', 'Open the screens and the breeze crosses the living room.', 'The living room cut open, with two lines showing the breeze.'],
-  ['walk', 'Walk inside', 'Come in by the front door, at sunset.', 'Walking through the front door into the tall living room.'],
-  ['rooms', 'Rooms', 'Wood, stone and warm light, up close.', 'Evening light in the library, then the bath beside a small garden.'],
+  ['light', 'Light', 'The front of the villa. A tree shadow crosses the tall wall as evening comes.'],
+  ['rain', 'Rain', 'Heavy rain on the pool, then water running down a bronze chain.'],
+  ['air', 'Air', 'The living room cut open, with two lines showing the breeze.'],
+  ['walk', 'Walk inside', 'Walking through the front door into the tall living room.'],
+  ['rooms', 'Rooms', 'Evening light in the library, then the bath beside a small garden.'],
 ];
 const clip = (id, kind) => `./assets/villa/${id}.${kind}?v=${TAG}`;
 // The whole clip is fetched first and played from memory: dwellhunt.lk does not send parts of a file, and without them an iPhone
@@ -23,7 +23,7 @@ export function createVillaCard(React) {
   return function VillaCard() {
     const [at, setAt] = React.useState(0), [near, setNear] = React.useState(false), [seen, setSeen] = React.useState(false), [stopped, setStopped] = React.useState(false), [sun, setSun] = React.useState(0), [held, setHeld] = React.useState(false), [loaded, setLoaded] = React.useState({});
     const stage = React.useRef(null), film = React.useRef(null), bar = React.useRef(null), tabs = React.useRef(null);
-    const [id, name, text, alt] = SCENES[at], light = id === 'light';
+    const [id, , alt] = SCENES[at], light = id === 'light';
     // Visitors who ask for less motion or less data get still pictures until they press play.
     React.useEffect(() => {
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || (navigator.connection || {}).saveData) setStopped(true);
@@ -66,8 +66,8 @@ export function createVillaCard(React) {
     const resume = () => { if (play) return setStopped(true); setNear(true); setHeld(false); setStopped(false); };
     return h('section', { className: 'vc', 'aria-labelledby': 'vc-title' },
       h('div', { className: 'vc-head', 'data-rise': '' },
-        h('h2', { id: 'vc-title' }, 'Walk through a villa before it is built'),
-        h('p', null, 'This is the Light Wall Villa, drawn by Ophiola. Change the light, bring the rain, then go inside.')),
+        h('h2', { id: 'vc-title' }, 'Let guests and buyers walk through your villa from anywhere'),
+        h('p', null, 'One 3D link for a villa you sell, rent out or plan to build.')),
       h('div', { className: 'vc-body' },
         h('div', { className: 'vc-stage', ref: stage, id: 'vc-stage', role: 'tabpanel', 'aria-labelledby': 'vc-' + id },
           h('video', { key: id, ref: film, className: 'vc-film', poster: near ? clip(id, 'webp') : undefined, src, muted: true, playsInline: true, preload: 'auto', 'aria-label': alt,
@@ -81,9 +81,7 @@ export function createVillaCard(React) {
           h('div', { className: 'vc-tabs', role: 'tablist', 'aria-label': 'What to see', ref: tabs, onKeyDown: keys }, SCENES.map((s, i) =>
             h('button', { key: s[0], id: 'vc-' + s[0], type: 'button', role: 'tab', 'aria-selected': i === at, 'aria-controls': 'vc-stage', tabIndex: i === at ? 0 : -1, onClick: () => open(i) },
               h('b', null, s[1]), i === at && h('i', { 'aria-hidden': 'true' }, h('i', { ref: bar }))))),
-          h('p', { className: 'vc-text', key: id }, text),
-          h('a', { className: 'vc-go', href: VILLA }, 'Walk inside'),
-          h('div', { className: 'vc-owner' }, h('h3', null, 'Do you own a villa, or plan to build one?'), h('p', null, 'We can make a walk like this for yours.'),
-            h('a', { href: ASK, target: '_blank', rel: 'noopener noreferrer' }, 'Ask about your villa')))));
+          h('div', { className: 'vc-do' }, h('a', { className: 'vc-go', href: ASK, target: '_blank', rel: 'noopener noreferrer' }, 'Show my villa in 3D'),
+            h('a', { className: 'vc-try', href: VILLA }, 'Walk inside the sample')))));
   };
 }
