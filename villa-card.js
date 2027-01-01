@@ -1,29 +1,23 @@
-// The "living window" on the homepage: short clips of the Light Wall Villa, a design concept by Ophiola. Each tab plays one clip and
-// then opens the next; on Light the visitor slides the sun. The villa itself (villa/) is only on dwellhunt.lk.
-const VILLA = 'https://dwellhunt.lk/villa/';
-const ASK = 'https://wa.me/94770153678?text=' + encodeURIComponent('Hi DwellHunt, I saw the Light Wall Villa by Ophiola. I would like to show my villa in 3D. It is (for sale / for rent / a new design).');
-const TAG = '20270101-vc1';
-const SCENES = [
-  ['light', 'Light', 'The front of the villa. A tree shadow crosses the tall wall as evening comes.'],
-  ['rain', 'Rain', 'Heavy rain on the pool, then water running down a bronze chain.'],
-  ['air', 'Air', 'The living room cut open, with two lines showing the breeze.'],
-  ['walk', 'Walk inside', 'Walking through the front door into the tall living room.'],
-  ['rooms', 'Rooms', 'Evening light in the library, then the bath beside a small garden.'],
+// "Two homes, one line" on the homepage: the Light Wall Villa and The Mountain Mansion, two design concepts by Ophiola, share one
+// picture. The gold line between them can be dragged, and both homes go from day to night together. The walks are only on dwellhunt.lk.
+const ASK = 'https://wa.me/94770153678?text=' + encodeURIComponent('Hi DwellHunt, I saw the homes you can walk through in 3D. I would like to show my property like this. It is a (villa / hotel / new development / other).');
+const TAG = '20270101-duo2';
+const HOMES = [
+  ['villa', './villa/', 'light', 'Walk the villa', 'The Light Wall Villa beside its long pool, from afternoon to night.'],
+  ['mansion', './mansion/', 'mansion', 'Walk the mansion', 'The Mountain Mansion and its pool, with the whole glass wall open, from midday to night.'],
 ];
 const clip = (id, kind) => `./assets/villa/${id}.${kind}?v=${TAG}`;
-// The whole clip is fetched first and played from memory: dwellhunt.lk does not send parts of a file, and without them an iPhone
-// will not play a video and no browser can slide through one.
+// Each clip is fetched whole and played from memory: dwellhunt.lk does not send parts of a file, and without them an iPhone will not play it.
 const films = {};
 const fetchFilm = (id) => films[id] = films[id] || fetch(clip(id, 'mp4')).then(r => { if (!r.ok) throw new Error('clip'); return r.blob(); })
   .then(b => URL.createObjectURL(new Blob([b], { type: 'video/mp4' }))).catch(() => { delete films[id]; return ''; });
-const word = (t) => t < .17 ? 'Morning' : t < .45 ? 'Day' : t < .8 ? 'Evening' : 'Night';
+const hold = (x) => x < 7 ? 0 : x > 93 ? 100 : x; // close to an edge the line goes all the way, so one home fills the picture
 
 export function createVillaCard(React) {
   const h = React.createElement;
   return function VillaCard() {
-    const [at, setAt] = React.useState(0), [near, setNear] = React.useState(false), [seen, setSeen] = React.useState(false), [stopped, setStopped] = React.useState(false), [sun, setSun] = React.useState(0), [held, setHeld] = React.useState(false), [loaded, setLoaded] = React.useState({});
-    const stage = React.useRef(null), film = React.useRef(null), bar = React.useRef(null), tabs = React.useRef(null);
-    const [id, , alt] = SCENES[at], light = id === 'light';
+    const [near, setNear] = React.useState(false), [seen, setSeen] = React.useState(false), [stopped, setStopped] = React.useState(false), [srcs, setSrcs] = React.useState(null), [at, setAt] = React.useState(50), [touched, setTouched] = React.useState(false);
+    const stage = React.useRef(null), a = React.useRef(null), b = React.useRef(null), drag = React.useRef(null);
     // Visitors who ask for less motion or less data get still pictures until they press play.
     React.useEffect(() => {
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || (navigator.connection || {}).saveData) setStopped(true);
@@ -32,56 +26,48 @@ export function createVillaCard(React) {
       load.observe(stage.current); look.observe(stage.current);
       return () => { load.disconnect(); look.disconnect(); };
     }, []);
-    const wanted = near && (!stopped || held), src = loaded.id === id ? loaded.url : undefined;
     React.useEffect(() => {
-      if (!wanted) return undefined;
+      if (!near || stopped || srcs) return undefined;
       let live = true;
-      fetchFilm(id).then(url => { if (!live || !url) return; setLoaded({ id, url }); if (!stopped) fetchFilm(SCENES[(at + 1) % SCENES.length][0]); });
+      Promise.all(HOMES.map(x => fetchFilm(x[2]))).then(u => { if (live && u.every(Boolean)) setSrcs(u); });
       return () => { live = false; };
-    }, [wanted, id]);
-    const play = near && seen && !stopped && !held;
+    }, [near, stopped]);
+    const play = seen && !stopped && !!srcs;
+    // Both clips run as one: the mansion follows the villa's clock. Night is held for a moment, then the day starts again.
     React.useEffect(() => {
-      const v = film.current; if (!v) return undefined;
-      if (!play || !src) { v.pause(); return undefined; }
-      v.play().catch(() => {});
-      let frame = 0;
-      const tick = () => {
-        const t = v.duration ? v.currentTime / v.duration : 0;
-        if (bar.current) bar.current.style.transform = `scaleX(${t})`;
-        if (light) setSun(t);
-        frame = requestAnimationFrame(tick);
-      };
-      tick(); return () => cancelAnimationFrame(frame);
-    }, [play, at, src]);
-    const open = (i) => { setHeld(false); setSun(0); setAt(i); };
-    const keys = (e) => {
-      const way = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!way) return;
-      e.preventDefault(); const next = (at + way + SCENES.length) % SCENES.length; open(next); tabs.current.children[next].focus();
-    };
-    const slide = (e) => {
-      const t = +e.target.value, v = film.current; setHeld(true); setNear(true); setSun(t);
-      if (bar.current) bar.current.style.transform = `scaleX(${t})`;
-      if (v && v.duration) v.currentTime = Math.min(t * v.duration, v.duration - .05);
-    };
-    const resume = () => { if (play) return setStopped(true); setNear(true); setHeld(false); setStopped(false); };
+      const v = a.current, m = b.current, box = stage.current; if (!srcs) return undefined;
+      if (!play) { v.pause(); m.pause(); return undefined; }
+      let wait = 0;
+      const go = () => { v.play().catch(() => {}); m.play().catch(() => {}); };
+      const same = () => { if (Math.abs(m.currentTime - v.currentTime) > .15 && !v.ended) m.currentTime = v.currentTime; };
+      const again = () => { wait = setTimeout(() => { box.classList.add('is-dark'); wait = setTimeout(() => { v.currentTime = m.currentTime = 0; go(); box.classList.remove('is-dark'); }, 450); }, 1500); };
+      v.addEventListener('timeupdate', same); v.addEventListener('ended', again);
+      if (v.ended) again(); else go();
+      return () => { clearTimeout(wait); box.classList.remove('is-dark'); v.removeEventListener('timeupdate', same); v.removeEventListener('ended', again); };
+    }, [play, srcs]);
+    const move = (e) => { const r = stage.current.getBoundingClientRect(); setAt(hold((e.clientX - r.left) / r.width * 100)); };
+    const down = (e) => { if (e.target.closest('a, .vc-play') || e.button > 0) return; drag.current = e.pointerId; setTouched(true); try { stage.current.setPointerCapture(e.pointerId); } catch {} if (e.pointerType === 'mouse' || e.target.closest('.vc-line')) move(e); };
+    const slide = (e) => { if (drag.current === e.pointerId) move(e); };
+    const up = (e) => { if (drag.current === e.pointerId) drag.current = null; };
+    const keys = (e) => { const to = { ArrowLeft: at - 8, ArrowDown: at - 8, ArrowRight: at + 8, ArrowUp: at + 8, Home: 0, End: 100 }[e.key]; if (to === undefined) return; e.preventDefault(); setTouched(true); setAt(hold(to)); };
+    const film = (i, ref) => h('video', { ref, className: 'vc-film vc-' + HOMES[i][0], poster: near ? clip(HOMES[i][2], 'webp') : undefined, src: srcs ? srcs[i] : undefined, muted: true, playsInline: true, preload: 'auto', 'aria-label': HOMES[i][4] });
     return h('section', { className: 'vc', 'aria-labelledby': 'vc-title' },
-      h('div', { className: 'vc-head', 'data-rise': '' },
-        h('h2', { id: 'vc-title' }, 'Let guests and buyers walk through your villa from anywhere'),
-        h('p', null, 'One 3D link for a villa you sell, rent out or plan to build.')),
       h('div', { className: 'vc-body' },
-        h('div', { className: 'vc-stage', ref: stage, id: 'vc-stage', role: 'tabpanel', 'aria-labelledby': 'vc-' + id },
-          h('video', { key: id, ref: film, className: 'vc-film', poster: near ? clip(id, 'webp') : undefined, src, muted: true, playsInline: true, preload: 'auto', 'aria-label': alt,
-            onLoadedMetadata: (e) => { if (held && light) e.target.currentTime = sun * e.target.duration; }, onEnded: () => { if (!held) open((at + 1) % SCENES.length); } }),
-          h('span', { className: 'vc-note' }, 'Design concept © 2027 Ophiola'),
-          h('button', { type: 'button', className: 'vc-play', 'aria-label': play ? 'Pause' : 'Play', onClick: resume },
-            h('svg', { viewBox: '0 0 24 24', width: 20, height: 20, 'aria-hidden': 'true' }, h('path', { d: play ? 'M7 5h3.500v14H7zM13.500 5H17v14h-3.500z' : 'M8 5l11 7-11 7z', fill: 'currentColor' }))),
-          light && h('label', { className: 'vc-sun' }, h('span', null, word(sun)),
-            h('input', { type: 'range', min: 0, max: 1, step: .005, value: sun, 'aria-label': 'Time of day', 'aria-valuetext': word(sun), onChange: slide }))),
-        h('div', { className: 'vc-side' },
-          h('div', { className: 'vc-tabs', role: 'tablist', 'aria-label': 'What to see', ref: tabs, onKeyDown: keys }, SCENES.map((s, i) =>
-            h('button', { key: s[0], id: 'vc-' + s[0], type: 'button', role: 'tab', 'aria-selected': i === at, 'aria-controls': 'vc-stage', tabIndex: i === at ? 0 : -1, onClick: () => open(i) },
-              h('b', null, s[1]), i === at && h('i', { 'aria-hidden': 'true' }, h('i', { ref: bar }))))),
-          h('div', { className: 'vc-do' }, h('a', { className: 'vc-go', href: ASK, target: '_blank', rel: 'noopener noreferrer' }, 'Show my villa in 3D'),
-            h('a', { className: 'vc-try', href: VILLA }, 'Walk inside the sample')))));
+        h('div', { className: 'vc-say' },
+          h('h2', { id: 'vc-title' }, 'Walk through a home from your phone'),
+          h('p', null, 'Drag the line, pick a home, step inside.')),
+        h('div', { className: 'vc-stage' + (touched ? '' : ' is-new') + (at < 25 ? ' no-villa' : at > 75 ? ' no-mansion' : ''), ref: stage, style: { '--x': at + '%' }, onPointerDown: down, onPointerMove: slide, onPointerUp: up, onPointerCancel: up },
+          film(0, a), film(1, b),
+          h('div', { className: 'vc-line', role: 'slider', tabIndex: 0, 'aria-label': 'Line between the villa and the mansion', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(at), 'aria-valuetext': `${Math.round(at)}% villa`, onKeyDown: keys },
+            h('span', null, h('svg', { viewBox: '0 0 24 24', width: 24, height: 24, fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }, h('path', { d: 'M9 7l-5 5 5 5M15 7l5 5-5 5' })))),
+          HOMES.map(x => h('a', { key: x[0], className: 'vc-in vc-in-' + x[0], href: x[1] }, x[3])),
+          h('span', { className: 'vc-note' }, 'Design concepts © 2027 Ophiola'),
+          h('button', { type: 'button', className: 'vc-play', 'aria-label': stopped ? 'Play' : 'Pause', onClick: () => { setNear(true); setStopped(!stopped); } },
+            h('svg', { viewBox: '0 0 24 24', width: 20, height: 20, 'aria-hidden': 'true' }, h('path', { d: stopped ? 'M8 5l11 7-11 7z' : 'M7 5h3.500v14H7zM13.500 5H17v14h-3.500z', fill: 'currentColor' })))),
+        h('div', { className: 'vc-do' },
+          h('p', null, 'Want your property shown like this?'),
+          h('a', { className: 'vc-go', href: ASK, target: '_blank', rel: 'noopener noreferrer' },
+            h('svg', { viewBox: '0 0 24 24', width: 20, height: 20, fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }, h('path', { d: 'M3 21l1.65-4.95A8.5 8.5 0 1 1 7.900 19.400L3 21z' }), h('path', { d: 'M9 9.500c0 3 2.500 5.500 5.500 5.500l1-1.500-2-1-1 .75a3.500 3.500 0 0 1-1.750-1.750l.75-1-1-2z' })),
+            'WhatsApp us'))));
   };
 }
