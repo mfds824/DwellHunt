@@ -4,6 +4,7 @@ import { buyerPreview } from "./listing-preview.js?v=20261228-dv1";
 import { createAgencyPage } from "./agency-page.js?v=20261229-cr1";
 import { createAgentProfiles } from "./agent-profiles.js?v=20261229-sm1";
 import { createWalk } from "./walk-card.js?v=20261231-pl1";
+import { createVillaCard } from "./villa-card.js?v=20270101-vc1";
 import { createProjectCard } from "./project-view.js?v=20261228-bm1";
 import { AgentChip } from "./agent-chip.js?v=20261229-sm1";
 import { riseWhenSeen, sized } from "./deed-art.js?v=20261223-nl1";
@@ -30,6 +31,7 @@ export function createHomepage(
   const { AgentProfileOverlay } = createAgentProfiles(React);
   const AgencyPage = createAgencyPage(React);
   const ProjectCard = createProjectCard(React);
+  const VillaCard = createVillaCard(React);
   const { WalkCard } = createWalk(React);
   const labels = {
     apartment: "Apartments and condominiums", annex: "Annexes", villa: "Villas", mansion: "Mansions",
@@ -363,6 +365,7 @@ export function createHomepage(
         h("div", { className: "dh-how-foot" },
           h("p", null, h("b", null, "How it works:"), " find a home, see it on video, then visit the one you like."),
           button("Find a home", () => showListings(""), "dh-line"))),
+      h(VillaCard),
       h("section", { className: "dh-owners dh-how-owners", "aria-labelledby": "dh-owners-title" },
         h("div", { className: "dh-drift is-tall" }, h("img", { src: "https://images.unsplash.com/photo-1668957065301-bc8cc8691c5f?auto=format&fit=crop&w=1100&q=80", alt: "", loading: "lazy" })),
         h("div", { className: "dh-drift is-small" }, h("img", { src: "./assets/owner-keys.webp", alt: "An agent handing house keys to a home owner beside a small model house", loading: "lazy" })),
