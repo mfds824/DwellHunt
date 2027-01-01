@@ -11,12 +11,17 @@ const SCENES = [
   ['rooms', 'Rooms', 'Wood, stone and warm light, up close.', 'Evening light in the library, then the bath beside a small garden.'],
 ];
 const clip = (id, kind) => `./assets/villa/${id}.${kind}?v=${TAG}`;
+// The whole clip is fetched first and played from memory: dwellhunt.lk does not send parts of a file, and without them an iPhone
+// will not play a video and no browser can slide through one.
+const films = {};
+const fetchFilm = (id) => films[id] = films[id] || fetch(clip(id, 'mp4')).then(r => { if (!r.ok) throw new Error('clip'); return r.blob(); })
+  .then(b => URL.createObjectURL(new Blob([b], { type: 'video/mp4' }))).catch(() => { delete films[id]; return ''; });
 const word = (t) => t < .17 ? 'Morning' : t < .45 ? 'Day' : t < .8 ? 'Evening' : 'Night';
 
 export function createVillaCard(React) {
   const h = React.createElement;
   return function VillaCard() {
-    const [at, setAt] = React.useState(0), [near, setNear] = React.useState(false), [seen, setSeen] = React.useState(false), [stopped, setStopped] = React.useState(false), [sun, setSun] = React.useState(0), [held, setHeld] = React.useState(false);
+    const [at, setAt] = React.useState(0), [near, setNear] = React.useState(false), [seen, setSeen] = React.useState(false), [stopped, setStopped] = React.useState(false), [sun, setSun] = React.useState(0), [held, setHeld] = React.useState(false), [loaded, setLoaded] = React.useState({});
     const stage = React.useRef(null), film = React.useRef(null), bar = React.useRef(null), tabs = React.useRef(null);
     const [id, name, text, alt] = SCENES[at], light = id === 'light';
     // Visitors who ask for less motion or less data get still pictures until they press play.
@@ -27,10 +32,17 @@ export function createVillaCard(React) {
       load.observe(stage.current); look.observe(stage.current);
       return () => { load.disconnect(); look.disconnect(); };
     }, []);
+    const wanted = near && (!stopped || held), src = loaded.id === id ? loaded.url : undefined;
+    React.useEffect(() => {
+      if (!wanted) return undefined;
+      let live = true;
+      fetchFilm(id).then(url => { if (!live || !url) return; setLoaded({ id, url }); if (!stopped) fetchFilm(SCENES[(at + 1) % SCENES.length][0]); });
+      return () => { live = false; };
+    }, [wanted, id]);
     const play = near && seen && !stopped && !held;
     React.useEffect(() => {
       const v = film.current; if (!v) return undefined;
-      if (!play) { v.pause(); return undefined; }
+      if (!play || !src) { v.pause(); return undefined; }
       v.play().catch(() => {});
       let frame = 0;
       const tick = () => {
@@ -40,7 +52,7 @@ export function createVillaCard(React) {
         frame = requestAnimationFrame(tick);
       };
       tick(); return () => cancelAnimationFrame(frame);
-    }, [play, at, near]);
+    }, [play, at, src]);
     const open = (i) => { setHeld(false); setSun(0); setAt(i); };
     const keys = (e) => {
       const way = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!way) return;
@@ -58,7 +70,7 @@ export function createVillaCard(React) {
         h('p', null, 'This is the Light Wall Villa, drawn by Ophiola. Change the light, bring the rain, then go inside.')),
       h('div', { className: 'vc-body' },
         h('div', { className: 'vc-stage', ref: stage, id: 'vc-stage', role: 'tabpanel', 'aria-labelledby': 'vc-' + id },
-          h('video', { key: id, ref: film, className: 'vc-film', poster: near ? clip(id, 'webp') : undefined, src: near && !(stopped && !held) ? clip(id, 'mp4') : undefined, muted: true, playsInline: true, preload: 'auto', 'aria-label': alt,
+          h('video', { key: id, ref: film, className: 'vc-film', poster: near ? clip(id, 'webp') : undefined, src, muted: true, playsInline: true, preload: 'auto', 'aria-label': alt,
             onLoadedMetadata: (e) => { if (held && light) e.target.currentTime = sun * e.target.duration; }, onEnded: () => { if (!held) open((at + 1) % SCENES.length); } }),
           h('span', { className: 'vc-note' }, 'Design concept © 2027 Ophiola'),
           h('button', { type: 'button', className: 'vc-play', 'aria-label': play ? 'Pause' : 'Play', onClick: resume },
